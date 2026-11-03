@@ -3,7 +3,7 @@
 Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node, Python ou DLL adicional no computador do operador. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
 
 ## Servidores e tela
-Use **Gerenciar servidores** para adicionar, editar e remover perfis. Configure host, usuário/senha FTP, porta FTP, modo passivo, pasta (padrão `/active/clips`), porta API (59451), GMT, somente leitura e conexão automática. Senhas usam DPAPI CurrentUser. Para editar/remover, desconecte a aba. Não copie senhas DPAPI entre usuários ou máquinas. O XML de exemplo pode ser copiado para o caminho dos perfis antes da primeira execução; não é importado automaticamente.
+Use **Gerenciar servidores** para adicionar, editar e remover perfis. Configure host, usuário/senha FTP, porta FTP, modo passivo, pasta (padrão `/active/clips`), porta API (59451), GMT (desmarcado por padrão), consulta de caminhos UNC, somente leitura e conexão automática. Senhas usam DPAPI CurrentUser. Para editar/remover, desconecte a aba. Não copie senhas DPAPI entre usuários ou máquinas. O XML de exemplo pode ser copiado para o caminho dos perfis antes da primeira execução; não é importado automaticamente.
 
 Conecte vários servidores: cada um abre numa aba independente, com pasta, arquivos, detalhes, fila e log próprios. **Atualizar** carrega FTP e enriquece progressivamente os metadados da API. O filtro é por nome, contém. Clique no cabeçalho para ordenar; tamanho é numérico. Clique nas pastas da árvore para carregar seus conteúdos ou dê duplo clique numa pasta da lista.
 
@@ -27,7 +27,9 @@ API usa XML UTF-8 sobre TCP, um comando por vez, sem NULL após `</AMS>`. Initia
 
 **GetClipData pode limpar a lista de mudanças do servidor.** Essa consequência aparece no log; não são enviados comandos de alteração de clipe. A consulta pode interferir em outros consumidores dessa lista.
 
-A estratégia inicial associa nome FTP sem extensão ao ID interno retornado por GetClipList; o ID exibido é o atributo ID de ClipData (Video ID, a confirmar no XML real). A estratégia está em FileStemAssociation. Blind Import e IDs internos `0_xxx` podem exigir outra regra. Não associamos por semelhança de nomes. O API Guide e a resposta real solicitada não foram fornecidos; o formato GetClipList e a semântica dos IDs continuam a confirmar. Os testes e o servidor de fixtures usam XML **sintético**, não captura de equipamento.
+A consulta GetClipData segue o script PowerShell que o usuário informou ter funcionado: `GetPaths="true" GMT="false"` por padrão, preservando escolhas de perfis existentes. O arquivo enviado contém o script, não a resposta XML do equipamento. O formato GetClipList e a semântica dos campos de retorno ainda dependem de captura real.
+
+`AirSpeedAssociation` associa o nome FTP sem extensão nesta ordem: ID interno da lista, atributo ID (Video ID) e atributo Name. Também aceita o nome completo FTP igual ao Video ID ou Name. Comparações são exatas, com capitalização preservada; pontos internos do nome não são removidos. Se houver mais de um clipe na melhor regra, a associação é marcada como ambígua e não mostra metadados de um clipe escolhido ao acaso. O painel informa a regra usada, ID interno, tamanho FTP em bytes e tipo (extensão + codec). Os testes e o servidor de fixtures usam respostas XML **sintéticas**, não captura de equipamento.
 
 FTP tenta MLSD por um transporte BCL pequeno (FtpWebRequest não permite esse comando na API pública) e cai para LIST Unix/DOS se o comando não for suportado. Transferências continuam usando FtpWebRequest, com SIZE/MDTM quando necessário. Não há FTPS; use rede operacional confiável, pois FTP transmite credenciais sem criptografia no protocolo.
 

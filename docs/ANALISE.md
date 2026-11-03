@@ -42,3 +42,9 @@ Os nove PDFs reenviados são idênticos em SHA-256 aos já presentes. Não foi l
 MLSD agora usa exclusivamente APIs BCL de sockets para listagem ativa/passiva, com fallback para LIST em respostas de comando não suportado; não utiliza reflexão. Downloads/uploads continuam em FtpWebRequest. A limitação da v0.1.0 sobre ausência de tentativa MLSD foi superada.
 
 Não se pode detectar export-only confiavelmente antes do upload sem informação adicional: a prévia alerta para conferência operacional. Avisos de formato não validam o container MXF OP1A. GetClipData continua com efeito colateral de limpar mudanças, registrado no log/README. Não há comandos API de escrita. Taxa e ETA são estimativas da sessão, excluindo bytes retomados.
+
+
+## Correção v0.2.1 — script fornecido pelo usuário
+O anexo XML API AS.txt contém o mesmo tipo de script PowerShell de consulta individual, com Initialize e GetClipData, porta padrão 59451, `GetPaths="true" GMT="false"`, framing AMS sem NULL. O usuário confirmou que o script funcionou; ele não contém a resposta retornada nem GetClipList. Um teste compara a consulta gerada, byte a byte como texto UTF-8, com esse formato. As respostas de teste continuam sintéticas, inclusive Paths. Não confundir consulta confirmada com estrutura de resposta confirmada.
+
+Novos perfis usam GMT falso e GetPaths verdadeiro. O GMT de perfis já salvos é preservado; a opção de consultar caminhos UNC foi acrescentada ao editor. As associações são recalculadas com o cache completo, na prioridade: ID interno, Video ID, nome exato. Empates no melhor nível ficam ambíguos, sem associação. Não há aproximação por nome, normalização de capitalização nem truncamento de pontos internos. Cada arquivo FTP preserva seu tamanho e extensão; o nome exibido e codec vêm da API quando a associação é única. O painel mostra tamanho em bytes e a origem da associação. Nenhuma nova operação de escrita API foi introduzida.
