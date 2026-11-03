@@ -25,11 +25,41 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           msbuild AirSpeedFTP.Tests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild AirSpeedFTP.UiTests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\bin\Release\AirSpeedFTP.Tests.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item config.example.xml bin\Release\
           Copy-Item README.md bin\Release\
           Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md -DestinationPath AirSpeedFTP.zip
+      - name: FTP and API integration with synthetic fixtures
+        shell: pwsh
+        run: |
+          python -m pip install pyftpdlib==2.2.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $server = Start-Process python -ArgumentList 'tests/fixtures/server.py' -PassThru -RedirectStandardOutput fixture-out.log -RedirectStandardError fixture-err.log
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 30; $i++) {
+              try {
+                $probe = [Net.Sockets.TcpClient]::new('127.0.0.1', 21210)
+                $probe.Dispose()
+                $ready = $true
+                break
+              } catch { Start-Sleep -Milliseconds 200 }
+            }
+            if (-not $ready) { throw 'FTP fixture did not become ready' }
+            & .\bin\Release\AirSpeedFTP.Tests.exe api
+            if ($LASTEXITCODE -ne 0) { throw 'API integration failed' }
+            $temp = Join-Path $env:RUNNER_TEMP ('airspeed-transfer-' + [guid]::NewGuid())
+            New-Item -ItemType Directory $temp | Out-Null
+            & .\bin\Release\AirSpeedFTP.Tests.exe $temp
+            if ($LASTEXITCODE -ne 0) { throw 'FTP integration failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe integration
+            if ($LASTEXITCODE -ne 0) { throw 'UI smoke failed' }
+          } finally {
+            Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: AirSpeedFTP-net40
