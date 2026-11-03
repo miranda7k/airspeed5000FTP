@@ -31,3 +31,14 @@ Os treze textos colados são equivalentes após normalizar as quebras de linha; 
 
 ## Validação necessária
 Compilação com linguagem C# 4 e referências net40; testes de unidade e FTP controlado; execução Windows 7/.NET 4.0 e teste em AirSpeed real permanecem verificações distintas. Não afirmar compatibilidade operacional só por compilar em Linux ou Windows moderno.
+
+## Revisão v0.2.0
+O aplicativo passa a gestão multi-servidor, removendo comparação e CSV. UI por abas com árvore navegável, cinco colunas padrão, detalhes genéricos de ClipData, colunas extras, cache por servidor e preenchimento progressivo. Filas com limite global de quatro, velocidade média por sessão, percentual e ETA. Upload tem pasta vinculada, prévia e confirmação única.
+
+A associação foi isolada em `IClipAssociation`/`FileStemAssociation`: nome FTP sem extensão corresponde ao ID da lista. `ClipData.Id` preserva o ID solicitado; `Fields["ID"]` é exibido como Video ID. Isso é hipótese expressamente solicitada, não comportamento comprovado no equipamento. Nomes Blind Import podem não associar; arquivos continuam visíveis. Só na API refere-se ao diretório FTP atual.
+
+Os nove PDFs reenviados são idênticos em SHA-256 aos já presentes. Não foi localizado AirSpeed API Guide entre os PDFs. O usuário não forneceu o XML real no lugar do espaço reservado. Formatos ClipList com filhos Clip ID e ClipData com atributos têm fixtures sintéticas; ainda é necessário conferir o contrato real. O cliente falha explicitamente quando não reconhece a página; mantém FTP disponível.
+
+MLSD agora usa exclusivamente APIs BCL de sockets para listagem ativa/passiva, com fallback para LIST em respostas de comando não suportado; não utiliza reflexão. Downloads/uploads continuam em FtpWebRequest. A limitação da v0.1.0 sobre ausência de tentativa MLSD foi superada.
+
+Não se pode detectar export-only confiavelmente antes do upload sem informação adicional: a prévia alerta para conferência operacional. Avisos de formato não validam o container MXF OP1A. GetClipData continua com efeito colateral de limpar mudanças, registrado no log/README. Não há comandos API de escrita. Taxa e ETA são estimativas da sessão, excluindo bytes retomados.

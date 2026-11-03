@@ -1,31 +1,42 @@
-# AirSpeed FTP
+# AirSpeed FTP — gestão de arquivos
 
-Aplicação Windows Forms em C# 4, somente BCL .NET Framework 4.0. Inventário FTP, perfis com senha DPAPI, comparação com pasta local, outro FTP ou CSV, exportação Excel pt-BR e fila serial de upload/download. Não há exclusão nem renomeação remota.
+Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node, Python ou DLL adicional no computador do operador. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
 
-## Executar
-Windows 7 com .NET Framework 4.0. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. O modo simulado começa ativado e apresenta três entradas fictícias, sem transferir mídia. O modo somente leitura começa ativado.
+## Servidores e tela
+Use **Gerenciar servidores** para adicionar, editar e remover perfis. Configure host, usuário/senha FTP, porta FTP, modo passivo, pasta (padrão `/active/clips`), porta API (59451), GMT, somente leitura e conexão automática. Senhas usam DPAPI CurrentUser. Para editar/remover, desconecte a aba. Não copie senhas DPAPI entre usuários ou máquinas. O XML de exemplo pode ser copiado para o caminho dos perfis antes da primeira execução; não é importado automaticamente.
 
-Em **Novo perfil**, informe host (sem esquema/caminho), porta, usuário, senha, modo passivo e timeout. Habilite FTP no AirSpeed e confira as permissões do usuário. Desmarque Simulado, mantenha `/active/clips` com a capitalização correta e clique Testar conexão/Atualizar. Perfis são salvos em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`, com senha protegida por DPAPI CurrentUser. O XML de exemplo não é importado automaticamente. Para usá-lo, copie para esse caminho antes da primeira execução. Não transporte senhas DPAPI entre usuários/máquinas.
+Conecte vários servidores: cada um abre numa aba independente, com pasta, arquivos, detalhes, fila e log próprios. **Atualizar** carrega FTP e enriquece progressivamente os metadados da API. O filtro é por nome, contém. Clique no cabeçalho para ordenar; tamanho é numérico. Clique nas pastas da árvore para carregar seus conteúdos ou dê duplo clique numa pasta da lista.
 
-Dê duplo clique numa pasta da árvore para navegar. Use filtros e cabeçalhos para ordenar. Compare com uma pasta (nível atual), CSV ou outro perfil FTP no mesmo caminho remoto. Os nomes são comparados com capitalização exata. Datas ausentes ou sem timezone conhecido não comprovam igualdade. Chaves duplicadas são indicadas como ambíguas. Nome + tamanho trata tamanhos diferentes como chaves distintas.
+Colunas padrão: **Nome | ID | Tamanho | Criação | Tipo**. Sem correspondência API, os arquivos permanecem visíveis em cinza. Selecione um clipe para ver os atributos retornados pela API. O menu de contexto da lista habilita colunas extras. **Só na API** mostra clipes sem arquivo correspondente no diretório FTP atual. Comparações com pasta/CSV/outro FTP, exportação CSV e simulação foram removidas.
 
-CSV de entrada: cabeçalho `Nome;Tamanho;DataUTC`, datas ISO 8601 UTC com Z, aspas duplicadas para escape. Não suporta campos multilinha. Exportação usa ponto e vírgula, UTF-8 com BOM e neutraliza fórmulas Excel.
+## Monitor de transferências
+A fila de cada aba mostra **barra de progresso por arquivo, percentual, velocidade em KB/s ou MB/s, tempo restante estimado, bytes transferidos e estado**. A velocidade é a média dos bytes transmitidos durante a sessão atual; exclui o parcial já existente numa retomada. O tempo restante só aparece quando há tamanho conhecido e velocidade positiva. Há também barra geral para o item ativo. É uma estimativa; disco, rede e processamento do AirSpeed afetam o resultado.
 
-Para transferir, desative somente leitura e confirme no Remote Console que os clipes não estão em uso. Selecione entradas no inventário para download. Arquivos parciais têm sufixo `.airspeed-part`; a retomada usa REST, somente se o servidor suportar e a origem não mudou. Arquivos finais só são substituídos após a confirmação e conclusão. Upload sempre pede autorização, pois pode substituir um clipe. Cancelamento é cooperativo entre blocos de 256 KiB; uma operação de rede bloqueada pode aguardar o timeout. Upload cancelado pode deixar mídia parcial remota; verifique no equipamento. O botão Cancelar fila cancela o item atual e descarta os pendentes. Logs diários ficam junto ao executável.
-
-## Build sem IDE
-Execute `build.bat` no Windows com .NET 4.0. Usa MSBuild do próprio Framework, compila Release e executa o runner de testes. Não usa NuGet em runtime nem DLLs adicionais. O workflow Actions obtém os assemblies oficiais net40 para compilar em runners atuais. O sucesso do Actions não substitui teste em Windows 7.
+As filas são seriais por servidor e compartilham um limite global de quatro transferências. Esse limite não inclui transferências feitas por outros clientes ou shared storage: cabe ao operador respeitar o total do equipamento. Buffer de 256 KiB. Cancelamento é cooperativo; uma chamada bloqueada aguarda o timeout. Cancelar fila remove pendentes e solicita cancelamento do item atual.
 
 ## Download
-Após um build bem-sucedido, baixe `AirSpeedFTP-net40` na aba Actions. Tags `vX.Y.Z` publicam `AirSpeedFTP.zip` em Releases. Consulte o estado real do workflow antes de considerar o pacote publicado.
+Selecione arquivos e clique **Download**. Confirme ausência de gravação/ingestão/uso no Remote Console. Estados Recording e Transferring In geram aviso explícito, assim como ausência de metadados. Escolha a pasta de destino. Substituição local sempre pede confirmação. Parciais usam `.airspeed-part`; retomada usa REST quando aceito pelo servidor e depende de a origem não ter mudado. Divergência ou ausência de tamanho preserva o parcial para conferência. O tamanho do MXF exportado pode diferir do inventário por reempacotamento/Mark IN/OUT; isso não comprova corrupção nem integridade.
 
-## Limitações e validação
-- FtpWebRequest não aceita MLSD pela API pública. O parser MLSD tem testes, mas a consulta usa LIST Unix/DOS com SIZE/MDTM; não há tentativa de MLSD no transporte atual. LIST não reconhecido falha explicitamente.
-- Retomada de upload não implementada; não presumimos suporte a REST+STOR. Download pode retomar se o servidor aceitar REST.
-- Listagens não confirmam gravação/uso. A confirmação humana no Remote Console é obrigatória para transferir; não há detecção automática confiável.
-- Tamanho do MXF exportado pode diferir do inventário AirSpeed por reempacotamento e Mark IN/OUT. Divergência preserva o download parcial e exige conferência. Não há hash de conteúdo fornecido pelo servidor.
-- Metadados editoriais/Clip ID, timezone de LIST e codificação do equipamento permanecem a confirmar. IMetadataProvider permite trocar a fonte. O exemplo TCP GetClipData não é executado.
-- Não há FTPS nesta versão. Use rede operacional confiável: FTP envia credenciais sem criptografia no protocolo; DPAPI protege somente o armazenamento local.
-- Simulação testa inventário; não gera MXF real. Transferências de integração devem usar FTP de teste.
+## Upload com pasta vinculada
+**Vincular pasta de envio** salva a pasta local no perfil. **Enviar** confere a listagem atual da pasta FTP de destino e abre uma prévia somente leitura dos arquivos, tamanhos e avisos, inclusive **JÁ EXISTE**. Uma confirmação Sim/Não autoriza o lote e eventuais substituições; Não não envia nada. O perfil somente leitura desabilita Enviar.
 
-Veja [docs/ANALISE.md](docs/ANALISE.md). Os manuais preservam suas atribuições e direitos dos respectivos fabricantes.
+Confirme MXF OP1A; a extensão não comprova o container. Extensões diferentes e caracteres desaconselhados geram avisos sem bloqueio. Preserve capitalização da pasta FTP e confirme que permite importação, não somente exportação. A permissão export-only não pode ser inferida com segurança pelos documentos disponíveis. O diálogo também avisa sobre isso. Arquivos locais modificados após a confirmação são recusados. Upload cancelado pode deixar mídia parcial remota. Não há exclusão, renomeação ou retomada de upload.
+
+## API e associação
+API usa XML UTF-8 sobre TCP, um comando por vez, sem NULL após `</AMS>`. Initialize, GetClipList com páginas de 50 e GetClipData. Erro 4 recebe até três novas tentativas com backoff; conexão interrompida durante GetClipData é reaberta. A porta configurada é tentada antes das alternativas 59451–59456. Os atributos recebidos são mantidos em memória por servidor; Atualizar refaz o cache.
+
+**GetClipData pode limpar a lista de mudanças do servidor.** Essa consequência aparece no log; não são enviados comandos de alteração de clipe. A consulta pode interferir em outros consumidores dessa lista.
+
+A estratégia inicial associa nome FTP sem extensão ao ID interno retornado por GetClipList; o ID exibido é o atributo ID de ClipData (Video ID, a confirmar no XML real). A estratégia está em FileStemAssociation. Blind Import e IDs internos `0_xxx` podem exigir outra regra. Não associamos por semelhança de nomes. O API Guide e a resposta real solicitada não foram fornecidos; o formato GetClipList e a semântica dos IDs continuam a confirmar. Os testes e o servidor de fixtures usam XML **sintético**, não captura de equipamento.
+
+FTP tenta MLSD por um transporte BCL pequeno (FtpWebRequest não permite esse comando na API pública) e cai para LIST Unix/DOS se o comando não for suportado. Transferências continuam usando FtpWebRequest, com SIZE/MDTM quando necessário. Não há FTPS; use rede operacional confiável, pois FTP transmite credenciais sem criptografia no protocolo.
+
+## Build e download
+`build.bat` usa MSBuild do .NET 4.0 instalado no Windows, compila Release e roda testes sem IDE. Actions usa referências oficiais net40. Na aba Actions do GitHub, abra um build bem-sucedido e baixe **Artifacts → AirSpeedFTP-net40**. Tags `vX.Y.Z` disparam a publicação do ZIP em Releases. Verifique o resultado do workflow; a existência da tag não comprova publicação.
+
+Veja `docs/ANALISE.md` e `docs/VALIDACAO.md`. Compilação net40 e testes Linux/Mono não substituem validação em Windows 7 e AirSpeed real.
+
+## Desenvolvimento e testes opcionais
+O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `AirSpeedFTP.Tests.exe api`, `AirSpeedFTP.Tests.exe <pasta-temporaria-vazia>` e `AirSpeedFTP.UiTests.exe integration`. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
+
+![Interface v0.2.0 com dados sintéticos](docs/UI-v0.2.0.png)
