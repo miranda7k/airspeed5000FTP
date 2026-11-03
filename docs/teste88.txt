@@ -1,0 +1,110 @@
+<#
+Teste controlado: consulta UM clipe do AirSpeed 5000 com GetClipData (somente leitura).
+
+ATENCAO: segundo o API Guide, o GetClipData limpa a lista de mudancas (GetChangeList).
+Use apenas num clipe de teste e acompanhe se o Interplay continua normal.
+
+Uso:
+    powershell -ExecutionPolicy Bypass -File .\airspeed_clipdata.ps1 -Server amc01-1 -ClipId 0_88
+
+Saida:
+    - mostra todos os atributos do clipe na tela
+    - salva a resposta bruta em clipdata_<ID>.xml (para conferirmos o formato real)
+
+Compativel com PowerShell 2.0.
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Server,
+    [Parameter(Mandatory = $true)][string]$ClipId,
+    [int]$Port = 59451
+)
+
+$ErrorActionPreference = "Stop"
+
+function Send-Command {
+    param([System.Net.Sockets.NetworkStream]$Stream, [string]$Inner)
+
+    # Um comando por vez e SEM NULL depois de </AMS>.
+    $xml = '<?xml version="1.0" encoding="utf-8"?><AMS>' + $Inner + '</AMS>'
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($xml)
+    $Stream.Write($bytes, 0, $bytes.Length)
+    $Stream.Flush()
+
+    $buffer = New-Object byte[] 65536
+    $ms = New-Object System.IO.MemoryStream
+    $text = ""
+    while ($true) {
+        $n = $Stream.Read($buffer, 0, $buffer.Length)
+        if ($n -le 0) { throw "Conexao fechada pelo servidor (idle > 60s?)" }
+        $ms.Write($buffer, 0, $n)
+        $text = [System.Text.Encoding]::UTF8.GetString($ms.ToArray())
+        if ($text.Contains("</AMS>")) { break }
+    }
+
+    $text = [regex]::Replace($text, '<\?xml[^>]*\?>', '').Trim([char]0, ' ', "`r", "`n")
+    [xml]$doc = "<root>$text</root>"
+
+    $reply = $doc.SelectSingleNode("//Reply")
+    if ($reply) {
+        $st = $reply.GetAttribute("Status")
+        if ($st -and $st -ne "OK") {
+            throw ("{0}: {1} (ErrNum={2})" -f $st, $reply.GetAttribute("Msg"), $reply.GetAttribute("ErrNum"))
+        }
+    }
+    return $doc
+}
+
+$client = $null
+try {
+    $client = New-Object System.Net.Sockets.TcpClient
+    $client.ReceiveTimeout = 30000
+    $client.SendTimeout = 30000
+    $client.Connect($Server, $Port)
+    $stream = $client.GetStream()
+
+    $init = Send-Command $stream '<Configuration><Initialize /></Configuration>'
+    $ver = $init.SelectSingleNode("//Version")
+    Write-Host ("Versao: " + $(if ($ver) { $ver.InnerText } else { "-" }))
+
+    $idEsc = [System.Security.SecurityElement]::Escape($ClipId)
+    $cmd = '<DatabaseControl><GetClipData ID="' + $idEsc + '" GetPaths="true" GMT="false" /></DatabaseControl>'
+    Write-Host ("Consultando clipe: " + $ClipId)
+    $doc = Send-Command $stream $cmd
+
+    $cd = $doc.SelectSingleNode("//ClipData")
+    if ($cd) {
+        Write-Host ""
+        Write-Host "--- ClipData ---"
+        foreach ($a in $cd.Attributes) { Write-Host ("{0} = {1}" -f $a.Name, $a.Value) }
+    } else {
+        Write-Host "Nenhum elemento ClipData na resposta."
+    }
+
+    $p = $doc.SelectSingleNode("//Paths")
+    if ($p) {
+        Write-Host ""
+        Write-Host "--- Paths ---"
+        foreach ($a in $p.Attributes) { Write-Host ("{0} = {1}" -f $a.Name, $a.Value) }
+    }
+
+    $safe = [regex]::Replace($ClipId, '[^A-Za-z0-9_\-]', '_')
+    $file = "clipdata_" + $safe + ".xml"
+    $doc.OuterXml | Out-File -FilePath $file -Encoding UTF8
+    Write-Host ""
+    Write-Host ("Resposta bruta salva em: " + $file)
+}
+catch {
+    Write-Error ("Erro: " + $_.Exception.Message)
+    exit 1
+}
+finally {
+    if ($client) {
+        try {
+            if ($client.Connected) {
+                $b = [System.Text.Encoding]::UTF8.GetBytes('<?xml version="1.0" encoding="utf-8"?><AMS><Configuration><Disconnect /></Configuration></AMS>')
+                $client.GetStream().Write($b, 0, $b.Length)
+            }
+        } catch { }
+        $client.Close()
+    }
+}
