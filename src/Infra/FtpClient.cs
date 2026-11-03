@@ -18,7 +18,7 @@ namespace AirSpeed {
    }
    return result;
   }
-  public List<FileEntry> List(string path){List<FileEntry> result=RawList(path);foreach(FileEntry e in result)if(!e.Directory)Enrich(e);return result;}
+  public List<FileEntry> List(string path){List<FileEntry> result=MlsdClient.TryList(profile,path)??RawList(path);foreach(FileEntry e in result)if(!e.Directory&&(!e.Size.HasValue||!e.Modified.HasValue))Enrich(e);return result;}
   public void Enrich(FileEntry e){
    try{e.Size=Size(e.Path);}catch(WebException ex){if(!Unsupported(ex))throw;}
    try{using(FtpWebResponse r=(FtpWebResponse)Request(e.Path,WebRequestMethods.Ftp.GetDateTimestamp).GetResponse())e.Modified=r.LastModified.ToUniversalTime();}catch(WebException ex){if(!Unsupported(ex))throw;}
@@ -37,11 +37,5 @@ namespace AirSpeed {
    using(Stream input=File.OpenRead(local))using(Stream output=request.GetRequestStream())Copy(input,output,0,file.Length,c);
    using(FtpWebResponse response=(FtpWebResponse)request.GetResponse()){}
   }
- }
- public class SimulatedClient:IFtpClient {
-  public List<FileEntry> List(string path){List<FileEntry> list=new List<FileEntry>();for(int i=1;i<=3;i++)list.Add(new FileEntry{Name="DEMO_"+i+".mxf",Path=path+"/DEMO_"+i+".mxf",Size=1024*i,Modified=new DateTime(2026,1,i,12,0,0,DateTimeKind.Utc)});return list;}
-  public long Size(string path){throw new NotSupportedException("Simulação não transfere mídia real");}
-  public void Download(string a,string b,long o,TransferControl c){throw new NotSupportedException("Simulação apenas de inventário");}
-  public void Upload(string a,string b,TransferControl c){throw new NotSupportedException("Simulação apenas de inventário");}
  }
 }

@@ -11,13 +11,15 @@ class Tests {
   string input=Path.Combine(folder,"source.bin"),download=Path.Combine(folder,"download.bin"),resume=Path.Combine(folder,"resume.bin");
   byte[] data=new byte[700000];new Random(42).NextBytes(data);File.WriteAllBytes(input,data);
   ftp.Upload(input,"/clip.bin",new TransferControl());Check(ftp.Size("/clip.bin")==data.Length,"FTP upload size");
-  List<FileEntry> files=ftp.List("/");Check(files.Count==1&&files[0].Name=="clip.bin"&&files[0].Size==data.Length,"FTP LIST SIZE MDTM");Check(files[0].Modified.HasValue,"FTP MDTM");
+  List<FileEntry> files=ftp.List("/");Check(files.Exists(delegate(FileEntry e){return e.Name=="clip.bin"&&e.Size==data.Length;}),"FTP LIST SIZE MDTM");Check(files.Find(delegate(FileEntry e){return e.Name=="clip.bin";}).Modified.HasValue,"FTP MDTM");
   ftp.Download("/clip.bin",download,0,new TransferControl());Check(Convert.ToBase64String(File.ReadAllBytes(download))==Convert.ToBase64String(data),"FTP download bytes");
   byte[] partial=new byte[100000];Array.Copy(data,partial,partial.Length);File.WriteAllBytes(resume,partial);ftp.Download("/clip.bin",resume,partial.Length,new TransferControl());Check(Convert.ToBase64String(File.ReadAllBytes(resume))==Convert.ToBase64String(data),"FTP REST resume bytes");
   TransferControl c=new TransferControl();c.Cancelled=true;bool cancelled=false;try{ftp.Download("/clip.bin",Path.Combine(folder,"cancel.bin"),0,c);}catch(OperationCanceledException){cancelled=true;}Check(cancelled,"FTP cancellation");
   Console.WriteLine(count+" verificações FTP passaram");return 0;
  }
+ static int ApiIntegration(){Profile p=new Profile();p.Host="127.0.0.1";p.ApiPort=59451;p.User="anonymous";p.Port=21210;using(ClipApi api=new ClipApi(p)){Check(api.Connect()==59451,"API connect Initialize");int visited=0;ClipXml.Walk(api.List,delegate(string id){ClipData clip=api.Get(id);Check(clip.Id==id&&clip.Get("Codec")=="IMX-50","API fragmented response");visited++;});Check(visited==2,"API IDs listados");}p.Passive=false;List<FileEntry> active=new FtpClient(p).List("/");Check(active.Exists(delegate(FileEntry e){return e.Name=="0_88.mxf";}),"MLSD ativo");p.Passive=true;p.Port=21211;Check(new FtpClient(p).List("/").Exists(delegate(FileEntry e){return e.Name=="0_88.mxf";}),"Fallback MLSD para LIST");Console.WriteLine(count+" verificações API/MLSD passaram");return 0;}
  static int Main(string[] args){try{
+ if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);
   FileEntry m=ListingParser.Parse("type=file;size=123;modify=20260101120000; material com espaço.mxf");Check(m.Name=="material com espaço.mxf"&&m.Size==123,"MLSD nomes");Check(m.Modified.Value.Kind==DateTimeKind.Utc,"MLSD UTC");
   Check(ListingParser.Parse("type=cdir; .")==null,"MLSD cdir");
@@ -27,16 +29,17 @@ class Tests {
   Check(ListingParser.Parse("01-02-2026  01:30PM  <DIR> pasta").Directory,"DOS pasta");
   bool thrown=false;try{ListingParser.Parse("listagem desconhecida");}catch(FormatException){thrown=true;}Check(thrown,"Parser rejeita desconhecido");
   thrown=false;try{ListingParser.Parse("type=file;size=1; ../escape");}catch(FormatException){thrown=true;}Check(thrown,"Travessia rejeitada");
-  List<FileEntry> a=new List<FileEntry>{E("igual.mxf",1),E("diferente.mxf",2),E("esquerda.mxf",3)};
-  List<FileEntry> b=new List<FileEntry>{E("igual.mxf",1),E("diferente.mxf",8),E("direita.mxf",3)};
-  List<Comparison> r=CrossCheck.Compare(a,b,MatchKey.ExactName);Check(r.Count==4,"Quatro resultados");Dictionary<string,Comparison> rows=new Dictionary<string,Comparison>();foreach(Comparison c in r)rows[c.Name]=c;
-  Check(rows["igual.mxf"].Group=="Em ambos, iguais","Igualdade");Check(rows["diferente.mxf"].Group=="Em ambos, divergentes","Divergência");Check(rows["esquerda.mxf"].Group=="Só no AirSpeed","Só AirSpeed");Check(rows["direita.mxf"].Group=="Só na outra fonte","Só outra");
-  r=CrossCheck.Compare(new FileEntry[]{E("clip.mxf",1)},new FileEntry[]{E("clip.mov",1)},MatchKey.WithoutExtension);Check(r.Count==1,"Sem extensão");
-  r=CrossCheck.Compare(new FileEntry[]{E("clip.mxf",1)},new FileEntry[]{E("clip.mxf",2)},MatchKey.NameAndSize);Check(r.Count==2,"Nome + tamanho");
-  r=CrossCheck.Compare(new FileEntry[]{E("clip.mxf",null)},new FileEntry[]{E("clip.mxf",null)},MatchKey.ExactName);Check(r[0].Group!="Em ambos, iguais","Desconhecido não é igual");
-  r=CrossCheck.Compare(new FileEntry[]{E("clip.mxf",1),E("clip.mxf",1)},new FileEntry[]{E("clip.mxf",1)},MatchKey.ExactName);Check(r[0].Detail.IndexOf("ambígua")>=0,"Duplicidade");
-  Check(Sources.ReadRow("\"a;b\";123;\"x\"\"y\"")[0]=="a;b","CSV separador");Check(Sources.ReadRow("\"a;b\";123;\"x\"\"y\"")[2]=="x\"y","CSV aspas");Check(Sources.Quote("=cmd").StartsWith("\"'"),"CSV fórmula");
-  string folder=Path.Combine(Path.GetTempPath(),"airspeed-tests-"+Guid.NewGuid());Directory.CreateDirectory(folder);try{string local=Path.Combine(folder,"teste.mxf");File.WriteAllText(local,"abc");List<FileEntry> actual=Sources.Local(folder);Check(actual.Count==1&&actual[0].Size==3,"Fonte local real");r=CrossCheck.Compare(actual,Sources.Local(folder),MatchKey.ExactName);Check(r[0].Group=="Em ambos, iguais","Comparação pasta local");string csv=Path.Combine(folder,"result.csv");Sources.Export(csv,r);byte[] bytes=File.ReadAllBytes(csv);Check(bytes[0]==239&&bytes[1]==187&&bytes[2]==191,"CSV BOM");}finally{Directory.Delete(folder,true);}
+  var page=ClipXml.Page(ClipXml.Parse("<AMS><Reply Status=\"OK\"/><ClipList NumClips=\"2\"><Clip ID=\"0_1\"/><Clip ID=\"0_2\"/></ClipList></AMS>"));Check(page.Count==2&&page.Ids[1]=="0_2","API ClipList sintética");
+  ClipData clip=ClipXml.Data(ClipXml.Parse("<AMS><Reply Status=\"OK\"/><ClipData ID=\"VIDEO88\" Name=\"Jornal &amp; Esporte\" Codec=\"IMX-50\" CreationDate=\"26/11/03 12:10:00\"><AudioStream1 Channels=\"2\"/></ClipData></AMS>"),"0_88");Check(clip.Id=="0_88"&&clip.Get("ID")=="VIDEO88","ID interno separado de Video ID");Check(clip.Get("Name")=="Jornal & Esporte","XML entities");Check(clip.Get("AudioStream1.Channels")=="2","Todos os atributos de áudio");
+  thrown=false;try{ClipXml.Parse("<AMS><Reply Status=\"ERROR\" ErrNum=\"4\" Msg=\"Busy\"/></AMS>");}catch(ApiException ex){thrown=ex.Number==4;}Check(thrown,"API busy");
+  thrown=false;try{ClipXml.Parse("<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///etc/passwd'>]><AMS>&e;</AMS>");}catch(System.Xml.XmlException){thrown=true;}Check(thrown,"DTD rejeitado");
+  int calls=0,visited=0;ClipXml.Walk(delegate(bool reset,int size){Check(reset==(calls==0)&&size==50,"ResetList e limite");ClipPage p=new ClipPage();int total=calls++==0?50:3;for(int i=0;i<total;i++)p.Ids.Add(calls+"_"+i);p.Count=total;return p;},delegate(string id){visited++;});Check(calls==2&&visited==53,"Paginação completa");
+  thrown=false;try{ClipXml.Walk(delegate(bool reset,int size){ClipPage p=new ClipPage();p.Count=50;p.Ids.Add("repetido");return p;},delegate(string id){});}catch(FormatException){thrown=true;}Check(thrown,"Paginação repetida aborta");
+  FileEntry file=E("0_88.mxf",200);ClipRow row=new ClipRow{File=file};ClipJoin.Apply(new ClipRow[]{row},clip,new FileStemAssociation());Check(row.Clip==clip&&row.Name=="Jornal & Esporte"&&row.VideoId=="VIDEO88","Associação FTP-ID isolada");
+  ClipRow unmatched=new ClipRow{File=E("outro.mxf",100)};ClipJoin.Apply(new ClipRow[]{unmatched},clip,new FileStemAssociation());Check(unmatched.Clip==null&&unmatched.Name=="outro.mxf","FTP sem API preservado");
+  Settings settings=new Settings();Profile profile=new Profile();settings.Profiles.Add(profile);Check(profile.ReadOnly&&profile.ApiPort==59451&&profile.FtpPath=="/active/clips","Padrões seguros");
+  using(StringReader input=new StringReader("<Settings><Profiles><Profile><Name>Legado</Name></Profile></Profiles></Settings>")){Settings loaded=(Settings)new System.Xml.Serialization.XmlSerializer(typeof(Settings)).Deserialize(input);Check(loaded.Profiles[0].ReadOnly&&loaded.Profiles[0].ApiPort==59451,"Migração XML legado");}
+  TransferMeter meter=new TransferMeter(1000);Check(meter.BytesPerSecond(3000,2)==1000,"Velocidade exclui parcial anterior");Check(meter.SecondsRemaining(3000,5000,2)==2,"ETA em segundos");Check(!meter.SecondsRemaining(3000,-1,2).HasValue,"ETA desconhecido sem total");Check(meter.BytesPerSecond(3000,0)==0,"Sem divisão por zero");
   Console.WriteLine(count+" testes passaram");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}
 }

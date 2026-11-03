@@ -20,23 +20,29 @@ namespace AirSpeed {
   public Action<long,long> Progress;
   public void Check(){if(Cancelled)throw new OperationCanceledException();}
  }
- public enum MatchKey { ExactName, WithoutExtension, NameAndSize }
- public class Comparison {
-  public string Name {get;set;} public string Group {get;set;} public string Detail {get;set;}
-  public long? AirSpeedSize {get;set;} public long? OtherSize {get;set;}
+ public interface IClipAssociation { string ClipId(FileEntry file); }
+ public class FileStemAssociation:IClipAssociation {
+  public string ClipId(FileEntry file){return System.IO.Path.GetFileNameWithoutExtension(file.Name);}
  }
- public static class CrossCheck {
-  static string Key(FileEntry e,MatchKey key){return (key==MatchKey.WithoutExtension?System.IO.Path.GetFileNameWithoutExtension(e.Name):e.Name)+(key==MatchKey.NameAndSize?"|"+(e.Size.HasValue?e.Size.Value.ToString(System.Globalization.CultureInfo.InvariantCulture):"?"):"");}
-  public static List<Comparison> Compare(IEnumerable<FileEntry> left,IEnumerable<FileEntry> right,MatchKey key){
-   Dictionary<string,List<FileEntry>> a=Index(left,key),b=Index(right,key); SortedSet<string> keys=new SortedSet<string>(a.Keys,StringComparer.Ordinal); keys.UnionWith(b.Keys); List<Comparison> result=new List<Comparison>();
-   foreach(string k in keys){List<FileEntry> x,y;a.TryGetValue(k,out x);b.TryGetValue(k,out y); FileEntry l=x==null?null:x[0],r=y==null?null:y[0];
-    Comparison c=new Comparison();c.Name=l==null?r.Name:l.Name;c.AirSpeedSize=l==null?null:l.Size;c.OtherSize=r==null?null:r.Size;
-    if(l==null)c.Group="Só na outra fonte";else if(r==null)c.Group="Só no AirSpeed";else if(x.Count!=1||y.Count!=1){c.Group="Em ambos, divergentes";c.Detail="Chave duplicada: comparação ambígua";}
-    else if(!l.Size.HasValue||!r.Size.HasValue||!l.Modified.HasValue||!r.Modified.HasValue){c.Group="Em ambos, divergentes";c.Detail="Metadados incompletos; igualdade não confirmada";}
-    else if(l.Size!=r.Size||l.Modified!=r.Modified)c.Group="Em ambos, divergentes";else c.Group="Em ambos, iguais";
-    result.Add(c);
-   }return result;
-  }
-  static Dictionary<string,List<FileEntry>> Index(IEnumerable<FileEntry> entries,MatchKey key){Dictionary<string,List<FileEntry>> d=new Dictionary<string,List<FileEntry>>(StringComparer.Ordinal);foreach(FileEntry e in entries){if(e.Directory)continue;string k=Key(e,key);if(!d.ContainsKey(k))d[k]=new List<FileEntry>();d[k].Add(e);}return d;}
+ public class ClipData {
+  public string Id;
+  public Dictionary<string,string> Fields=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+  public string Get(string key){string value;return Fields.TryGetValue(key,out value)?value:"";}
+ }
+ public class ClipRow {
+  public FileEntry File; public ClipData Clip;
+  public string Name {get {return Clip!=null&&Clip.Get("Name")!=""?Clip.Get("Name"):File!=null?File.Name:Clip.Id;}}
+  public string VideoId {get {return Clip==null?"":Clip.Get("ID");}}
+  public string Type {get {return (File==null?"API":File.Extension.TrimStart('.').ToUpperInvariant())+(Clip!=null&&Clip.Get("Codec")!=""?" · "+Clip.Get("Codec"):"");}}
+  public string Creation {get {return Clip!=null&&Clip.Get("CreationDate")!=""?Clip.Get("CreationDate"):File!=null&&File.Modified.HasValue?File.Modified.Value.ToString("u"):"";}}
+ }
+ public static class ClipJoin {
+  public static void Apply(IEnumerable<ClipRow> rows,ClipData clip,IClipAssociation strategy){foreach(ClipRow row in rows)if(row.File!=null&&!row.File.Directory&&strategy.ClipId(row.File)==clip.Id)row.Clip=clip;}
+ }
+ public class TransferMeter {
+  readonly long offset;
+  public TransferMeter(long start){offset=start;}
+  public double BytesPerSecond(long transferred,double elapsedSeconds){return elapsedSeconds>0?Math.Max(0,transferred-offset)/elapsedSeconds:0;}
+  public double? SecondsRemaining(long transferred,long total,double elapsedSeconds){double speed=BytesPerSecond(transferred,elapsedSeconds);return total>=0&&speed>0?(double?)Math.Max(0,(total-transferred)/speed):null;}
  }
 }
