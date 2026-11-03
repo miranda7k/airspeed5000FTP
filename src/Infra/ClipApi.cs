@@ -10,6 +10,8 @@ namespace AirSpeed {
  public class ClipPage { public int Count; public List<string> Ids=new List<string>(); }
  public class ApiException:IOException {public int Number;public ApiException(string message,int number):base(message){Number=number;}}
  public static class ClipXml {
+  public static string Envelope(string command){return "<?xml version=\"1.0\" encoding=\"utf-8\"?><AMS>"+command+"</AMS>";}
+  public static string DataCommand(string id,bool paths,bool gmt){return "<DatabaseControl><GetClipData ID=\""+System.Security.SecurityElement.Escape(id)+"\" GetPaths=\""+(paths?"true":"false")+"\" GMT=\""+(gmt?"true":"false")+"\" /></DatabaseControl>";}
   public static XmlDocument Parse(string xml){
    xml=Regex.Replace(xml,"<\\?xml[^>]*\\?>","").Trim('\0',' ','\r','\n');XmlReaderSettings settings=new XmlReaderSettings();settings.DtdProcessing=DtdProcessing.Prohibit;settings.XmlResolver=null;
    XmlDocument doc=new XmlDocument();doc.XmlResolver=null;using(XmlReader reader=XmlReader.Create(new StringReader("<Envelope>"+xml+"</Envelope>"),settings))doc.Load(reader);
@@ -34,11 +36,11 @@ namespace AirSpeed {
    Close();throw new IOException("API indisponível nas portas configuradas e 59451–59456",last);
   }
   XmlDocument Command(string inner){for(int retry=0;;retry++){try{
-   byte[] bytes=Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"utf-8\"?><AMS>"+inner+"</AMS>");stream.Write(bytes,0,bytes.Length);stream.Flush();
+   byte[] bytes=Encoding.UTF8.GetBytes(ClipXml.Envelope(inner));stream.Write(bytes,0,bytes.Length);stream.Flush();
    using(MemoryStream buffer=new MemoryStream()){byte[] block=new byte[8192];while(buffer.Length<4*1024*1024){int n=stream.Read(block,0,block.Length);if(n==0)throw new IOException("API fechou a conexão");buffer.Write(block,0,n);string text=Encoding.UTF8.GetString(buffer.ToArray());if(text.IndexOf("</AMS>",StringComparison.Ordinal)>=0)return ClipXml.Parse(text);}throw new IOException("Resposta API excede 4 MiB");}
   }catch(ApiException ex){if(ex.Number!=4||retry>=3)throw;Thread.Sleep(200*(retry+1));}}}
   public ClipPage List(bool reset,int count){return ClipXml.Page(Command("<DatabaseControl><GetClipList ResetList=\""+(reset?"true":"false")+"\" NumClips=\""+count+"\" /></DatabaseControl>"));}
-  ClipData GetOnce(string id){return ClipXml.Data(Command("<DatabaseControl><GetClipData ID=\""+System.Security.SecurityElement.Escape(id)+"\" GetPaths=\"false\" GMT=\""+(profile.Gmt?"true":"false")+"\" /></DatabaseControl>"),id);}
+  ClipData GetOnce(string id){return ClipXml.Data(Command(ClipXml.DataCommand(id,profile.GetPaths,profile.Gmt)),id);}
   public ClipData Get(string id){try{return GetOnce(id);}catch(ApiException){throw;}catch(IOException){Connect();return GetOnce(id);}}
   void Close(){if(stream!=null)stream.Dispose();if(client!=null)client.Close();stream=null;client=null;}
   public void Dispose(){Close();}

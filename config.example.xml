@@ -11,7 +11,8 @@
       <ProtectedPassword />
       <FtpPath>/active/clips</FtpPath>
       <ApiPort>59451</ApiPort>
-      <Gmt>true</Gmt>
+      <Gmt>false</Gmt>
+      <GetPaths>true</GetPaths>
       <AutoConnect>false</AutoConnect>
       <ReadOnly>true</ReadOnly>
       <UploadFolder />

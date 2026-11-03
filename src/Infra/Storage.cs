@@ -7,7 +7,7 @@ using System.Xml.Serialization;
 namespace AirSpeed {
  public class Profile {
   public string Name="Novo";public string Host="";public int Port=21;public string User="";public bool Passive=true;public int Timeout=30000;public string ProtectedPassword="";
-  public string FtpPath="/active/clips";public int ApiPort=59451;public bool Gmt=true;public bool AutoConnect=false;public bool ReadOnly=true;public string UploadFolder="";
+  public string FtpPath="/active/clips";public int ApiPort=59451;public bool Gmt=false;public bool GetPaths=true;public bool AutoConnect=false;public bool ReadOnly=true;public string UploadFolder="";
   [XmlIgnore]public string Password {get{return String.IsNullOrEmpty(ProtectedPassword)?"":Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ProtectedPassword),null,DataProtectionScope.CurrentUser));}set{ProtectedPassword=String.IsNullOrEmpty(value)?"":Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value),null,DataProtectionScope.CurrentUser));}}
   public override string ToString(){return Name;}
  }

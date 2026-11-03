@@ -20,9 +20,18 @@ namespace AirSpeed {
   public Action<long,long> Progress;
   public void Check(){if(Cancelled)throw new OperationCanceledException();}
  }
- public interface IClipAssociation { string ClipId(FileEntry file); }
+ public interface IClipAssociation { int Rank(FileEntry file,ClipData clip); }
  public class FileStemAssociation:IClipAssociation {
-  public string ClipId(FileEntry file){return System.IO.Path.GetFileNameWithoutExtension(file.Name);}
+  public int Rank(FileEntry file,ClipData clip){return System.IO.Path.GetFileNameWithoutExtension(file.Name)==clip.Id?0:-1;}
+ }
+ public class AirSpeedAssociation:IClipAssociation {
+  public int Rank(FileEntry file,ClipData clip){
+   string stem=System.IO.Path.GetFileNameWithoutExtension(file.Name);
+   if(stem==clip.Id)return 0;
+   if(clip.Get("ID")!=""&&(stem==clip.Get("ID")||file.Name==clip.Get("ID")))return 1;
+   if(clip.Get("Name")!=""&&(stem==clip.Get("Name")||file.Name==clip.Get("Name")))return 2;
+   return -1;
+  }
  }
  public class ClipData {
   public string Id;
@@ -30,14 +39,23 @@ namespace AirSpeed {
   public string Get(string key){string value;return Fields.TryGetValue(key,out value)?value:"";}
  }
  public class ClipRow {
-  public FileEntry File; public ClipData Clip;
+  public FileEntry File; public ClipData Clip;public string Association="Sem correspondência";
   public string Name {get {return Clip!=null&&Clip.Get("Name")!=""?Clip.Get("Name"):File!=null?File.Name:Clip.Id;}}
   public string VideoId {get {return Clip==null?"":Clip.Get("ID");}}
-  public string Type {get {return (File==null?"API":File.Extension.TrimStart('.').ToUpperInvariant())+(Clip!=null&&Clip.Get("Codec")!=""?" · "+Clip.Get("Codec"):"");}}
+  public string Type {get {return (File==null?"API":File.Directory?"Pasta":File.Extension==""?"Sem extensão":File.Extension.TrimStart('.').ToUpperInvariant())+(Clip!=null&&Clip.Get("Codec")!=""?" · "+Clip.Get("Codec"):"");}}
   public string Creation {get {return Clip!=null&&Clip.Get("CreationDate")!=""?Clip.Get("CreationDate"):File!=null&&File.Modified.HasValue?File.Modified.Value.ToString("u"):"";}}
  }
  public static class ClipJoin {
-  public static void Apply(IEnumerable<ClipRow> rows,ClipData clip,IClipAssociation strategy){foreach(ClipRow row in rows)if(row.File!=null&&!row.File.Directory&&strategy.ClipId(row.File)==clip.Id)row.Clip=clip;}
+  // Recompute from all cached clips: a later result can make an early name match ambiguous.
+  public static void Reconcile(IEnumerable<ClipRow> rows,IEnumerable<ClipData> clips,IClipAssociation strategy){
+   foreach(ClipRow row in rows){row.Clip=null;row.Association="Sem correspondência";if(row.File==null||row.File.Directory)continue;
+    int best=int.MaxValue;ClipData selected=null;bool ambiguous=false;
+    foreach(ClipData clip in clips){int rank=strategy.Rank(row.File,clip);if(rank<0)continue;if(rank<best){best=rank;selected=clip;ambiguous=false;}else if(rank==best&&selected.Id!=clip.Id)ambiguous=true;}
+    if(ambiguous)row.Association="Ambígua: mais de um clipe corresponde";
+    else if(selected!=null){row.Clip=selected;row.Association=best==0?"ID interno":best==1?"Video ID":"Nome exato";}
+   }
+  }
+  public static void Apply(IEnumerable<ClipRow> rows,ClipData clip,IClipAssociation strategy){Reconcile(rows,new ClipData[]{clip},strategy);}
  }
  public class TransferMeter {
   readonly long offset;
