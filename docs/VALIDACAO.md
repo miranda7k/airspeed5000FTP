@@ -18,3 +18,7 @@ Compilação C# 4/net40 aprovada. 39 verificações unitárias, oito de API/MLSD
 
 ## Correção v0.2.2
 45 verificações unitárias aprovadas, incluindo RETR sem tamanho, progresso/ETA com total estimado da listagem, estimativa ultrapassada, total desconhecido, retomada e arquivo vazio. Seis verificações FTP passaram. O smoke de UI passou recebendo 1 MiB embora o inventário de teste informe 500.000 bytes; o arquivo foi finalizado com sucesso e a barra terminou em 100%. A comparação de tamanho pós-transferência foi removida para upload e download. Erros de transporte e cancelamentos continuam interrompendo a operação. Compilação C# 4/net40 aprovada; sem teste no AirSpeed real nesta sessão.
+
+
+## Revisão v0.2.3
+Veja [REVISAO-v0.2.3.md](REVISAO-v0.2.3.md): defeito de upload cancelado reproduzido e corrigido; paginação antes dos metadados; proteção do destino local. Passaram 56 verificações unitárias/concor­rência, 17 FTP, 57 API/MLSD e smoke de UI com recuperação da fila. Permanecem as limitações de Windows 7 e AirSpeed real.

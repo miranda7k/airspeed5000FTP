@@ -19,14 +19,15 @@ namespace AirSpeed {
    if(reply!=null&&reply.GetAttribute("Status")!="OK"){int n;int.TryParse(reply.GetAttribute("ErrNum"),out n);throw new ApiException(reply.GetAttribute("Status")+": "+reply.GetAttribute("Msg"),n);}return doc;
   }
   public static ClipPage Page(XmlDocument doc){ClipPage page=new ClipPage();XmlElement list=doc.SelectSingleNode("//ClipList") as XmlElement;if(list==null)list=doc.SelectSingleNode("//GetClipList") as XmlElement;if(list==null)throw new FormatException("Resposta sem ClipList/GetClipList; confirmar XML real da API");
-   foreach(XmlNode node in list.SelectNodes(".//*[@ID]")){string id=((XmlElement)node).GetAttribute("ID");if(!page.Ids.Contains(id))page.Ids.Add(id);}
+   foreach(XmlNode node in list.SelectNodes(".//*[@ID]")){string id=((XmlElement)node).GetAttribute("ID");if(String.IsNullOrWhiteSpace(id)||page.Ids.Contains(id))throw new FormatException("ID vazio ou repetido na página API");page.Ids.Add(id);}
    int count;if(!int.TryParse(list.GetAttribute("NumClips"),out count))count=page.Ids.Count;if(count<0||count!=page.Ids.Count)throw new FormatException("NumClips diverge dos IDs recebidos; confirmar formato da API");page.Count=count;return page;
   }
   public static ClipData Data(XmlDocument doc,string requested){XmlElement node=doc.SelectSingleNode("//ClipData") as XmlElement;if(node==null)throw new FormatException("Resposta sem ClipData");ClipData clip=new ClipData();clip.Id=requested;foreach(XmlAttribute a in node.Attributes)clip.Fields[a.Name]=a.Value;
    foreach(XmlNode child in node.ChildNodes){if(child.NodeType!=XmlNodeType.Element)continue;clip.Fields[child.Name]=child.InnerText;foreach(XmlAttribute a in child.Attributes)clip.Fields[child.Name+"."+a.Name]=a.Value;}
    XmlElement paths=doc.SelectSingleNode("//Paths") as XmlElement;if(paths!=null)foreach(XmlAttribute a in paths.Attributes)clip.Fields["Paths."+a.Name]=a.Value;return clip;
   }
-  public static void Walk(Func<bool,int,ClipPage> fetch,Action<string> visit){bool reset=true;HashSet<string> seen=new HashSet<string>();for(int page=0;page<10000;page++){ClipPage p=fetch(reset,50);reset=false;foreach(string id in p.Ids){if(!seen.Add(id))throw new FormatException("API repetiu ID entre páginas; paginação interrompida");visit(id);}if(p.Count<50)return;}throw new IOException("Limite de paginação excedido");}
+  public static List<string> CollectIds(Func<bool,int,ClipPage> fetch){List<string> ids=new List<string>();Walk(fetch,ids.Add);return ids;}
+  public static void Walk(Func<bool,int,ClipPage> fetch,Action<string> visit){bool reset=true;HashSet<string> seen=new HashSet<string>();for(int page=0;page<10000;page++){ClipPage p=fetch(reset,50);if(p.Count!=p.Ids.Count||p.Count>50||p.Count<0)throw new FormatException("Página API inconsistente");reset=false;foreach(string id in p.Ids){if(!seen.Add(id))throw new FormatException("API repetiu ID entre páginas; paginação interrompida");visit(id);}if(p.Count<50)return;}throw new IOException("Limite de paginação excedido");}
  }
  public sealed class ClipApi:IDisposable {
   TcpClient client;NetworkStream stream;readonly Profile profile;

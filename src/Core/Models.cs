@@ -16,7 +16,12 @@ namespace AirSpeed {
   void Upload(string local,string remote,TransferControl control);
  }
  public class TransferControl {
-  public volatile bool Cancelled;
+  volatile bool cancelled; readonly object gate=new object(); Action activeAbort;
+  public bool Cancelled {get{return cancelled;}set{Action abort=null;lock(gate){cancelled=value;if(value)abort=activeAbort;}if(abort!=null){try{abort();}catch{}}}}
+  public void WithAbort(Action abort,Action operation){
+   lock(gate){Check();activeAbort=abort;}
+   try{Check();operation();Check();}catch{Check();throw;}finally{lock(gate){activeAbort=null;}}
+  }
   public Action<long,long> Progress;
   public void Check(){if(Cancelled)throw new OperationCanceledException();}
  }

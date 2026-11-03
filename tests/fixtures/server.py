@@ -2,7 +2,8 @@ import socketserver, threading, xml.etree.ElementTree as ET
 from pathlib import Path
 import tempfile
 from pyftpdlib.authorizers import DummyAuthorizer
-from pyftpdlib.handlers import FTPHandler
+from pyftpdlib.handlers import FTPHandler, DTPHandler
+import logging
 from pyftpdlib.servers import FTPServer
 temporary=tempfile.TemporaryDirectory(prefix='airspeed-fixture-');root=Path(temporary.name)
 (root/'0_88.mxf').write_bytes(b'x'*1024*1024)
@@ -18,6 +19,7 @@ class Api(socketserver.BaseRequestHandler):
  def handle(self):
   global failed_once
   busy_sent=False
+  cursor=0
   buf=b''
   while True:
    part=self.request.recv(8192)
@@ -37,7 +39,12 @@ class Api(socketserver.BaseRequestHandler):
      if data_command.attrib['ID']=='0_89' and not failed_once:
       failed_once=True
       return
-   if command.find('.//GetClipList') is not None:payload='<ClipList NumClips="2"><Clip ID="0_88"/><Clip ID="0_89"/></ClipList>'
+   if command.find('.//GetClipList') is not None:
+    query=command.find('.//GetClipList')
+    if query.attrib['ResetList']=='true':cursor=0
+    ids=['0_88','0_89']+['0_'+str(i) for i in range(100,149)]
+    page=ids[cursor:cursor+int(query.attrib['NumClips'])];cursor+=len(page)
+    payload='<ClipList NumClips="'+str(len(page))+'">'+''.join('<Clip ID="'+id+'"/>' for id in page)+'</ClipList>'
    elif command.find('.//GetClipData') is not None:
     id=command.find('.//GetClipData').attrib['ID'];payload='<ClipData ID="VIDEO'+id+'" Name="Jornal da noite '+id+'" Codec="IMX-50" CreationDate="26/11/03 12:10:00" Len="00:02:30:00" TransferStatus="Idle" IngestStatus="Complete" Memo="Fixture sintética de teste" /><Paths Video="UNC-fixture-video" />'
    else:payload='<Version>Fixture</Version>'
@@ -49,8 +56,24 @@ a=DummyAuthorizer();a.add_anonymous(str(root),perm='elradfmwMT');FTPHandler.auth
 class ListOnly(FTPHandler):
  def ftp_MLSD(self,path): self.respond('502 MLSD not supported by fallback fixture')
 ListOnly.authorizer=a
+class Denied(FTPHandler):
+ def ftp_REST(self,line):self.respond('502 REST disabled by fixture')
+ def ftp_STOR(self,file,mode='w'):self.respond('550 Write denied by fixture')
+ def ftp_RETR(self,file):self.respond('450 Read temporarily unavailable')
+Denied.authorizer=a
+class FailedCompletion(DTPHandler):
+ def handle_close(self):
+  if not self._closed:
+   self.transfer_finished=False
+   self._resp=('426 Transfer aborted by final-response fixture', logging.getLogger('fixture').warning)
+   self.close()
+class FinalFailure(FTPHandler):pass
+FinalFailure.authorizer=a
+FinalFailure.dtp_handler=FailedCompletion
+final_failure=FTPServer(('127.0.0.1',21213),FinalFailure)
+negative=FTPServer(('127.0.0.1',21212),Denied)
 fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- fallback.close_all();server.shutdown();temporary.cleanup()
+ final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();temporary.cleanup()

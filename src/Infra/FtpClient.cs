@@ -27,15 +27,21 @@ namespace AirSpeed {
   public long Size(string path){try{using(FtpWebResponse r=(FtpWebResponse)Request(path,WebRequestMethods.Ftp.GetFileSize).GetResponse())return r.ContentLength;}catch(WebException ex){if(!Unsupported(ex))throw;int split=path.LastIndexOf('/');string parent=split<=0?"/":path.Substring(0,split);string name=path.Substring(split+1);foreach(FileEntry e in RawList(parent))if(e.Name==name&&e.Size.HasValue)return e.Size.Value;throw new IOException("SIZE indisponível e tamanho ausente em LIST");}}
   static void Copy(Stream input,Stream output,long offset,long total,TransferControl c){byte[] buffer=new byte[256*1024];long done=offset;if(c.Progress!=null)c.Progress(done,total);int n;while(true){c.Check();n=input.Read(buffer,0,buffer.Length);if(n==0)break;output.Write(buffer,0,n);done+=n;if(c.Progress!=null)c.Progress(done,total);}c.Check();if(c.Progress!=null)c.Progress(done,total);}
   public void Download(string remote,string local,long offset,TransferControl c){
+   c.Check();if(offset<0)throw new ArgumentOutOfRangeException("offset");
+   if(offset>0&&(!File.Exists(local)||new FileInfo(local).Length!=offset))throw new IOException("Tamanho parcial mudou");
    FtpWebRequest request=Request(remote,WebRequestMethods.Ftp.DownloadFile);request.ContentOffset=offset;
+   c.WithAbort(request.Abort,delegate{
    using(FtpWebResponse response=(FtpWebResponse)request.GetResponse())using(Stream input=response.GetResponseStream())using(FileStream output=new FileStream(local,offset==0?FileMode.CreateNew:FileMode.Open,FileAccess.Write)){
     if(output.Length!=offset)throw new IOException("Tamanho parcial mudou");output.Position=offset;Copy(input,output,offset,response.ContentLength<0?-1:offset+response.ContentLength,c);
    }
+   });
   }
   public void Upload(string local,string remote,TransferControl c){
-   FtpWebRequest request=Request(remote,WebRequestMethods.Ftp.UploadFile);FileInfo file=new FileInfo(local);request.ContentLength=file.Length;
+   c.Check();FtpWebRequest request=Request(remote,WebRequestMethods.Ftp.UploadFile);FileInfo file=new FileInfo(local);request.ContentLength=file.Length;
+   c.WithAbort(request.Abort,delegate{
    using(Stream input=File.OpenRead(local))using(Stream output=request.GetRequestStream())Copy(input,output,0,file.Length,c);
    using(FtpWebResponse response=(FtpWebResponse)request.GetResponse()){}
+   });
   }
  }
 }
