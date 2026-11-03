@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Settings>
+  <ReadOnly>true</ReadOnly>
+  <Profiles>
+    <Profile>
+      <Name>AirSpeed exemplo</Name>
+      <Host>airspeed.exemplo.local</Host>
+      <Port>21</Port>
+      <User>operador</User>
+      <Passive>true</Passive>
+      <Timeout>30000</Timeout>
+      <ProtectedPassword />
+    </Profile>
+  </Profiles>
+</Settings>

@@ -1,0 +1,9 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.log
+*.airspeed-part
+profiles.xml
+*.zip
