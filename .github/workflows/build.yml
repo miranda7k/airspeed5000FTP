@@ -1,0 +1,52 @@
+name: Build net40
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore official net40 reference assemblies
+        shell: pwsh
+        run: |
+          nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory .references -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compile and test
+        shell: pwsh
+        run: |
+          $refs = Join-Path $PWD '.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0'
+          msbuild AirSpeedFTP.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild AirSpeedFTP.Tests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\bin\Release\AirSpeedFTP.Tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item config.example.xml bin\Release\
+          Copy-Item README.md bin\Release\
+          Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md -DestinationPath AirSpeedFTP.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirSpeedFTP-net40
+          path: AirSpeedFTP.zip
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AirSpeedFTP-net40
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" AirSpeedFTP.zip --title "$TAG" --generate-notes
