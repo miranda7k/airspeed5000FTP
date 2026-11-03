@@ -61,13 +61,58 @@ namespace AirSpeed {
    foreach(ClipRow row in visible){if(row.Name.IndexOf(search.Text,StringComparison.OrdinalIgnoreCase)<0)continue;List<string> values=new List<string>{row.Name,row.VideoId,Ui.Size(row.File==null?null:row.File.Size),row.Creation,row.Type};for(int i=5;i<files.Columns.Count;i++)values.Add(row.Clip==null?"":row.Clip.Get((string)files.Columns[i].Tag));ListViewItem item=new ListViewItem(values.ToArray());item.Tag=row;item.Name=row.File==null?"api:"+row.Clip.Id:row.File.Path;item.ForeColor=row.Clip==null?Color.DimGray:Color.FromArgb(30,46,65);item.ToolTipText="O tamanho do MXF exportado pode diferir do tamanho no AirSpeed (reempacotamento e Mark IN/OUT)."+(row.Clip==null?" "+row.Association+" na API.":"");files.Items.Add(item);if(item.Name==selected)item.Selected=true;}files.EndUpdate();}
   void ShowDetails(){details.Items.Clear();if(files.SelectedItems.Count==0)return;ClipRow row=(ClipRow)files.SelectedItems[0].Tag;details.Items.Add(new ListViewItem(new string[]{"Associação",row.Association}));if(row.File!=null){details.Items.Add(new ListViewItem(new string[]{"Arquivo FTP",row.File.Name}));details.Items.Add(new ListViewItem(new string[]{"Caminho FTP",row.File.Path}));details.Items.Add(new ListViewItem(new string[]{"Tamanho FTP",Ui.Size(row.File.Size)+(row.File.Size.HasValue?" ("+row.File.Size.Value+" bytes)":"")}));details.Items.Add(new ListViewItem(new string[]{"Tipo",row.Type}));}if(row.Clip==null){details.Items.Add(new ListViewItem(new string[]{"API",row.Association}));return;}details.Items.Add(new ListViewItem(new string[]{"ID interno",row.Clip.Id}));List<string> keys=new List<string>(row.Clip.Fields.Keys);keys.Sort(StringComparer.OrdinalIgnoreCase);foreach(string key in keys)details.Items.Add(new ListViewItem(new string[]{key,row.Clip.Fields[key]}));}
   void Cancel(){pending.Clear();if(control!=null)control.Cancelled=true;foreach(ListViewItem row in jobs.Items)if(row.SubItems[2].Text=="Aguardando")row.SubItems[2].Text="Cancelado";Write("Cancelamento solicitado; aguarde o bloco atual/timeout.");}
-  void DrawJob(object sender,DrawListViewSubItemEventArgs e){if(e.ColumnIndex!=3){e.DrawDefault=true;return;}e.DrawBackground();TransferJob job=e.Item.Tag as TransferJob;if(job==null)return;Rectangle bar=Rectangle.Inflate(e.Bounds,-5,-6);using(Brush background=new SolidBrush(Color.FromArgb(227,233,240)))e.Graphics.FillRectangle(background,bar);Rectangle fill=bar;fill.Width=(int)(bar.Width*job.Percent/100.0);using(Brush foreground=new SolidBrush(Color.FromArgb(64,150,210)))e.Graphics.FillRectangle(foreground,fill);TextRenderer.DrawText(e.Graphics,job.Percent+"%",jobs.Font,e.Bounds,Color.FromArgb(20,35,50),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}
+  void DrawJob(object sender,DrawListViewSubItemEventArgs e){if(e.ColumnIndex!=3){e.DrawDefault=true;return;}e.DrawBackground();TransferJob job=e.Item.Tag as TransferJob;if(job==null)return;Rectangle bar=Rectangle.Inflate(e.Bounds,-5,-6);using(Brush background=new SolidBrush(Color.FromArgb(227,233,240)))e.Graphics.FillRectangle(background,bar);Rectangle fill=bar;fill.Width=(int)(bar.Width*Math.Max(0,job.Percent)/100.0);using(Brush foreground=new SolidBrush(Color.FromArgb(64,150,210)))e.Graphics.FillRectangle(foreground,fill);TextRenderer.DrawText(e.Graphics,job.Percent<0?"—":job.Percent+"%",jobs.Font,e.Bounds,Color.FromArgb(20,35,50),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}
   void AddJob(TransferJob job){job.Row=new ListViewItem(new string[]{Path.GetFileName(job.Local),job.Upload?"Upload":"Download","Aguardando","","—","—","—"});job.Row.Tag=job;jobs.Items.Add(job.Row);pending.Enqueue(job);}
-  void NextJob(){if(Busy||pending.Count==0)return;TransferJob job=pending.Dequeue();job.Row.SubItems[2].Text="Em andamento";Start(delegate(BackgroundWorker w,TransferControl token){Stopwatch clock=new Stopwatch();long lastUpdate=-1000;TransferMeter meter=new TransferMeter(job.Offset);token.Progress=delegate(long done,long total){job.Bytes=done;job.Seconds=clock.Elapsed.TotalSeconds;if(clock.ElapsedMilliseconds-lastUpdate<200&&done!=total)return;lastUpdate=clock.ElapsedMilliseconds;double speed=meter.BytesPerSecond(done,clock.Elapsed.TotalSeconds);double? eta=meter.SecondsRemaining(done,total,clock.Elapsed.TotalSeconds);w.ReportProgress(0,new Action(delegate{job.Percent=total>0?(int)Math.Min(100,done*100.0/total):0;progress.Value=job.Percent;job.Row.SubItems[3].Text="";job.Row.SubItems[4].Text=Ui.Size((long)speed)+"/s";job.Row.SubItems[5].Text=eta.HasValue&&eta.Value<TimeSpan.MaxValue.TotalSeconds?TimeSpan.FromSeconds(eta.Value).ToString(@"hh\:mm\:ss"):"—";job.Row.SubItems[6].Text=Ui.Size(done)+" / "+Ui.Size(total>=0?(long?)total:null);status.Text=Path.GetFileName(job.Local)+" • "+job.Row.SubItems[6].Text+" • "+job.Row.SubItems[4].Text;job.Row.ListView.Invalidate();}));};TransferSlots.Run(token,delegate{clock.Start();FtpClient ftp=new FtpClient(Profile);if(job.Upload){if(Profile.ReadOnly)throw new IOException("Perfil somente leitura");FileInfo file=new FileInfo(job.Local);if(file.Length!=job.Expected||file.LastWriteTimeUtc!=job.LocalTime)throw new IOException("Arquivo local mudou após a confirmação");ftp.Upload(job.Local,job.Remote,token);if(ftp.Size(job.Remote)!=job.Expected)throw new IOException("Upload com tamanho divergente; conferir no AirSpeed");}else{string partial=job.Local+".airspeed-part";ftp.Download(job.Remote,partial,job.Offset,token);if(!job.Expected.HasValue||new FileInfo(partial).Length!=job.Expected.Value)throw new IOException("Tamanho não confirmado/divergente; parcial preservado para conferência");token.Check();if(File.Exists(job.Local))File.Replace(partial,job.Local,null);else File.Move(partial,job.Local);}});},delegate(Exception error){if(error==null){job.Percent=100;job.Row.SubItems[3].Text="";job.Row.SubItems[5].Text="00:00:00";job.Row.SubItems[6].Text=Ui.Size(job.Bytes)+" / "+Ui.Size(job.Expected);job.Row.SubItems[4].Text=Ui.Size((long)new TransferMeter(job.Offset).BytesPerSecond(job.Bytes,job.Seconds))+"/s";}job.Row.SubItems[2].Text=error==null?"Concluído":error is OperationCanceledException?"Cancelado":"Falhou: "+error.Message;Write((job.Upload?"Upload":"Download")+": "+job.Row.SubItems[2].Text);status.Text=job.Row.SubItems[2].Text;});}
-  static bool BusyStatus(ClipData clip){string status=clip.Get("TransferStatus")+" "+clip.Get("IngestStatus");return status.IndexOf("Recording",StringComparison.OrdinalIgnoreCase)>=0||status.IndexOf("Transferring In",StringComparison.OrdinalIgnoreCase)>=0;}
+  void NextJob(){
+   if(Busy||pending.Count==0)return;
+   TransferJob job=pending.Dequeue();job.Row.SubItems[2].Text="Em andamento";progress.Style=ProgressBarStyle.Blocks;progress.Value=0;
+   Start(delegate(BackgroundWorker w,TransferControl token){
+    Stopwatch clock=new Stopwatch();long lastUpdate=-1000;
+    token.Progress=delegate(long done,long total){
+     job.Bytes=done;job.Seconds=clock.Elapsed.TotalSeconds;
+     if(clock.ElapsedMilliseconds-lastUpdate<200&&done!=total)return;
+     lastUpdate=clock.ElapsedMilliseconds;
+     TransferSnapshot snapshot=TransferSnapshot.Create(done,total,job.Expected,job.Offset,clock.Elapsed.TotalSeconds);
+     w.ReportProgress(0,new Action(delegate{
+      job.Percent=snapshot.Percent;
+      progress.Style=snapshot.Total.HasValue?ProgressBarStyle.Blocks:ProgressBarStyle.Marquee;
+      if(snapshot.Percent>=0)progress.Value=snapshot.Percent;
+      job.Row.SubItems[4].Text=Ui.Size((long)snapshot.Speed)+"/s";
+      job.Row.SubItems[5].Text=snapshot.Remaining.HasValue&&snapshot.Remaining.Value<TimeSpan.MaxValue.TotalSeconds?
+       (snapshot.Estimated?"≈ ":"")+TimeSpan.FromSeconds(snapshot.Remaining.Value).ToString(@"d\.hh\:mm\:ss"):"—";
+      job.Row.SubItems[6].Text=Ui.Size(done)+" / "+(snapshot.Estimated?"≈ ":"")+Ui.Size(snapshot.Total);
+      status.Text=Path.GetFileName(job.Local)+" • "+job.Row.SubItems[6].Text+" • "+job.Row.SubItems[4].Text;
+      jobs.Invalidate();
+     }));
+    };
+    TransferSlots.Run(token,delegate{
+     clock.Start();FtpClient ftp=new FtpClient(Profile);
+     if(job.Upload){
+      if(Profile.ReadOnly)throw new IOException("Perfil somente leitura");
+      FileInfo file=new FileInfo(job.Local);
+      if(file.Length!=job.Expected||file.LastWriteTimeUtc!=job.LocalTime)throw new IOException("Arquivo local mudou após a confirmação");
+      ftp.Upload(job.Local,job.Remote,token);
+     }else{
+      string partial=job.Local+".airspeed-part";
+      ftp.Download(job.Remote,partial,job.Offset,token);
+      token.Check();
+      if(File.Exists(job.Local))File.Replace(partial,job.Local,null);else File.Move(partial,job.Local);
+     }
+    });
+   },delegate(Exception error){
+    progress.Style=ProgressBarStyle.Blocks;
+    if(error==null){
+     job.Percent=100;progress.Value=100;
+     job.Row.SubItems[5].Text="00:00:00";
+     job.Row.SubItems[6].Text=Ui.Size(job.Bytes)+" transferidos";
+     job.Row.SubItems[4].Text=Ui.Size((long)new TransferMeter(job.Offset).BytesPerSecond(job.Bytes,job.Seconds))+"/s";
+    }
+    job.Row.SubItems[2].Text=error==null?"Concluído":error is OperationCanceledException?"Cancelado":"Falhou: "+error.Message;
+    Write((job.Upload?"Upload":"Download")+": "+job.Row.SubItems[2].Text);
+    status.Text=job.Row.SubItems[2].Text;jobs.Invalidate();
+   });
+  }
   void Download(){List<ClipRow> selected=new List<ClipRow>();foreach(ListViewItem item in files.SelectedItems){ClipRow row=(ClipRow)item.Tag;if(row.File!=null&&!row.File.Directory)selected.Add(row);}if(selected.Count==0)return;
-   bool risk=false;foreach(ClipRow row in selected)if(row.Clip==null||BusyStatus(row.Clip))risk=true;
-   if(MessageBox.Show(risk?"Há clipes sem estado confirmado, Recording ou Transferring In. Confirme no Remote Console antes de continuar. Prosseguir?":"Confirme que os clipes não estão em uso no Remote Console. Prosseguir?","Download",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
    using(FolderBrowserDialog dialog=new FolderBrowserDialog()){if(dialog.ShowDialog()!=DialogResult.OK)return;foreach(ClipRow row in selected){string local=Path.Combine(dialog.SelectedPath,Path.GetFileName(row.File.Name));if(File.Exists(local)&&MessageBox.Show("Substituir "+Path.GetFileName(local)+"?","Download",MessageBoxButtons.YesNo)!=DialogResult.Yes)continue;long offset=0;if(File.Exists(local+".airspeed-part")){if(MessageBox.Show("Retomar parcial de "+row.File.Name+"? Confirme que a origem não mudou.","REST",MessageBoxButtons.YesNo)!=DialogResult.Yes)continue;offset=new FileInfo(local+".airspeed-part").Length;}AddJob(new TransferJob{Local=local,Remote=row.File.Path,Expected=row.File.Size,Offset=offset});}}NextJob();}
   void LinkFolder(){using(FolderBrowserDialog dialog=new FolderBrowserDialog()){if(dialog.ShowDialog()!=DialogResult.OK)return;Profile.UploadFolder=dialog.SelectedPath;save();Write("Pasta de envio vinculada: "+Profile.UploadFolder);}}
   void Upload(){if(Profile.ReadOnly)return;if(!Directory.Exists(Profile.UploadFolder)){MessageBox.Show("Vincule uma pasta de envio primeiro.");return;}if(Busy){MessageBox.Show("Aguarde a atualização desta aba antes de confirmar os envios.");return;}List<FileEntry> destination=null;Start(delegate(BackgroundWorker w,TransferControl token){destination=new FtpClient(Profile).List(Profile.FtpPath);token.Check();},delegate(Exception error){if(error!=null){Write("Não foi possível conferir destino: "+error.Message);return;}PreviewUploads(destination);});}

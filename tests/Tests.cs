@@ -49,6 +49,13 @@ class Tests {
   ClipJoin.Reconcile(new ClipRow[]{nameRow},new ClipData[]{clip},matcher);Check(nameRow.Clip==clip,"Cache recalculado sem vínculo antigo");
   ClipData dotted=new ClipData{Id="0_100"};dotted.Fields["Name"]="VHT_ABERTURA.Transcoded.01.Copy.01";ClipRow dottedRow=new ClipRow{File=E("VHT_ABERTURA.Transcoded.01.Copy.01.mxf",100)};ClipJoin.Reconcile(new ClipRow[]{dottedRow},new ClipData[]{dotted},matcher);Check(dottedRow.Clip==dotted,"Nome com vários pontos preservado");
   ClipData pathData=ClipXml.Data(ClipXml.Parse("<AMS><Reply Status=\"OK\"/><ClipData ID=\"RT0000VHVOLTA\" Name=\"VHT_ABERTURA\"/><Paths Video=\"UNC-de-teste\"/></AMS>"),"0_88");Check(pathData.Get("Paths.Video")=="UNC-de-teste","Paths preservados nos detalhes, resposta sintética");
+  TransferSnapshot snapshot=TransferSnapshot.Create(4000000,-1,5000000,0,4);
+  Check(snapshot.Estimated&&snapshot.Percent==80&&snapshot.Total==5000000,"Total FTP estimado quando RETR não informa tamanho");
+  Check(snapshot.Remaining==1&&snapshot.Speed==1000000,"Velocidade e ETA com tamanho da listagem");
+  snapshot=TransferSnapshot.Create(6000000,-1,5000000,0,6);Check(snapshot.Percent==99&&!snapshot.Remaining.HasValue,"Estimativa excedida não indica conclusão");
+  snapshot=TransferSnapshot.Create(4000000,-1,null,0,4);Check(snapshot.Percent==-1&&!snapshot.Remaining.HasValue&&snapshot.Speed==1000000,"Sem total mantém velocidade, sem porcentagem falsa");
+  snapshot=TransferSnapshot.Create(4000000,8000000,5000000,3000000,1);Check(!snapshot.Estimated&&snapshot.Percent==50&&snapshot.Remaining==4,"Total RETR prevalece e retomada não duplica offset");
+  snapshot=TransferSnapshot.Create(0,0,0,0,0);Check(snapshot.Percent==-1&&snapshot.Speed==0,"Arquivo vazio não divide por zero");
   TransferMeter meter=new TransferMeter(1000);Check(meter.BytesPerSecond(3000,2)==1000,"Velocidade exclui parcial anterior");Check(meter.SecondsRemaining(3000,5000,2)==2,"ETA em segundos");Check(!meter.SecondsRemaining(3000,-1,2).HasValue,"ETA desconhecido sem total");Check(meter.BytesPerSecond(3000,0)==0,"Sem divisão por zero");
   Console.WriteLine(count+" testes passaram");return 0;
  }catch(Exception e){Console.Error.WriteLine(e);return 1;}}

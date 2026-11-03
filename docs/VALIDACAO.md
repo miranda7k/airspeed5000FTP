@@ -14,3 +14,7 @@ O GitHub Actions foi configurado para repetir testes unitários, de integração
 
 ## Correção v0.2.1
 Compilação C# 4/net40 aprovada. 39 verificações unitárias, oito de API/MLSD e seis de FTP passaram. A fixture valida GetPaths=true/GMT=false e inclui arquivos nomeados por Video ID e nome de clipe; os testes confirmam associação e preservação de tamanho. Smoke de duas abas, detalhes e download aprovado. Novos casos cobrem nomes pontuados, prioridade de chaves, ambiguidades, mudanças de cache e caminhos UNC sintéticos. Ainda sem teste em AirSpeed real ou Windows 7.
+
+
+## Correção v0.2.2
+45 verificações unitárias aprovadas, incluindo RETR sem tamanho, progresso/ETA com total estimado da listagem, estimativa ultrapassada, total desconhecido, retomada e arquivo vazio. Seis verificações FTP passaram. O smoke de UI passou recebendo 1 MiB embora o inventário de teste informe 500.000 bytes; o arquivo foi finalizado com sucesso e a barra terminou em 100%. A comparação de tamanho pós-transferência foi removida para upload e download. Erros de transporte e cancelamentos continuam interrompendo a operação. Compilação C# 4/net40 aprovada; sem teste no AirSpeed real nesta sessão.

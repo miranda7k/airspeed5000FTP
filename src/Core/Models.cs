@@ -57,6 +57,18 @@ namespace AirSpeed {
   }
   public static void Apply(IEnumerable<ClipRow> rows,ClipData clip,IClipAssociation strategy){Reconcile(rows,new ClipData[]{clip},strategy);}
  }
+ public class TransferSnapshot {
+  public long? Total; public bool Estimated; public int Percent; public double Speed; public double? Remaining;
+  public static TransferSnapshot Create(long done,long responseTotal,long? inventoryTotal,long offset,double seconds){
+   TransferSnapshot result=new TransferSnapshot();
+   result.Estimated=responseTotal<=0&&inventoryTotal.HasValue&&inventoryTotal.Value>0;
+   result.Total=responseTotal>0?(long?)responseTotal:result.Estimated?inventoryTotal:null;
+   TransferMeter meter=new TransferMeter(offset);result.Speed=meter.BytesPerSecond(done,seconds);
+   result.Percent=result.Total.HasValue?(int)Math.Min(99,Math.Max(0,done*100.0/result.Total.Value)):-1;
+   result.Remaining=result.Total.HasValue&&done<result.Total.Value?meter.SecondsRemaining(done,result.Total.Value,seconds):null;
+   return result;
+  }
+ }
  public class TransferMeter {
   readonly long offset;
   public TransferMeter(long start){offset=start;}
