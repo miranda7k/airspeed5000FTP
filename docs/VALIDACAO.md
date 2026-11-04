@@ -26,3 +26,14 @@ Veja [REVISAO-v0.2.3.md](REVISAO-v0.2.3.md): defeito de upload cancelado reprodu
 
 ## Correção v0.2.4
 62 verificações unitárias aprovadas. Casos novos confirmam consulta direta do ID extraído de 0_162.mxf antes de GetClipList, ausência de consultas duplicadas, preservação dos nomes se a listagem falhar e separação entre Name, Video ID e arquivo técnico. Smoke WinForms em duas abas aprovado contra API que recusa GetClipList mas responde GetClipData; verificou explicitamente textos de Nome, ID e Tipo nas células, detalhes e transferências. Esta reprodução usa respostas sintéticas, sem acesso ao equipamento real.
+
+
+## Automação e interface v0.3.0
+
+- Compilação de aplicativo, runner de testes e smoke de UI com C# 4 e referências oficiais net40: aprovada. Logo PNG/ICO incorporado; executável sem dependências novas.
+- 90 verificações unitárias/concor­rência aprovadas. Casos novos: SH*EXIB, *SD*, diferenciação Name/Video ID, gravação em andamento/concluída, estado desconhecido, ativação com/sem acervo existente, metadados tardios, serialização de regras/histórico, reutilização de ID com nova criação, regras sobrepostas, prioridade do nome FTP de ID interno, isolamento de perfis, deduplicação e três tentativas com intervalo.
+- 57 verificações API/MLSD e 17 FTP aprovadas contra fixtures locais, incluindo upload/download/REST, cancelamento e resposta final de falha.
+- Smoke gráfico aprovado: dois servidores, metadados via GetClipData quando GetClipList falha, fila com falha e recuperação, download automático efetivo, ausência de repetição na consulta seguinte, regra que não aparece no outro perfil e destino local existente preservado.
+- Inspeção visual em Mono/Xvfb: inventário, aba Automação e editor de regra, incluindo teste de padrão. Capturas UI-v0.3.0.png e AUTOMACAO-v0.3.0.png usam apenas dados sintéticos. As áreas livres das abas e as barras de progresso possuem pintura própria escura.
+
+Não validado contra AirSpeed real nem Windows 7 nesta sessão. A interpretação dos valores textuais de IngestStatus/TransferStatus ainda requer confirmação do XML real; códigos desconhecidos não são tratados como conclusão. Decoração da janela e seletores nativos seguem as capacidades do Windows. O resultado do GitHub Actions/Release deve ser conferido separadamente.

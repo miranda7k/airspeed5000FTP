@@ -15,7 +15,10 @@
       <GetPaths>true</GetPaths>
       <AutoConnect>false</AutoConnect>
       <ReadOnly>true</ReadOnly>
-      <UploadFolder />
+      <AutomationEnabled>false</AutomationEnabled>
+      <PollSeconds>30</PollSeconds>
+      <Rules />
+      <AutomationHistory />
     </Profile>
   </Profiles>
 </Settings>

@@ -1,4 +1,4 @@
-# AirSpeed FTP — gestão de arquivos
+# SBT • AirSpeed FTP
 
 Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node, Python ou DLL adicional no computador do operador. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
 
@@ -17,10 +17,29 @@ As filas são seriais por servidor e compartilham um limite global de quatro tra
 ## Download
 Selecione arquivos e clique **Download**. Escolha a pasta de destino. Não há confirmação operacional sobre clipe em uso antes de baixar. Substituição local sempre pede confirmação. Se um destino surgir depois de enfileirar sem autorização para substituir, o download não o sobrescreve. Parciais usam `.airspeed-part`; retomada usa REST quando aceito pelo servidor e depende de a origem não ter mudado. A conclusão não depende de comparar o tamanho recebido com o inventário. O arquivo final é disponibilizado quando a transferência termina sem erro de rede/FTP; cancelamento ou erro mantém o parcial. O tamanho do MXF exportado pode diferir do inventário por reempacotamento/Mark IN/OUT; isso não comprova corrupção nem integridade.
 
-## Upload com pasta vinculada
-**Vincular pasta de envio** salva a pasta local no perfil. **Enviar** confere a listagem atual da pasta FTP de destino e abre uma prévia somente leitura dos arquivos, tamanhos e avisos, inclusive **JÁ EXISTE**. Uma confirmação Sim/Não autoriza o lote e eventuais substituições; Não não envia nada. O perfil somente leitura desabilita Enviar.
+## Upload de um arquivo
+Clique **Upload**, selecione um arquivo e confira o AirSpeed/pasta de destino na confirmação. A seleção é individual, sem pasta vinculada nem envio em lote. **Somente leitura** desabilita upload; downloads manuais e automáticos continuam disponíveis. Um arquivo remoto de mesmo nome será substituído apenas após confirmar o envio. O aviso também cobre um arquivo criado no destino entre a listagem e o envio.
 
-Confirme MXF OP1A; a extensão não comprova o container. Extensões diferentes e caracteres desaconselhados geram avisos sem bloqueio. Preserve capitalização da pasta FTP e confirme que permite importação, não somente exportação. A permissão export-only não pode ser inferida com segurança pelos documentos disponíveis. O diálogo também avisa sobre isso. Arquivos locais modificados após a confirmação são recusados. Upload não faz conferência de tamanho no servidor após o envio. Upload cancelado pode deixar mídia parcial remota. Não há exclusão, renomeação ou retomada de upload.
+Use material compatível com a importação do AirSpeed (por exemplo MXF OP1A); a extensão não comprova o container. Arquivos locais modificados após a confirmação são recusados. Não há validação de tamanho remoto pós-envio. Upload cancelado pode deixar mídia parcial remota; não há exclusão, renomeação ou retomada de upload.
+
+## Automação por AirSpeed
+Selecione a aba do **AirSpeed de destino da regra**, depois **Automação → Nova regra**. A regra pertence exclusivamente àquele perfil. Perfis novos começam sem regras; não há replicação. O editor identifica nome, host e porta do AirSpeed. Perfis com regras não permitem trocar host, porta FTP ou pasta: crie outro perfil ou remova suas regras antes.
+
+1. Escolha **Video ID (ID da API)** ou **Nome do clipe (Name da API)**. Os exemplos fornecidos parecem Video IDs, por isso esse campo é o padrão. O nome técnico FTP não é usado para comparar regras.
+2. Para `SH0010SWPRODBL03EXIB`, use **`SH*EXIB`**. Para qualquer texto contendo SD, incluindo `SD00003WPRODBLOC02`, use **`*SD*`**. `*` aceita qualquer sequência, `?` um caractere; a comparação ignora maiúsculas/minúsculas. O campo de teste mostra se um exemplo corresponde.
+3. Escolha a pasta local/compartilhada, marque **Regra ativa** e salve. Para incluir o acervo já presente, marque **Incluir clipes já existentes na primeira consulta**. Sem essa opção, a primeira consulta estabelece o inventário inicial; clipes identificados como gravando nessa consulta continuam elegíveis quando terminarem.
+4. Marque **Automação ativa neste servidor**. O intervalo padrão é 30 segundos, configurável entre 10 e 3.600 segundos. **Verificar agora** antecipa uma consulta. O programa precisa permanecer aberto e o servidor conectado; **Conectar ao abrir**, no perfil, restabelece a aba no próximo uso.
+
+Por padrão, **Exigir gravação concluída na API** aguarda `IngestStatus` textual Complete, Completed, Finished, Idle, Ready ou Stopped. Não presumimos o significado de códigos numéricos desconhecidos; eles ficam aguardando. Estados com Recording, Ingesting, Capturing, Transferring ou In Progress impedem o disparo. Essa interpretação foi testada com XML sintético; valide os estados reais retornados pelo equipamento. Desmarcar a exigência permite disparar assim que houver associação FTP/API e correspondência da regra, mesmo sem um estado reconhecido de conclusão; nesse modo pode baixar mídia incompleta. Estados explícitos de gravação/transferência continuam aguardando. Não há comparação de tamanho para liberar nem finalizar um download.
+
+A consulta usa a pasta FTP configurada do perfil, independentemente da pasta atualmente exibida na tela. Consultas e transferências são seriais por servidor: o intervalo é retomado quando a aba fica livre. A demora inclui o intervalo, a consulta de metadados e a fila; não é uma notificação instantânea do AirSpeed. O histórico mostra fila, conclusão e falha; a fila de transferências exibe progresso e velocidade.
+
+O histórico é persistido por perfil e identifica clipes por ID interno + CreationDate. Regras sobrepostas não duplicam um clipe; um mesmo ID em outro AirSpeed é independente. Quando há vários nomes FTP associados ao mesmo clipe, prioriza o arquivo de ID interno. Um novo CreationDate permite reconhecer reutilização do ID; sem esse atributo não é possível distinguir reutilizações com segurança. Downloads preservam o nome técnico FTP e nunca substituem destinos locais automaticamente. O histórico de concluídos continua valendo mesmo após editar/remover uma regra; para baixar de novo, use Download manual.
+
+Falhas de transferência recebem até três tentativas, com intervalo crescente. Parciais automáticos possuem sufixo próprio e são reiniciados na próxima tentativa, sem REST automático. Depois de corrigir a causa (pasta inacessível, nome já existente etc.), **Rearmar falhas** libera novas tentativas. Um trabalho interrompido pelo encerramento do programa aguarda esse rearmamento. **Cancelar fila** também pausa a automação para evitar que o arquivo cancelado seja reenfileirado. Desativar a automação cancela itens automáticos pendentes ao processar a fila; um download já iniciado pode terminar.
+
+## Aparência
+Tema escuro nos painéis, abas, listas, formulários e confirmações do aplicativo. Logo SBT incorporado ao executável e ao cabeçalho, sem download em tempo de execução. As janelas nativas de seleção de arquivo/pasta, barras de rolagem e decoração da janela podem seguir o tema do Windows, especialmente no Windows 7.
 
 ## API e associação
 API usa XML UTF-8 sobre TCP, um comando por vez, sem NULL após `</AMS>`. Após Initialize, arquivos FTP com nome interno numérico, como 0_162.mxf, são consultados diretamente com GetClipData ID="0_162". Essa consulta não depende de GetClipList. Depois, GetClipList complementa o inventário em páginas de 50; seus IDs são coletados antes de novas consultas GetClipData, preservando o cursor durante reconexões. IDs já consultados não são repetidos. Uma falha de GetClipList preserva os nomes obtidos diretamente e avisa que a visão Só na API pode estar incompleta. Erro 4 recebe até três novas tentativas com backoff; conexão interrompida durante GetClipData é reaberta. A porta configurada é tentada antes das alternativas 59451–59456. Os atributos recebidos são mantidos em memória por servidor; Atualizar refaz o cache.
@@ -41,7 +60,9 @@ Veja `docs/ANALISE.md` e `docs/VALIDACAO.md`. Compilação net40 e testes Linux/
 ## Desenvolvimento e testes opcionais
 O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `AirSpeedFTP.Tests.exe api`, `AirSpeedFTP.Tests.exe <pasta-temporaria-vazia>` e `AirSpeedFTP.UiTests.exe integration`. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
 
-![Interface v0.2.0 com dados sintéticos](docs/UI-v0.2.0.png)
+![Interface v0.3.0 com dados sintéticos](docs/UI-v0.3.0.png)
+
+![Automação por AirSpeed](docs/AUTOMACAO-v0.3.0.png)
 
 ## Miniaturas — avaliação
 Os documentos fornecidos não estabelecem um comando para obter JPEG/thumbnail. A BCL .NET 4.0 não oferece decodificação geral de MXF. Uma possibilidade é usar um decodificador opcional portátil, compatível com Windows 7, para extrair um quadro após o download local e guardá-lo em cache. Outra é ler um JPEG/proxy já disponibilizado pelo AirSpeed, caso seu caminho/protocolo seja confirmado. Nenhuma dessas opções foi implementada nesta correção; a aplicação continua sem decodificador adicional.
