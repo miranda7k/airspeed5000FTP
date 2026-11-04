@@ -17,6 +17,8 @@
       <ReadOnly>true</ReadOnly>
       <AutomationEnabled>false</AutomationEnabled>
       <PollSeconds>30</PollSeconds>
+      <RefreshEnabled>true</RefreshEnabled>
+      <RefreshSeconds>30</RefreshSeconds>
       <Rules />
       <AutomationHistory />
     </Profile>

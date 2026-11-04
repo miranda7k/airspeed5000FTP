@@ -2,7 +2,7 @@ import socketserver, threading, xml.etree.ElementTree as ET
 from pathlib import Path
 import tempfile
 from pyftpdlib.authorizers import DummyAuthorizer
-from pyftpdlib.handlers import FTPHandler, DTPHandler
+from pyftpdlib.handlers import FTPHandler, DTPHandler, ThrottledDTPHandler
 import logging
 from pyftpdlib.servers import FTPServer
 temporary=tempfile.TemporaryDirectory(prefix='airspeed-fixture-');root=Path(temporary.name)
@@ -46,11 +46,13 @@ class Api(socketserver.BaseRequestHandler):
     query=command.find('.//GetClipList')
     if query.attrib['ResetList']=='true':cursor=0
     ids=['0_88','0_89']+['0_'+str(i) for i in range(100,149)]
+    if (root/'0_777.mxf').exists():ids+=['0_777','0_778']
     page=ids[cursor:cursor+int(query.attrib['NumClips'])];cursor+=len(page)
     payload='<ClipList NumClips="'+str(len(page))+'">'+''.join('<Clip ID="'+id+'"/>' for id in page)+'</ClipList>'
    elif command.find('.//GetClipData') is not None:
     id=command.find('.//GetClipData').attrib['ID'];payload='<ClipData ID="VIDEO'+id+'" Name="Jornal da noite '+id+'" Codec="IMX-50" CreationDate="26/11/03 12:10:00" Len="00:02:30:00" TransferStatus="Idle" IngestStatus="Complete" Memo="Fixture sintética de teste" /><Paths Video="UNC-fixture-video" />'
    else:payload='<Version>Fixture</Version>'
+   if data_command is not None and data_command.attrib['ID'] in ('0_777','0_778'):payload=payload.replace('IngestStatus="Complete"','IngestStatus="Recording"')
    data=('<AMS><Reply Status="OK"/>'+payload+'</AMS>').encode()
    self.request.sendall(data[:17]);self.request.sendall(data[17:])
 class DirectOnlyApi(Api):no_list=True
@@ -76,10 +78,30 @@ class FailedCompletion(DTPHandler):
 class FinalFailure(FTPHandler):pass
 FinalFailure.authorizer=a
 FinalFailure.dtp_handler=FailedCompletion
+class Compatible(FTPHandler):
+ def on_connect(self): self.respond('120 Service will be ready shortly')
+ def respond(self,text,*args,**kwargs):
+  if text.startswith('229 '):text=text.replace('|','!')
+  if text.startswith('226 '):text='250 Requested file action okay, completed'
+  return super().respond(text,*args,**kwargs)
+class RejectLogin(FTPHandler):
+ def ftp_USER(self,line): self.respond('530 Login rejected by fixture')
+class NoOptionalMetadata(ListOnly):
+ mdtm_calls=0
+ def ftp_SIZE(self,path):self.respond('530 SIZE should not be used when LIST supplied size')
+ def ftp_MDTM(self,path):
+  type(self).mdtm_calls+=1
+  self.respond('501 MDTM unsupported' if type(self).mdtm_calls==1 else '530 Repeated unsupported MDTM')
+class SlowData(ThrottledDTPHandler):write_limit=64*1024
+class Slow(FTPHandler):dtp_handler=SlowData
+compatible=FTPServer(('127.0.0.1',21214),Compatible)
+no_metadata=FTPServer(('127.0.0.1',21215),NoOptionalMetadata)
+slow=FTPServer(('127.0.0.1',21216),Slow)
+reject_login=FTPServer(('127.0.0.1',21217),RejectLogin)
 final_failure=FTPServer(('127.0.0.1',21213),FinalFailure)
 negative=FTPServer(('127.0.0.1',21212),Denied)
 fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
+ compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()

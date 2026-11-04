@@ -57,6 +57,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'FTP integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe integration
             if ($LASTEXITCODE -ne 0) { throw 'UI smoke failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe live
+            if ($LASTEXITCODE -ne 0) { throw 'Live refresh smoke failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe auth
+            if ($LASTEXITCODE -ne 0) { throw 'Login smoke failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }

@@ -37,3 +37,12 @@ Veja [REVISAO-v0.2.3.md](REVISAO-v0.2.3.md): defeito de upload cancelado reprodu
 - Inspeção visual em Mono/Xvfb: inventário, aba Automação e editor de regra, incluindo teste de padrão. Capturas UI-v0.3.0.png e AUTOMACAO-v0.3.0.png usam apenas dados sintéticos. As áreas livres das abas e as barras de progresso possuem pintura própria escura.
 
 Não validado contra AirSpeed real nem Windows 7 nesta sessão. A interpretação dos valores textuais de IngestStatus/TransferStatus ainda requer confirmação do XML real; códigos desconhecidos não são tratados como conclusão. Decoração da janela e seletores nativos seguem as capacidades do Windows. O resultado do GitHub Actions/Release deve ser conferido separadamente.
+
+
+## Protocolo, inventário e nomes v0.3.1
+
+Compilação C# 4/net40 aprovada. Passaram 105 testes unitários, 60 verificações API/MLSD e 17 FTP. Casos novos exercitam respostas FTP válidas 120→220, EPSV com delimitador alternativo, conclusão 250, login 530, SIZE já presente e MDTM não suportado; nomes de download, extensão, caracteres inválidos, nomes reservados do Windows, colisões e migração de trabalhos falhos antigos.
+
+Três testes gráficos passaram em Mono/Xvfb: fila/automação salvando com Name da API; aparecimento de novos clipes FTP e API em gravação durante um download limitado a 64 KiB/s (com seleção preservada); login recusado pausando consultas, automação e fila. Esses testes fazem parte do workflow Windows. A fixture cria o clipe novo no teste live, que deve ser executado depois da suíte API para manter a contagem inicial de IDs.
+
+A falha específica de protocol violation relatada pelo usuário ainda não foi reproduzida com sua resposta real; os testes comprovam os cenários sintéticos acima. Não houve teste no AirSpeed real nem Windows 7 nesta sessão.

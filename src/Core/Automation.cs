@@ -20,7 +20,7 @@ namespace AirSpeed {
  }
  public class AutomationRecord {
   public string Id=Guid.NewGuid().ToString("N"), Key="", RuleId="", Local="", State="", Message="";
-  public int Attempts;public DateTime RetryAfter;
+  public bool Named;public int Attempts;public DateTime RetryAfter;
  }
  public class AutomaticDownload {public DownloadRule Rule;public AutomationRecord Record;public ClipRow Row;}
  public static class AutomationPlanner {
@@ -41,11 +41,11 @@ namespace AirSpeed {
      AutomationRecord record;byKey.TryGetValue(key,out record);
      if(record!=null&&(record.Attempts>=3||record.RetryAfter>now))continue;
      if(String.IsNullOrWhiteSpace(rule.Destination)||!Path.IsPathRooted(rule.Destination))continue;
-     if(record==null){record=new AutomationRecord{Key=key,RuleId=rule.Id,Local=Path.Combine(rule.Destination,Path.GetFileName(row.File.Name))};history.Add(record);byKey[key]=record;}
-     record.Local=Path.Combine(rule.Destination,Path.GetFileName(row.File.Name));record.RuleId=rule.Id;record.State="Na fila";record.Message="";record.Attempts++;reserved.Add(key);plans.Add(new AutomaticDownload{Rule=rule,Record=record,Row=row});
+     if(record==null){record=new AutomationRecord{Key=key,RuleId=rule.Id,Local=""};history.Add(record);byKey[key]=record;}
+     if(!record.Named||String.IsNullOrEmpty(record.Local)||!String.Equals(Path.GetDirectoryName(record.Local),rule.Destination,StringComparison.OrdinalIgnoreCase)){List<string> reservedNames=new List<string>();foreach(AutomationRecord other in history)if(other!=record&&!String.IsNullOrEmpty(other.Local))reservedNames.Add(other.Local);record.Local=DownloadNames.Destination(rule.Destination,row,reservedNames);record.Named=true;}record.RuleId=rule.Id;record.State="Na fila";record.Message="";record.Attempts++;reserved.Add(key);plans.Add(new AutomaticDownload{Rule=rule,Record=record,Row=row});
     }
    }return plans;
   }
-  public static void Finish(AutomationRecord record,Exception error,DateTime now){record.State=error==null?"Concluído":error is OperationCanceledException?"Cancelado":"Falhou";record.Message=error==null?"":error.Message;record.RetryAfter=now.AddMinutes(Math.Min(10,record.Attempts));}
+  public static void Finish(AutomationRecord record,Exception error,DateTime now){record.State=error==null?"Concluído":error is OperationCanceledException?"Cancelado":"Falhou";record.Message=error==null?"":FtpDiagnostics.Describe(error);record.RetryAfter=now.AddMinutes(Math.Min(10,record.Attempts));}
  }
 }

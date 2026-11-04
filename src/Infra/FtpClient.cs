@@ -9,39 +9,40 @@ namespace AirSpeed {
   public FtpClient(Profile p){profile=p;}
   FtpWebRequest Request(string path,string method){
    UriBuilder u=new UriBuilder("ftp",profile.Host,profile.Port);u.Path=path;
-   FtpWebRequest r=(FtpWebRequest)WebRequest.Create(u.Uri);r.Proxy=null;r.Method=method;r.Credentials=new NetworkCredential(profile.User,profile.Password);r.UsePassive=profile.Passive;r.UseBinary=true;r.KeepAlive=false;r.Timeout=profile.Timeout;r.ReadWriteTimeout=profile.Timeout;return r;
+   FtpWebRequest r=(FtpWebRequest)WebRequest.Create(u.Uri);r.Proxy=null;r.Method=method;r.ConnectionGroupName="AirSpeed-"+Guid.NewGuid().ToString("N");r.Credentials=new NetworkCredential(String.IsNullOrEmpty(profile.User)?"anonymous":profile.User,profile.Password);r.UsePassive=profile.Passive;r.UseBinary=true;r.KeepAlive=false;r.Timeout=profile.Timeout;r.ReadWriteTimeout=profile.Timeout;return r;
   }
-  List<FileEntry> RawList(string path){List<FileEntry> result=new List<FileEntry>();
-   using(FtpWebResponse response=(FtpWebResponse)Request(path,WebRequestMethods.Ftp.ListDirectoryDetails).GetResponse())
-   using(StreamReader reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)){
+  T Run<T>(string path,string method,Func<FtpWebRequest,T> action){FtpWebRequest request=Request(path,method);try{return action(request);}finally{request.ServicePoint.CloseConnectionGroup(request.ConnectionGroupName);}}
+  T Read<T>(string path,string method,Func<FtpWebRequest,T> action){try{return Run(path,method,action);}catch(Exception ex){if(!FtpDiagnostics.Protocol(ex))throw;Log.Write("["+profile.Name+"] FTP "+method+": resposta de protocolo inválida; repetindo apenas a consulta em uma conexão nova.");return Run(path,method,action);}}
+  List<FileEntry> RawList(string path){return Read(path,WebRequestMethods.Ftp.ListDirectoryDetails,delegate(FtpWebRequest request){List<FileEntry> result=new List<FileEntry>();
+   using(FtpWebResponse response=(FtpWebResponse)request.GetResponse())using(StreamReader reader=new StreamReader(response.GetResponseStream(),Encoding.UTF8)){
     string line;while((line=reader.ReadLine())!=null){FileEntry e=ListingParser.Parse(line);if(e==null)continue;e.Path=path.TrimEnd('/')+"/"+e.Name;result.Add(e);}
-   }
-   return result;
+   }return result;});
   }
-  public List<FileEntry> List(string path){List<FileEntry> result=MlsdClient.TryList(profile,path)??RawList(path);foreach(FileEntry e in result)if(!e.Directory&&(!e.Size.HasValue||!e.Modified.HasValue))Enrich(e);return result;}
-  public void Enrich(FileEntry e){
-   try{e.Size=Size(e.Path);}catch(WebException ex){if(!Unsupported(ex))throw;}
-   try{using(FtpWebResponse r=(FtpWebResponse)Request(e.Path,WebRequestMethods.Ftp.GetDateTimestamp).GetResponse())e.Modified=r.LastModified.ToUniversalTime();}catch(WebException ex){if(!Unsupported(ex))throw;}
+  public List<FileEntry> List(string path){List<FileEntry> result=MlsdClient.TryList(profile,path)??RawList(path);bool size=true,modified=true;foreach(FileEntry e in result)if(!e.Directory)Enrich(e,ref size,ref modified);return result;}
+  public void Enrich(FileEntry e){bool size=true,modified=true;Enrich(e,ref size,ref modified);}
+  void Enrich(FileEntry e,ref bool size,ref bool modified){
+   if(size&&!e.Size.HasValue)try{e.Size=Size(e.Path);}catch(WebException ex){if(!Unsupported(ex))throw;size=false;}
+   if(modified&&!e.Modified.HasValue)try{e.Modified=Read(e.Path,WebRequestMethods.Ftp.GetDateTimestamp,delegate(FtpWebRequest request){using(FtpWebResponse r=(FtpWebResponse)request.GetResponse())return r.LastModified.ToUniversalTime();});}catch(WebException ex){if(!Unsupported(ex))throw;modified=false;}
   }
   static bool Unsupported(WebException ex){FtpWebResponse r=ex.Response as FtpWebResponse;if(r==null)return false;int code=(int)r.StatusCode;r.Close();return code==500||code==501||code==502||code==504||code==550;}
-  public long Size(string path){try{using(FtpWebResponse r=(FtpWebResponse)Request(path,WebRequestMethods.Ftp.GetFileSize).GetResponse())return r.ContentLength;}catch(WebException ex){if(!Unsupported(ex))throw;int split=path.LastIndexOf('/');string parent=split<=0?"/":path.Substring(0,split);string name=path.Substring(split+1);foreach(FileEntry e in RawList(parent))if(e.Name==name&&e.Size.HasValue)return e.Size.Value;throw new IOException("SIZE indisponível e tamanho ausente em LIST");}}
+  public long Size(string path){try{return Read(path,WebRequestMethods.Ftp.GetFileSize,delegate(FtpWebRequest request){using(FtpWebResponse r=(FtpWebResponse)request.GetResponse())return r.ContentLength;});}catch(WebException ex){if(!Unsupported(ex))throw;int split=path.LastIndexOf('/');string parent=split<=0?"/":path.Substring(0,split);string name=path.Substring(split+1);foreach(FileEntry e in RawList(parent))if(e.Name==name&&e.Size.HasValue)return e.Size.Value;throw new IOException("SIZE indisponível e tamanho ausente em LIST");}}
   static void Copy(Stream input,Stream output,long offset,long total,TransferControl c){byte[] buffer=new byte[256*1024];long done=offset;if(c.Progress!=null)c.Progress(done,total);int n;while(true){c.Check();n=input.Read(buffer,0,buffer.Length);if(n==0)break;output.Write(buffer,0,n);done+=n;if(c.Progress!=null)c.Progress(done,total);}c.Check();if(c.Progress!=null)c.Progress(done,total);}
   public void Download(string remote,string local,long offset,TransferControl c){
    c.Check();if(offset<0)throw new ArgumentOutOfRangeException("offset");
    if(offset>0&&(!File.Exists(local)||new FileInfo(local).Length!=offset))throw new IOException("Tamanho parcial mudou");
-   FtpWebRequest request=Request(remote,WebRequestMethods.Ftp.DownloadFile);request.ContentOffset=offset;
+   Run(remote,WebRequestMethods.Ftp.DownloadFile,delegate(FtpWebRequest request){request.ContentOffset=offset;
    c.WithAbort(request.Abort,delegate{
    using(FtpWebResponse response=(FtpWebResponse)request.GetResponse())using(Stream input=response.GetResponseStream())using(FileStream output=new FileStream(local,offset==0?FileMode.CreateNew:FileMode.Open,FileAccess.Write)){
     if(output.Length!=offset)throw new IOException("Tamanho parcial mudou");output.Position=offset;Copy(input,output,offset,response.ContentLength<0?-1:offset+response.ContentLength,c);
    }
-   });
+   });return 0;});
   }
   public void Upload(string local,string remote,TransferControl c){
-   c.Check();FtpWebRequest request=Request(remote,WebRequestMethods.Ftp.UploadFile);FileInfo file=new FileInfo(local);request.ContentLength=file.Length;
+   c.Check();Run(remote,WebRequestMethods.Ftp.UploadFile,delegate(FtpWebRequest request){FileInfo file=new FileInfo(local);request.ContentLength=file.Length;
    c.WithAbort(request.Abort,delegate{
    using(Stream input=File.OpenRead(local))using(Stream output=request.GetRequestStream())Copy(input,output,0,file.Length,c);
    using(FtpWebResponse response=(FtpWebResponse)request.GetResponse()){}
-   });
+   });return 0;});
   }
  }
 }
