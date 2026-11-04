@@ -31,7 +31,7 @@ namespace AirSpeed {
    automationStatus.Text="Consultando FTP e GetClipData…";List<ClipRow> snapshot=new List<ClipRow>();List<ClipData> clips=new List<ClipData>();List<string> warnings=new List<string>();
    Start(delegate(BackgroundWorker w,TransferControl token){List<FileEntry> list=new FtpClient(Profile).List(Profile.FtpPath);token.Check();using(ClipApi api=new ClipApi(Profile)){api.Connect();ClipLoader.Load(list,api.Get,delegate{return ClipXml.CollectIds(api.List);},clips.Add,warnings.Add,token.Check);}foreach(FileEntry file in list)snapshot.Add(new ClipRow{File=file});ClipJoin.Reconcile(snapshot,clips,new AirSpeedAssociation());},delegate(Exception error){
     nextPoll=DateTime.UtcNow.AddSeconds(Math.Max(10,Profile.PollSeconds));
-    if(error!=null){PauseOnLoginFailure(error);automationStatus.Text=(FtpDiagnostics.Authentication(error)?"Login recusado; consultas automáticas pausadas. ":"Consulta falhou; nova tentativa no próximo intervalo. ")+FtpDiagnostics.Describe(error);Write("Automação: "+FtpDiagnostics.Describe(error));return;}
+    if(error!=null){DelayInventoryRetry();PauseOnLoginFailure(error);automationStatus.Text=(FtpDiagnostics.Authentication(error)?"Login recusado; consultas automáticas pausadas. ":"Consulta falhou; nova tentativa no próximo intervalo. ")+FtpDiagnostics.Describe(error);Write("Automação: "+FtpDiagnostics.Describe(error));return;}
     List<FileEntry> latest=new List<FileEntry>();foreach(ClipRow row in snapshot)if(row.File!=null)latest.Add(row.File);ApplyInventory(Profile.FtpPath,latest,clips);
     if(!Profile.AutomationEnabled)return;
     try{int waiting;List<AutomaticDownload> plans=AutomationPlanner.Plan(Profile.Rules,Profile.AutomationHistory,snapshot,DateTime.UtcNow,out waiting);save();

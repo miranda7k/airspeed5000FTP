@@ -18,7 +18,13 @@ namespace AirSpeed {
     string line;while((line=reader.ReadLine())!=null){FileEntry e=ListingParser.Parse(line);if(e==null)continue;e.Path=path.TrimEnd('/')+"/"+e.Name;result.Add(e);}
    }return result;});
   }
-  public List<FileEntry> List(string path){List<FileEntry> result=MlsdClient.TryList(profile,path)??RawList(path);bool size=true,modified=true;foreach(FileEntry e in result)if(!e.Directory)Enrich(e,ref size,ref modified);return result;}
+  public List<FileEntry> List(string path){
+   string endpoint=profile.Host.ToLowerInvariant()+"|"+profile.Port+"|"+profile.User+"|"+profile.Passive;
+   if(profile.ListFallbackEndpoint==endpoint)return RawList(path);
+   try{List<FileEntry> result=MlsdClient.TryList(profile,path);if(result!=null)return result;Log.Write("["+profile.Name+"] MLSD indisponível; usando LIST nesta sessão.");}
+   catch(FtpWireException ex){Log.Write("["+profile.Name+"] "+ex.Message+"; tentando LIST em conexão nova, sem reaproveitar lista parcial.");}
+   profile.ListFallbackEndpoint=endpoint;return RawList(path);
+  }
   public void Enrich(FileEntry e){bool size=true,modified=true;Enrich(e,ref size,ref modified);}
   void Enrich(FileEntry e,ref bool size,ref bool modified){
    if(size&&!e.Size.HasValue)try{e.Size=Size(e.Path);}catch(WebException ex){if(!Unsupported(ex))throw;size=false;}

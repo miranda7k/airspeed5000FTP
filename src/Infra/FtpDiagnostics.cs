@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 namespace AirSpeed {
+ public class FtpWireException:IOException {public readonly string Stage;public FtpWireException(string stage,string reason):base("FTP ["+stage+"]: "+reason){Stage=stage;}}
  public class FtpReplyException:IOException {
   public readonly string Stage;public readonly int Code;
   public FtpReplyException(string stage,int code):base("FTP "+stage+": resposta "+code){Stage=stage;Code=code;}

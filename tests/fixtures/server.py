@@ -87,13 +87,33 @@ class Compatible(FTPHandler):
 class RejectLogin(FTPHandler):
  def ftp_USER(self,line): self.respond('530 Login rejected by fixture')
 class NoOptionalMetadata(ListOnly):
- mdtm_calls=0
- def ftp_SIZE(self,path):self.respond('530 SIZE should not be used when LIST supplied size')
+ metadata_calls=0
+ def ftp_SIZE(self,path):
+  type(self).metadata_calls+=1
+  self.close()
  def ftp_MDTM(self,path):
-  type(self).mdtm_calls+=1
-  self.respond('501 MDTM unsupported' if type(self).mdtm_calls==1 else '530 Repeated unsupported MDTM')
+  type(self).metadata_calls+=1
+  self.respond('213 date-not-compatible')
+ def ftp_LIST(self,path):
+  if type(self).metadata_calls:self.respond('550 Optional metadata command must not run during refresh')
+  else:super().ftp_LIST(path)
+class BrokenMlsd(FTPHandler):
+ mlsd_calls=0
+ def ftp_MLSD(self,path):
+  type(self).mlsd_calls+=1
+  self.close()
+ def ftp_LIST(self,path):
+  if type(self).mlsd_calls>1:self.respond('550 MLSD probe repeated after known incompatibility')
+  else:super().ftp_LIST(path)
+class BrokenWelcome(FTPHandler):
+ connections=0
+ def on_connect(self):
+  type(self).connections+=1
+  if type(self).connections==1:self.close()
 class SlowData(ThrottledDTPHandler):write_limit=64*1024
 class Slow(FTPHandler):dtp_handler=SlowData
+broken_mlsd=FTPServer(('127.0.0.1',21218),BrokenMlsd)
+broken_welcome=FTPServer(('127.0.0.1',21219),BrokenWelcome)
 compatible=FTPServer(('127.0.0.1',21214),Compatible)
 no_metadata=FTPServer(('127.0.0.1',21215),NoOptionalMetadata)
 slow=FTPServer(('127.0.0.1',21216),Slow)
@@ -104,4 +124,4 @@ fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
+ broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()

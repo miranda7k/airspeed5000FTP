@@ -46,3 +46,12 @@ Compilação C# 4/net40 aprovada. Passaram 105 testes unitários, 60 verificaç�
 Três testes gráficos passaram em Mono/Xvfb: fila/automação salvando com Name da API; aparecimento de novos clipes FTP e API em gravação durante um download limitado a 64 KiB/s (com seleção preservada); login recusado pausando consultas, automação e fila. Esses testes fazem parte do workflow Windows. A fixture cria o clipe novo no teste live, que deve ser executado depois da suíte API para manter a contagem inicial de IDs.
 
 A falha específica de protocol violation relatada pelo usuário ainda não foi reproduzida com sua resposta real; os testes comprovam os cenários sintéticos acima. Não houve teste no AirSpeed real nem Windows 7 nesta sessão.
+
+
+## Correção orientada pelo log v0.3.2
+
+O log fornecido registra falha de protocolo em MDTM às 18:07:58, respostas FTP incompletas repetidas durante atualização/automação e resposta GetClipList sem estrutura reconhecida. Não registra código 530; registra download concluído às 18:11:54. O log antigo não permite determinar a etapa das desconexões nem o formato XML recebido. O arquivo operacional não foi incorporado ao repositório.
+
+A atualização deixou de executar SIZE/MDTM extras por arquivo. Erro de leitura/formato do canal de controle MLSD passa a identificar a etapa e acionar LIST em conexão nova, sem aceitar lista parcial. O fallback permanece no perfil apenas durante a sessão e não contorna 530/532. QUIT encerra a sessão autenticada; os temporizadores de consultas compartilham o intervalo após falha. XML com namespaces é aceito; estrutura desconhecida é diagnosticada por nomes de elementos/atributos, sem valores.
+
+Compilação C# 4/net40 e 109 testes unitários aprovados. 66 verificações API/FTP-listagem aprovadas, incluindo conexão encerrada no MLSD e nas boas-vindas, fallback persistente entre consultas, diagnóstico por etapa e listagem repetida sem tocar em MDTM/SIZE incompatíveis. 17 testes de transferência aprovados. Os três testes gráficos passaram: fila/automação, atualização durante download e pausa por login recusado. Permanecem necessárias a verificação no AirSpeed real e a confirmação da estrutura GetClipList do equipamento.
