@@ -40,6 +40,9 @@ class Api(socketserver.BaseRequestHandler):
       failed_once=True
       return
    if command.find('.//GetClipList') is not None:
+    if getattr(self,'no_list',False):
+     self.request.sendall(b'<AMS><Reply Status="ERROR" ErrNum="9" Msg="GetClipList unavailable in fixture"/></AMS>')
+     continue
     query=command.find('.//GetClipList')
     if query.attrib['ResetList']=='true':cursor=0
     ids=['0_88','0_89']+['0_'+str(i) for i in range(100,149)]
@@ -50,6 +53,9 @@ class Api(socketserver.BaseRequestHandler):
    else:payload='<Version>Fixture</Version>'
    data=('<AMS><Reply Status="OK"/>'+payload+'</AMS>').encode()
    self.request.sendall(data[:17]);self.request.sendall(data[17:])
+class DirectOnlyApi(Api):no_list=True
+direct_server=socketserver.ThreadingTCPServer(('127.0.0.1',59452),DirectOnlyApi)
+threading.Thread(target=direct_server.serve_forever,daemon=True).start()
 server=socketserver.ThreadingTCPServer(('127.0.0.1',59451),Api)
 threading.Thread(target=server.serve_forever,daemon=True).start()
 a=DummyAuthorizer();a.add_anonymous(str(root),perm='elradfmwMT');FTPHandler.authorizer=a
@@ -76,4 +82,4 @@ fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();temporary.cleanup()
+ final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()

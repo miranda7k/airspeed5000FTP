@@ -43,9 +43,12 @@ namespace AirSpeed {
   public Dictionary<string,string> Fields=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
   public string Get(string key){string value;return Fields.TryGetValue(key,out value)?value:"";}
  }
+ public static class ClipLookup {
+  public static List<string> DirectIds(IEnumerable<FileEntry> files){List<string> ids=new List<string>();foreach(FileEntry file in files){if(file.Directory)continue;string id=System.IO.Path.GetFileNameWithoutExtension(file.Name);if(System.Text.RegularExpressions.Regex.IsMatch(id,@"^[0-9]+_[0-9]+$")&&!ids.Contains(id))ids.Add(id);}return ids;}
+ }
  public class ClipRow {
   public FileEntry File; public ClipData Clip;public string Association="Sem correspondência";
-  public string Name {get {return Clip!=null&&Clip.Get("Name")!=""?Clip.Get("Name"):File!=null?File.Name:Clip.Id;}}
+  public string Name {get {return File!=null&&File.Directory?File.Name:Clip!=null&&!String.IsNullOrWhiteSpace(Clip.Get("Name"))?Clip.Get("Name"):"Nome indisponível";}}
   public string VideoId {get {return Clip==null?"":Clip.Get("ID");}}
   public string Type {get {return (File==null?"API":File.Directory?"Pasta":File.Extension==""?"Sem extensão":File.Extension.TrimStart('.').ToUpperInvariant())+(Clip!=null&&Clip.Get("Codec")!=""?" · "+Clip.Get("Codec"):"");}}
   public string Creation {get {return Clip!=null&&Clip.Get("CreationDate")!=""?Clip.Get("CreationDate"):File!=null&&File.Modified.HasValue?File.Modified.Value.ToString("u"):"";}}

@@ -22,3 +22,7 @@ Compilação C# 4/net40 aprovada. 39 verificações unitárias, oito de API/MLSD
 
 ## Revisão v0.2.3
 Veja [REVISAO-v0.2.3.md](REVISAO-v0.2.3.md): defeito de upload cancelado reproduzido e corrigido; paginação antes dos metadados; proteção do destino local. Passaram 56 verificações unitárias/concor­rência, 17 FTP, 57 API/MLSD e smoke de UI com recuperação da fila. Permanecem as limitações de Windows 7 e AirSpeed real.
+
+
+## Correção v0.2.4
+62 verificações unitárias aprovadas. Casos novos confirmam consulta direta do ID extraído de 0_162.mxf antes de GetClipList, ausência de consultas duplicadas, preservação dos nomes se a listagem falhar e separação entre Name, Video ID e arquivo técnico. Smoke WinForms em duas abas aprovado contra API que recusa GetClipList mas responde GetClipData; verificou explicitamente textos de Nome, ID e Tipo nas células, detalhes e transferências. Esta reprodução usa respostas sintéticas, sem acesso ao equipamento real.

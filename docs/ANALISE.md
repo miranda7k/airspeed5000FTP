@@ -54,3 +54,9 @@ Novos perfis usam GMT falso e GetPaths verdadeiro. O GMT de perfis já salvos é
 A captura real mostrou RETR sem ContentLength: bytes e velocidade existiam, mas o total ficava desconhecido. O monitor agora usa o tamanho de LIST/MLSD como estimativa quando necessário, com indicador ≈. A estimativa é apenas visual: não bloqueia finalização por diferenças de tamanho; chegar ao total estimado não equivale a terminar a operação. Confirmação de clipe em uso foi removida conforme pedido do usuário. Substituição local e retomada de parcial continuam solicitando escolhas explícitas. A confirmação de upload permanece.
 
 Não foi encontrado contrato de thumbnail nos documentos disponíveis. Para miniaturas reais de MXF, avaliar um decodificador portátil compatível com Windows 7 sobre arquivo local já baixado, ou uma fonte de JPEG/proxy confirmada no servidor. Não gerar comandos de API nem URLs de miniatura por suposição.
+
+
+## Correção v0.2.4 — coluna Nome e consulta direta
+O nome técnico 0_162.mxf estava sendo usado como fallback visual quando o enriquecimento API não ocorria. Havia dependência de GetClipList, cujo formato real ainda não foi fornecido. Agora os nomes FTP no padrão numérico ID_ID (por exemplo 0_162) são usados diretamente em GetClipData antes da listagem de clipes. GetClipList passa a complementar a consulta; sua falha não apaga metadados já recebidos. As associações por Video ID/nome permanecem para os demais arquivos quando a listagem API estiver disponível.
+
+Coluna Nome: atributo Name da resposta; coluna ID: atributo ID/Video ID. Arquivo técnico e ID interno continuam nos detalhes. Sem Name retornado, a coluna diz Nome indisponível, sem inventar um nome a partir do ID. Nenhuma transferência troca o caminho FTP pelo nome de exibição. Consulta direta segue GetPaths/GMT do perfil.

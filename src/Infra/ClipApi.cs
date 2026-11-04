@@ -29,6 +29,18 @@ namespace AirSpeed {
   public static List<string> CollectIds(Func<bool,int,ClipPage> fetch){List<string> ids=new List<string>();Walk(fetch,ids.Add);return ids;}
   public static void Walk(Func<bool,int,ClipPage> fetch,Action<string> visit){bool reset=true;HashSet<string> seen=new HashSet<string>();for(int page=0;page<10000;page++){ClipPage p=fetch(reset,50);if(p.Count!=p.Ids.Count||p.Count>50||p.Count<0)throw new FormatException("Página API inconsistente");reset=false;foreach(string id in p.Ids){if(!seen.Add(id))throw new FormatException("API repetiu ID entre páginas; paginação interrompida");visit(id);}if(p.Count<50)return;}throw new IOException("Limite de paginação excedido");}
  }
+ public static class ClipLoader {
+  public static void Load(IEnumerable<FileEntry> files,Func<string,ClipData> get,Func<List<string>> list,Action<ClipData> loaded,Action<string> warning,Action check){
+   HashSet<string> visited=new HashSet<string>(StringComparer.Ordinal);
+   Action<string> read=delegate(string id){check();if(!visited.Add(id))return;try{loaded(get(id));}catch(ApiException ex){warning("GetClipData "+id+": "+ex.Message);}};
+   // FTP supplies the internal ID directly (for example 0_162.mxf).
+   // Successful direct lookups must survive missing or incompatible GetClipList.
+   foreach(string id in ClipLookup.DirectIds(files))read(id);
+   List<string> remaining;
+   try{check();remaining=list();}catch(OperationCanceledException){throw;}catch(Exception ex){warning("GetClipList indisponível: "+ex.Message+". Nomes consultados diretamente foram preservados; visão Só na API pode estar incompleta.");return;}
+   foreach(string id in remaining)read(id);
+  }
+ }
  public sealed class ClipApi:IDisposable {
   TcpClient client;NetworkStream stream;readonly Profile profile;
   public ClipApi(Profile p){profile=p;}
