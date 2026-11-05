@@ -36,7 +36,7 @@ namespace AirSpeed {
     if(!rule.Initialized){if(!rule.IncludeExisting)foreach(ClipRow row in rows)if(row.File!=null&&!row.File.Directory&&!Busy(row)){rule.Baseline.Add(Key(row));if(row.Clip==null)rule.Baseline.Add(FileKey(row));}rule.Initialized=true;}
     HashSet<string> baseline=new HashSet<string>(rule.Baseline);
     foreach(ClipRow row in ordered){if(row.File==null||row.File.Directory||!rule.Matches(row))continue;string key=Key(row);
-     if(baseline.Contains(key)||baseline.Contains(FileKey(row))||reserved.Contains(key))continue;
+     if((!rule.IncludeExisting&&(baseline.Contains(key)||baseline.Contains(FileKey(row))))||reserved.Contains(key))continue;
      if(Busy(row)||(rule.RequireComplete&&!Complete(row))){waiting++;continue;}
      AutomationRecord record;byKey.TryGetValue(key,out record);
      if(record!=null&&(record.Attempts>=3||record.RetryAfter>now))continue;

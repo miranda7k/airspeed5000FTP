@@ -8,7 +8,7 @@ using System.IO;
 using System.Windows.Forms;
 namespace AirSpeed {
  static class Program {
-  public const string Version="0.3.2";
+  public const string Version="0.3.3";
   [STAThread]static void Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
  }
  class MainForm:Form {
@@ -38,7 +38,7 @@ namespace AirSpeed {
  class TransferJob {public string Local,Remote,Partial;public AutomationRecord Automatic;public bool Upload;public bool OverwriteAllowed;public long Offset;public long? Expected;public DateTime LocalTime;public ListViewItem Row;public int Percent;public long Bytes;public double Seconds;}
  partial class ServerView:UserControl {
   public readonly Profile Profile;readonly Action save;readonly TreeView tree=new TreeView();readonly ListView files=Ui.List(),details=Ui.List(),jobs=Ui.List();readonly TextBox log=new TextBox(),search=new TextBox();readonly Label status=new Label(),location=new Label();readonly CheckBox apiOnly=new CheckBox(),readOnly=new CheckBox(),live=new CheckBox();readonly DarkProgress progress=new DarkProgress();readonly Button send;
-  readonly List<ClipRow> rows=new List<ClipRow>();readonly Dictionary<string,ClipData> cache=new Dictionary<string,ClipData>();readonly Queue<TransferJob> pending=new Queue<TransferJob>();readonly IClipAssociation association=new AirSpeedAssociation();BackgroundWorker worker;TransferControl control;BackgroundWorker inventoryWorker;TransferControl inventoryControl;bool transferring;DateTime nextInventory=DateTime.UtcNow.AddSeconds(30);string current;TreeNode currentNode;public bool Busy{get{return worker!=null||inventoryWorker!=null;}}
+  readonly List<ClipRow> rows=new List<ClipRow>();readonly Dictionary<string,ClipData> cache=new Dictionary<string,ClipData>();readonly Queue<TransferJob> pending=new Queue<TransferJob>();readonly IClipAssociation association=new AirSpeedAssociation();BackgroundWorker worker;TransferControl control;BackgroundWorker inventoryWorker;TransferControl inventoryControl;bool transferring;DateTime nextInventory=DateTime.UtcNow.AddSeconds(30);string lastInventorySummary="";string current;TreeNode currentNode;public bool Busy{get{return worker!=null||inventoryWorker!=null;}}
   public ServerView(Profile p,Action persist){Profile=p;p.ListFallbackEndpoint="";save=persist;current=p.FtpPath;BackColor=Color.White;
    TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10)};page.RowStyles.Add(new RowStyle(SizeType.Absolute,42));page.RowStyles.Add(new RowStyle(SizeType.Absolute,32));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.RowStyles.Add(new RowStyle(SizeType.Absolute,155));page.RowStyles.Add(new RowStyle(SizeType.Absolute,28));TabControl sections=new DarkTabs{Dock=DockStyle.Fill};TabPage library=new TabPage("Arquivos"),automation=new TabPage("Automação");library.Controls.Add(page);automation.Controls.Add(BuildAutomation());sections.TabPages.Add(library);sections.TabPages.Add(automation);Controls.Add(sections);
    FlowLayoutPanel actions=new FlowLayoutPanel{Dock=DockStyle.Fill};page.Controls.Add(actions,0,0);Ui.Button(actions,"Atualizar",delegate{RefreshFiles(current,currentNode);});Ui.Button(actions,"Download",Download);send=Ui.Button(actions,"Upload",Upload);Ui.Button(actions,"Cancelar fila",Cancel);
@@ -64,7 +64,7 @@ namespace AirSpeed {
   }
   void ApplyInventory(string path,IEnumerable<FileEntry> list,IEnumerable<ClipData> clips){
    if(path!=current)return;rows.Clear();cache.Clear();foreach(FileEntry file in list)rows.Add(new ClipRow{File=file});foreach(ClipData clip in clips)cache[clip.Id]=clip;
-   currentNode.Nodes.Clear();foreach(ClipRow row in rows)if(row.File.Directory){TreeNode child=currentNode.Nodes.Add(row.File.Name);child.Tag=row.File.Path;}currentNode.Expand();Render();ShowDetails();nextInventory=DateTime.UtcNow.AddSeconds(Math.Max(10,Profile.RefreshSeconds));
+   currentNode.Nodes.Clear();foreach(ClipRow row in rows)if(row.File.Directory){TreeNode child=currentNode.Nodes.Add(row.File.Name);child.Tag=row.File.Path;}currentNode.Expand();Render();ShowDetails();int count=0,matched=0;foreach(ClipRow row in rows)if(!row.File.Directory){count++;if(row.Clip!=null)matched++;}string summary="Inventário: "+count+" arquivos FTP, "+cache.Count+" clipes API, "+matched+" arquivos associados à API, "+(count-matched)+" sem associação.";if(summary!=lastInventorySummary){Write(summary);lastInventorySummary=summary;}nextInventory=DateTime.UtcNow.AddSeconds(Math.Max(10,Profile.RefreshSeconds));
   }
   public void RefreshFiles(string path,TreeNode node){
    if(inventoryWorker!=null||(worker!=null&&!transferring))return;string previousPath=current;TreeNode previousNode=currentNode;current=path;currentNode=node??currentNode;location.Text=Profile.Host+":"+Profile.Port+"  "+current;

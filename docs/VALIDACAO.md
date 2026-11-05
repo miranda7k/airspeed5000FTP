@@ -62,3 +62,18 @@ Compilação C# 4/net40 e 109 testes unitários aprovados. 66 verificações API
 Foi acrescentado o smoke `automation-recovery`: a primeira atualização FTP funciona; a conexão é encerrada na consulta MLSD da automação; GetClipList retorna XML válido mas sem ClipList/GetClipList; GetClipData continua disponível. Sem mudar o código do aplicativo da v0.3.2, o teste confirmou fallback para LIST, obtenção de metadados por consulta direta, download de 1 MiB com o nome da API, persistência do histórico e nenhuma repetição na próxima consulta. O caso foi adicionado ao workflow para impedir regressões.
 
 A consulta direta do ZIP da v0.3.2 e da página Actions retornou HTTP 404 nesta sessão; isso não permite distinguir recurso ausente de restrição de acesso ao repositório. Não foi comprovada a disponibilidade do artefato remoto. O log operacional recebido não contém a identificação de início `AirSpeed FTP v0.3.2`; esta identificação deve ser conferida na execução no equipamento, sem presumir qual binário está atualmente em uso.
+
+
+## ClipInfo e diagnóstico da automação v0.3.3
+
+O novo log identifica explicitamente a v0.3.2 e mostra a estrutura `AMS > Reply @Status > TotalClips > NumClips > ClipInfo > Clip @ID ...`. O parser anterior recusava esse formato. O fallback MLSD → LIST aparece no log, sem falha de login ou transferência registrada nesse arquivo. A ausência de metadados pode impedir regras por Nome/Video ID; o log não contém valores XML nem as opções das regras para atribuir todas as exclusões à mesma causa.
+
+O parser passou a aceitar ClipInfo, contagens em elementos irmãos e paginação curta quando TotalClips anuncia mais resultados. Páginas válidas anteriores a uma falha continuam aproveitadas; metadados malformados de um clipe não descartam os seguintes. A consulta direta dos nomes FTP numéricos permanece disponível.
+
+A automação ganhou diagnóstico por regra, sem download nem alteração de baseline, e uma ação explícita para incluir existentes somente na regra selecionada. Há motivos distintos para acervo excluído, ausência de API/FTP, padrão diferente, estado de gravação não confirmado, concluídos e tentativas pendentes. O inventário registra contagens e associações.
+
+Compilação C# 4/net40, 126 verificações unitárias, 66 verificações API/listagem e 17 transferências FTP aprovadas. Os cinco smokes gráficos passaram: fila/automação e isolamento, descoberta durante download, pausa de login recusado, recuperação MLSD/GetClipList e ClipInfo com inclusão de existentes. Os novos casos cobrem ClipInfo, namespaces, contagens inconsistentes, páginas curtas, resposta maior que o limite solicitado, falha posterior de paginação, metadados inválidos e motivos de exclusão da automação.
+
+O smoke `clip-info` usa TCP/FTP locais e uma API sintética com o formato observado no log: o servidor limita páginas a 20 apesar da solicitação de 50. Um arquivo FTP sem ID no nome só pode ser associado por GetClipList + GetClipData. O teste confirma diagnóstico de existente excluído sem efeitos colaterais, inclusão pela ação da interface, download efetivo de 4.096 bytes pelo Name da API e ausência de duplicação na consulta seguinte.
+
+A captura AUTOMACAO-v0.3.3.png mostra o painel real em Mono/Xvfb, com dados sintéticos, após executar Diagnosticar. As fixtures reproduzem a estrutura registrada, com valores sintéticos. Não houve acesso ao AirSpeed real nem execução em Windows 7 nesta sessão. Os valores reais de IngestStatus/TransferStatus ainda precisam ser observados; estados desconhecidos não são considerados conclusão. A publicação do artefato depende do sucesso do workflow Windows no GitHub.

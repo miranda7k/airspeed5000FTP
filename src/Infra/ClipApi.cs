@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 namespace AirSpeed {
- public class ClipPage { public int Count; public List<string> Ids=new List<string>(); }
+ public class ClipPage { public int Count; public int? Total; public List<string> Ids=new List<string>(); }
+ public class ClipListReadException:IOException {public readonly List<string> Ids;public ClipListReadException(List<string> ids,Exception cause):base(cause.Message,cause){Ids=new List<string>(ids);}}
  public class ApiException:IOException {public int Number;public ApiException(string message,int number):base(message){Number=number;}}
  public static class ClipXml {
   public static string Envelope(string command){return "<?xml version=\"1.0\" encoding=\"utf-8\"?><AMS>"+command+"</AMS>";}
@@ -19,26 +20,48 @@ namespace AirSpeed {
    if(reply!=null&&reply.GetAttribute("Status")!="OK"){int n;int.TryParse(reply.GetAttribute("ErrNum"),out n);throw new ApiException(reply.GetAttribute("Status")+": "+reply.GetAttribute("Msg"),n);}return doc;
   }
   public static string Shape(XmlDocument doc){StringBuilder text=new StringBuilder();int count=0;foreach(XmlNode node in doc.SelectNodes("//*")){if(node.Name=="Envelope")continue;if(count++==10||text.Length>=500){text.Append(" …");break;}if(text.Length>0)text.Append(" > ");text.Append(node.Name.Length>64?node.Name.Substring(0,64):node.Name);int attributes=0;foreach(XmlAttribute attribute in node.Attributes){if(attributes++==6){text.Append(" @…");break;}text.Append(" @");text.Append(attribute.Name.Length>64?attribute.Name.Substring(0,64):attribute.Name);}}return text.ToString();}
-  public static ClipPage Page(XmlDocument doc){ClipPage page=new ClipPage();XmlElement list=doc.SelectSingleNode("//*[local-name()='ClipList']") as XmlElement;if(list==null)list=doc.SelectSingleNode("//*[local-name()='GetClipList']") as XmlElement;if(list==null)throw new FormatException("Resposta sem ClipList/GetClipList; estrutura recebida (sem valores): "+Shape(doc));
-   foreach(XmlNode node in list.SelectNodes(".//*[@ID]")){string id=((XmlElement)node).GetAttribute("ID");if(String.IsNullOrWhiteSpace(id)||page.Ids.Contains(id))throw new FormatException("ID vazio ou repetido na página API");page.Ids.Add(id);}
-   int count;if(!int.TryParse(list.GetAttribute("NumClips"),out count))count=page.Ids.Count;if(count<0||count!=page.Ids.Count)throw new FormatException("NumClips diverge dos IDs recebidos; estrutura (sem valores): "+Shape(doc));page.Count=count;return page;
+  static int? Number(XmlElement scope,string name){
+   string value=null;if(scope.HasAttribute(name))value=scope.GetAttribute(name);else{XmlNode node=scope.SelectSingleNode("./*[local-name()='"+name+"']");if(node!=null)value=node.InnerText;}
+   if(value==null)return null;int count;if(!int.TryParse(value.Trim(),out count)||count<0)throw new FormatException(name+" inválido na resposta API");return count;
+  }
+  public static ClipPage Page(XmlDocument doc){
+   ClipPage page=new ClipPage();XmlElement list=doc.SelectSingleNode("//*[local-name()='ClipList']") as XmlElement;
+   if(list==null)list=doc.SelectSingleNode("//*[local-name()='GetClipList']") as XmlElement;
+   if(list==null)list=doc.SelectSingleNode("//*[local-name()='ClipInfo']") as XmlElement;
+   if(list==null)throw new FormatException("Resposta sem ClipList/GetClipList/ClipInfo; estrutura recebida (sem valores): "+Shape(doc));
+   HashSet<string> ids=new HashSet<string>(StringComparer.Ordinal);
+   foreach(XmlNode node in list.SelectNodes(".//*[local-name()='Clip']")){string id=((XmlElement)node).GetAttribute("ID");if(String.IsNullOrWhiteSpace(id)||!ids.Add(id))throw new FormatException("ID vazio ou repetido na página API");page.Ids.Add(id);}
+   XmlElement parent=list.ParentNode as XmlElement;int? count=Number(list,"NumClips"),total=Number(list,"TotalClips");
+   if(parent!=null){if(!count.HasValue)count=Number(parent,"NumClips");if(!total.HasValue)total=Number(parent,"TotalClips");}
+   if(count.HasValue&&count.Value!=page.Ids.Count)throw new FormatException("NumClips="+count.Value+" diverge dos "+page.Ids.Count+" IDs recebidos; estrutura (sem valores): "+Shape(doc));
+   if(total.HasValue&&total.Value<page.Ids.Count)throw new FormatException("TotalClips="+total.Value+" menor que os "+page.Ids.Count+" IDs da página");page.Count=page.Ids.Count;page.Total=total;return page;
   }
   public static ClipData Data(XmlDocument doc,string requested){XmlElement node=doc.SelectSingleNode("//*[local-name()='ClipData']") as XmlElement;if(node==null)throw new FormatException("Resposta sem ClipData");ClipData clip=new ClipData();clip.Id=requested;foreach(XmlAttribute a in node.Attributes)clip.Fields[a.Name]=a.Value;
    foreach(XmlNode child in node.ChildNodes){if(child.NodeType!=XmlNodeType.Element)continue;clip.Fields[child.Name]=child.InnerText;foreach(XmlAttribute a in child.Attributes)clip.Fields[child.Name+"."+a.Name]=a.Value;}
    XmlElement paths=doc.SelectSingleNode("//*[local-name()='Paths']") as XmlElement;if(paths!=null)foreach(XmlAttribute a in paths.Attributes)clip.Fields["Paths."+a.Name]=a.Value;return clip;
   }
-  public static List<string> CollectIds(Func<bool,int,ClipPage> fetch){List<string> ids=new List<string>();Walk(fetch,ids.Add);return ids;}
-  public static void Walk(Func<bool,int,ClipPage> fetch,Action<string> visit){bool reset=true;HashSet<string> seen=new HashSet<string>();for(int page=0;page<10000;page++){ClipPage p=fetch(reset,50);if(p.Count!=p.Ids.Count||p.Count>50||p.Count<0)throw new FormatException("Página API inconsistente");reset=false;foreach(string id in p.Ids){if(!seen.Add(id))throw new FormatException("API repetiu ID entre páginas; paginação interrompida");visit(id);}if(p.Count<50)return;}throw new IOException("Limite de paginação excedido");}
+  public static List<string> CollectIds(Func<bool,int,ClipPage> fetch){List<string> ids=new List<string>();try{Walk(fetch,ids.Add);}catch(OperationCanceledException){throw;}catch(Exception ex){if(!(ex is IOException)&&!(ex is FormatException)&&!(ex is XmlException)&&!(ex is SocketException))throw;throw new ClipListReadException(ids,ex);}return ids;}
+  public static void Walk(Func<bool,int,ClipPage> fetch,Action<string> visit){
+   bool reset=true;int? total=null;HashSet<string> seen=new HashSet<string>();
+   for(int index=0;index<10000;index++){
+    ClipPage page=fetch(reset,50);reset=false;if(page.Count!=page.Ids.Count||page.Count>10000||page.Count<0)throw new FormatException("Página API inconsistente");
+    if(page.Total.HasValue){if(page.Total.Value<page.Count)throw new FormatException("TotalClips inválido");total=Math.Max(total??0,page.Total.Value);}
+    foreach(string id in page.Ids){if(String.IsNullOrWhiteSpace(id)||!seen.Add(id))throw new FormatException("API repetiu ID entre páginas; paginação interrompida");visit(id);}
+    if(total.HasValue){if(seen.Count>total.Value)throw new FormatException("IDs recebidos excedem TotalClips");if(seen.Count==total.Value)return;if(page.Count==0)throw new FormatException("API encerrou a lista antes de TotalClips: "+seen.Count+" de "+total.Value);}
+    else if(page.Count<50)return;
+   }throw new IOException("Limite de paginação excedido");
+  }
+
  }
  public static class ClipLoader {
   public static void Load(IEnumerable<FileEntry> files,Func<string,ClipData> get,Func<List<string>> list,Action<ClipData> loaded,Action<string> warning,Action check){
    HashSet<string> visited=new HashSet<string>(StringComparer.Ordinal);
-   Action<string> read=delegate(string id){check();if(!visited.Add(id))return;try{loaded(get(id));}catch(ApiException ex){warning("GetClipData "+id+": "+ex.Message);}};
+   Action<string> read=delegate(string id){check();if(!visited.Add(id))return;try{loaded(get(id));}catch(ApiException ex){warning("GetClipData "+id+": "+ex.Message);}catch(FormatException ex){warning("GetClipData "+id+": "+ex.Message);}catch(XmlException){warning("GetClipData "+id+": XML inválido; demais clipes continuam sendo consultados.");}};
    // FTP supplies the internal ID directly (for example 0_162.mxf).
    // Successful direct lookups must survive missing or incompatible GetClipList.
    foreach(string id in ClipLookup.DirectIds(files))read(id);
    List<string> remaining;
-   try{check();remaining=list();}catch(OperationCanceledException){throw;}catch(Exception ex){warning("GetClipList indisponível: "+ex.Message+". Nomes consultados diretamente foram preservados; visão Só na API pode estar incompleta.");return;}
+   try{check();remaining=list();}catch(OperationCanceledException){throw;}catch(Exception ex){ClipListReadException partial=ex as ClipListReadException;warning("GetClipList indisponível: "+ex.Message+". Nomes consultados diretamente foram preservados; visão Só na API pode estar incompleta."+(partial!=null&&partial.Ids.Count>0?" "+partial.Ids.Count+" IDs das páginas recebidas serão consultados.":""));if(partial==null||partial.Ids.Count==0)return;remaining=partial.Ids;}
    foreach(string id in remaining)read(id);
   }
  }

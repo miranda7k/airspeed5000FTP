@@ -11,6 +11,7 @@ temporary=tempfile.TemporaryDirectory(prefix='airspeed-fixture-');root=Path(temp
 (root/'VIDEO0_88.mxf').write_bytes(b'x'*4096)
 (root/'Jornal da noite 0_89.mxf').write_bytes(b'y'*3000)
 (root/'pasta').mkdir(exist_ok=True)
+(root/'Programa de sabado.mxf').write_bytes(b'z'*4096)
 # Synthetic XML: NOT captured from an AirSpeed. Never run on a production host.
 # A busy response and one disconnect exercise retry/reconnect.
 failed_once=False
@@ -50,14 +51,21 @@ class Api(socketserver.BaseRequestHandler):
     if query.attrib['ResetList']=='true':cursor=0
     ids=['0_88','0_89']+['0_'+str(i) for i in range(100,149)]
     if (root/'0_777.mxf').exists():ids+=['0_777','0_778']
-    page=ids[cursor:cursor+int(query.attrib['NumClips'])];cursor+=len(page)
+    if getattr(self,'clip_info',False):ids+=['0_150']
+    limit=min(int(query.attrib['NumClips']),20) if getattr(self,'clip_info',False) else int(query.attrib['NumClips'])
+    page=ids[cursor:cursor+limit];cursor+=len(page)
     payload='<ClipList NumClips="'+str(len(page))+'">'+''.join('<Clip ID="'+id+'"/>' for id in page)+'</ClipList>'
+    if getattr(self,'clip_info',False):payload='<TotalClips>'+str(len(ids))+'</TotalClips><NumClips>'+str(len(page))+'</NumClips><ClipInfo>'+''.join('<Clip ID="'+id+'" In="00:00:00:00" iIn="0" Out="00:01:00:00" iOut="1800" Name="Synthetic"/>' for id in page)+'</ClipInfo>'
    elif command.find('.//GetClipData') is not None:
     id=command.find('.//GetClipData').attrib['ID'];payload='<ClipData ID="VIDEO'+id+'" Name="Jornal da noite '+id+'" Codec="IMX-50" CreationDate="26/11/03 12:10:00" Len="00:02:30:00" TransferStatus="Idle" IngestStatus="Complete" Memo="Fixture sintética de teste" /><Paths Video="UNC-fixture-video" />'
+    if id=='0_150':payload=payload.replace('VIDEO0_150','SH0010SWPRODBL03EXIB').replace('Jornal da noite 0_150','Programa de sabado')
    else:payload='<Version>Fixture</Version>'
    if data_command is not None and data_command.attrib['ID'] in ('0_777','0_778'):payload=payload.replace('IngestStatus="Complete"','IngestStatus="Recording"')
    data=('<AMS><Reply Status="OK"/>'+payload+'</AMS>').encode()
    self.request.sendall(data[:17]);self.request.sendall(data[17:])
+class ClipInfoApi(Api):clip_info=True
+clip_info_server=socketserver.ThreadingTCPServer(('127.0.0.1',59454),ClipInfoApi)
+threading.Thread(target=clip_info_server.serve_forever,daemon=True).start()
 class UnknownListApi(Api):unknown_list=True
 unknown_server=socketserver.ThreadingTCPServer(('127.0.0.1',59453),UnknownListApi)
 threading.Thread(target=unknown_server.serve_forever,daemon=True).start()
@@ -141,4 +149,4 @@ fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- automation_ftp.close_all();unknown_server.shutdown();broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
+ clip_info_server.shutdown();automation_ftp.close_all();unknown_server.shutdown();broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
