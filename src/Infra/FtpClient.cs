@@ -43,6 +43,17 @@ namespace AirSpeed {
    }
    });return 0;});
   }
+  // A preview intentionally ends RETR at the byte cap. It never publishes a full download.
+  public long Preview(string remote,string local,long limit,TransferControl c){
+   if(limit<1||limit>16*1024*1024)throw new ArgumentOutOfRangeException("limit");long copied=0;bool capped=false;
+   Run(remote,WebRequestMethods.Ftp.DownloadFile,delegate(FtpWebRequest request){
+    try{c.WithAbort(request.Abort,delegate{
+     using(FileStream output=new FileStream(local,FileMode.CreateNew,FileAccess.Write))using(FtpWebResponse response=(FtpWebResponse)request.GetResponse())using(Stream input=response.GetResponseStream()){
+      byte[] buffer=new byte[64*1024];while(copied<limit){c.Check();int n=input.Read(buffer,0,(int)Math.Min(buffer.Length,limit-copied));if(n==0)break;output.Write(buffer,0,n);copied+=n;}c.Check();capped=copied==limit;if(capped)request.Abort();
+     }
+    });}catch(WebException){c.Check();if(!capped)throw;}catch(IOException){c.Check();if(!capped)throw;}return 0;
+   });c.Check();return copied;
+  }
   public void Upload(string local,string remote,TransferControl c){
    c.Check();Run(remote,WebRequestMethods.Ftp.UploadFile,delegate(FtpWebRequest request){FileInfo file=new FileInfo(local);request.ContentLength=file.Length;
    c.WithAbort(request.Abort,delegate{

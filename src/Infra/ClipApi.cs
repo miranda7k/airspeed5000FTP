@@ -61,7 +61,7 @@ namespace AirSpeed {
    // Successful direct lookups must survive missing or incompatible GetClipList.
    foreach(string id in ClipLookup.DirectIds(files))read(id);
    List<string> remaining;
-   try{check();remaining=list();}catch(OperationCanceledException){throw;}catch(Exception ex){ClipListReadException partial=ex as ClipListReadException;warning("GetClipList indisponível: "+ex.Message+". Nomes consultados diretamente foram preservados; visão Só na API pode estar incompleta."+(partial!=null&&partial.Ids.Count>0?" "+partial.Ids.Count+" IDs das páginas recebidas serão consultados.":""));if(partial==null||partial.Ids.Count==0)return;remaining=partial.Ids;}
+   try{check();remaining=list();}catch(OperationCanceledException){throw;}catch(Exception ex){ClipListReadException partial=ex as ClipListReadException;warning("GetClipList indisponível: "+ex.Message+". Nomes consultados diretamente foram preservados; inventário da API pode estar incompleto."+(partial!=null&&partial.Ids.Count>0?" "+partial.Ids.Count+" IDs das páginas recebidas serão consultados.":""));if(partial==null||partial.Ids.Count==0)return;remaining=partial.Ids;}
    foreach(string id in remaining)read(id);
   }
  }
@@ -84,6 +84,8 @@ namespace AirSpeed {
  }
  public static class TransferSlots {
   static readonly Semaphore Slots=new Semaphore(4,4);
+  public static bool TryAcquire(){return Slots.WaitOne(0);}
+  public static void Release(){Slots.Release();}
   public static void Run(TransferControl control,Action action){while(!Slots.WaitOne(100))control.Check();try{control.Check();action();}finally{Slots.Release();}}
  }
 }

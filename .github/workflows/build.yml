@@ -32,6 +32,20 @@ jobs:
           Copy-Item config.example.xml bin\Release\
           Copy-Item README.md bin\Release\
           Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md -DestinationPath AirSpeedFTP.zip
+      - name: Prepare portable decoder for thumbnail tests
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-4.4.1.zip'
+          Invoke-WebRequest 'https://github.com/GyanD/codexffmpeg/releases/download/4.4.1/ffmpeg-4.4.1-essentials_build.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '11AD81790ACE076C6B1AF628F4E4FCCA1D5ED84D000263FB7AFA62EEF1EAAF78') { throw 'Unexpected FFmpeg package hash' }
+          $decoderDir = Join-Path $env:RUNNER_TEMP 'thumbnail-decoder'
+          Expand-Archive $zip -DestinationPath $decoderDir
+          $decoder = Join-Path $decoderDir 'ffmpeg-4.4.1-essentials_build/bin/ffmpeg.exe'
+          $sample = Join-Path $env:RUNNER_TEMP 'thumbnail-sample.mxf'
+          & $decoder -nostdin -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=720x576:rate=25' -t 3 -c:v mpeg2video -pix_fmt yuv422p -g 1 -b:v 50000000 -minrate 50000000 -maxrate 50000000 -bufsize 2000000 -f mxf $sample
+          if ($LASTEXITCODE -ne 0) { throw 'MXF fixture generation failed' }
+          "THUMB_DECODER=$decoder" >> $env:GITHUB_ENV
+          "THUMB_SAMPLE=$sample" >> $env:GITHUB_ENV
       - name: FTP and API integration with synthetic fixtures
         shell: pwsh
         run: |
@@ -65,6 +79,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Automation recovery smoke failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe clip-info
             if ($LASTEXITCODE -ne 0) { throw 'ClipInfo automation smoke failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe queue
+            if ($LASTEXITCODE -ne 0) { throw 'Queue controls smoke failed' }
+            & .\bin\Release\AirSpeedFTP.Tests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
+            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail integration failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
+            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }

@@ -17,9 +17,9 @@ namespace AirSpeed {
    else if(row.Clip==null){d.State="Sem API";d.Reason="Não há associação API confiável. Regras por Nome/Video ID não podem avaliar este arquivo. "+row.Association;}
    else if(!d.Matches){d.State="Fora do padrão";d.Reason="Campo "+(rule.Field=="ID"?"Video ID":"Nome")+"='"+row.Clip.Get(rule.Field)+"' não corresponde a '"+rule.Pattern+"'.";}
    else if(row.File==null){d.State="Sem FTP";d.Reason="Clipe encontrado na API, mas sem arquivo associado na pasta FTP configurada.";}
-   else if(record!=null&&(record.State=="Concluído"||record.State=="Na fila")){d.State=record.State=="Concluído"?"Já baixado":"Na fila";d.Reason="O histórico deste AirSpeed evita repetir a transferência. Destino: "+record.Local;}
+   else if(record!=null&&(record.State=="Concluído"||record.State=="Na fila"||record.State=="Pausado")){d.State=record.State=="Concluído"?"Já baixado":record.State;d.Reason="O histórico deste AirSpeed evita repetir a transferência. Destino: "+record.Local;}
    else if(!rule.IncludeExisting&&(baseline.Contains(AutomationPlanner.Key(row))||baseline.Contains(AutomationPlanner.FileKey(row))||(!rule.Initialized&&!AutomationPlanner.Busy(row)))){d.State="Existente excluído";d.Reason="A regra acompanha apenas novos clipes. Use Incluir existentes nesta regra para baixar o acervo atual.";}
-   else if(AutomationPlanner.Busy(row)){d.State="Aguardando gravação";d.Reason=Status(row)+". A API indica gravação/transferência em andamento.";}
+   else if(AutomationPlanner.Busy(row)){d.State="Aguardando gravação";d.Reason=Status(row)+". IngestStatus indica gravação em andamento.";}
    else if(rule.RequireComplete&&!AutomationPlanner.Complete(row)){d.State="Estado não confirmado";d.Reason=Status(row)+". A regra exige indicação reconhecida de gravação concluída; presença no FTP não comprova conclusão.";}
    else if(record!=null&&record.Attempts>=3){d.State="Rearmar falha";d.Reason="Limite de tentativas atingido. "+record.Message+" Corrija a causa e use Rearmar falhas.";}
    else if(record!=null&&record.RetryAfter>now){d.State="Aguardando tentativa";d.Reason="Próxima tentativa após "+record.RetryAfter.ToLocalTime().ToString("HH:mm:ss")+". "+record.Message;}

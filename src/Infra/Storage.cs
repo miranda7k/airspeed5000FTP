@@ -6,7 +6,7 @@ using System.Text;
 using System.Xml.Serialization;
 namespace AirSpeed {
  public class Profile {
-  public string Id=Guid.NewGuid().ToString("N");public List<DownloadRule> Rules=new List<DownloadRule>();public List<AutomationRecord> AutomationHistory=new List<AutomationRecord>();public bool AutomationEnabled=false;public int PollSeconds=30;public bool RefreshEnabled=true;public int RefreshSeconds=30;
+  public string Id=Guid.NewGuid().ToString("N");public List<DownloadRule> Rules=new List<DownloadRule>();public List<AutomationRecord> AutomationHistory=new List<AutomationRecord>();public bool AutomationEnabled=false;public int PollSeconds=30;public int ParallelTransfers=1;public string ThumbnailDecoder="";public bool RefreshEnabled=true;public int RefreshSeconds=30;
   public string Name="Novo";public string Host="";public int Port=21;public string User="";public bool Passive=true;public int Timeout=30000;public string ProtectedPassword="";
   public string FtpPath="/active/clips";public int ApiPort=59451;public bool Gmt=false;public bool GetPaths=true;public bool AutoConnect=false;public bool ReadOnly=true;public string UploadFolder="";
   [XmlIgnore]public string ListFallbackEndpoint="";

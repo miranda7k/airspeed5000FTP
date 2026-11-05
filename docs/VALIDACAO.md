@@ -77,3 +77,28 @@ Compilação C# 4/net40, 126 verificações unitárias, 66 verificações API/li
 O smoke `clip-info` usa TCP/FTP locais e uma API sintética com o formato observado no log: o servidor limita páginas a 20 apesar da solicitação de 50. Um arquivo FTP sem ID no nome só pode ser associado por GetClipList + GetClipData. O teste confirma diagnóstico de existente excluído sem efeitos colaterais, inclusão pela ação da interface, download efetivo de 4.096 bytes pelo Name da API e ausência de duplicação na consulta seguinte.
 
 A captura AUTOMACAO-v0.3.3.png mostra o painel real em Mono/Xvfb, com dados sintéticos, após executar Diagnosticar. As fixtures reproduzem a estrutura registrada, com valores sintéticos. Não houve acesso ao AirSpeed real nem execução em Windows 7 nesta sessão. Os valores reais de IngestStatus/TransferStatus ainda precisam ser observados; estados desconhecidos não são considerados conclusão. A publicação do artefato depende do sucesso do workflow Windows no GitHub.
+
+## Fila concorrente e IngestStatus Done v0.4.0
+
+A fila passou a ter trabalhadores independentes, prioridade para pendentes, pausa/reinício, cancelamento e remoção individuais, limpeza de finalizados e seleção de 1–4 simultâneas por perfil. O limite global permanece quatro; a vaga e a reserva do destino são liberadas somente após encerrar o trabalhador. O padrão é uma transferência. Pausar encerra a conexão e continuar reinicia do começo, preservando o parcial até esse reinício. Cancelamento/remoção manual de um item automático exige rearmamento explícito e não gera reenvio espontâneo pela próxima consulta.
+
+IngestStatus Done agora libera a gravação, sem veto por TransferStatus. Estados de conclusão já suportados continuam aceitos. Pastas e Só na API foram retirados da navegação; o caminho configurado no perfil continua sendo usado.
+
+- Compilação C# 4 com referências oficiais net40: aprovada; sem dependências novas para FTP. A prévia usa o FFmpeg portátil opcional.
+- 132 verificações unitárias aprovadas: incluindo Done com TransferStatus Transferring, Recording com TransferStatus Done, apresentação de Done como concluído, deduplicação de pausados e bloqueio de reentrada de removidos.
+- 66 verificações API/listagem e 17 FTP aprovadas.
+- Seis testes gráficos aprovados: fila/automação/isolamento de perfis, atualização durante download, login recusado, recuperação MLSD/GetClipList, ClipInfo e fila concorrente.
+- O cenário ClipInfo foi alterado para IngestStatus Done + TransferStatus Transferring e continuou baixando o arquivo pelo nome da API uma única vez.
+- O cenário queue verifica duas transferências efetivas, clique nas células Pausar/Remover, cancelamento individual sem parar o outro item, preservação de parcial, reinício conferido byte a byte, prioridade alta antes de baixa, limpeza sem remover pausados, limite global de quatro entre abas e liberação das vagas após cancelar.
+- A captura UI-v0.4.0.png usa a interface real em Mono/Xvfb, com dados e servidor locais sintéticos.
+
+Não testado no AirSpeed real nem em Windows 7 nesta sessão. A capacidade de concorrência depende do equipamento e de outros clientes. Upload pausado/cancelado pode deixar um arquivo parcial remoto; continuar reinicia o envio, sem exclusão remota adicional. A fila manual e suas prioridades são da sessão; o histórico da automação e o limite por perfil persistem. A publicação do ZIP depende do workflow Windows do GitHub.
+
+
+### Prévia FTP antes do download — v0.4.0
+
+A prévia usa RETR limitado a 8 MiB, interrompendo a conexão ao atingir o teto. O trecho local é passado ao FFmpeg, sem URL nem senha. A extração limita tempo e paralelismo; os temporários são removidos e o JPEG de 320×180 fica em cache. Não há fallback para baixar toda a mídia nem comandos de alteração do AirSpeed. O decoder é opcional, fornecido separadamente pelo seu distribuidor; não foi incluído no ZIP do aplicativo.
+
+O teste criou um MXF MPEG-2 4:2:2 de aproximadamente 18 MiB. O cliente recebeu só 8 MiB, conferiu esse prefixo byte a byte e extraiu um quadro. Oito verificações passaram: limite de leitura, correspondência do trecho, imagem válida, cache reutilizado, invalidação por tamanho, mídia inválida, limpeza dos temporários e cancelamento antes de iniciar. O teste gráfico confirmou imagem no painel e ImageKey da linha, ausência de download na fila, reutilização imediata do cache, troca de seleção sem imagem trocada e cancelamento ativo em FTP lento. A captura THUMBNAILS-v0.4.0.png também confirma o desenho efetivo da miniatura na linha (a lista usa pintura própria).
+
+A extração local usou FFmpeg 7.1.5/Linux. O workflow Windows foi estendido para usar o pacote portátil 4.4.1 do fornecedor, com SHA-256 fixado, gerar o MXF e repetir os testes de backend e interface. O pacote foi acessado e seu hash verificado nesta sessão; o executável Windows não foi executado localmente. Permanecem não verificados o Windows 7 real, o resultado remoto do workflow e outros codecs/estruturas MXF dos AirSpeeds.

@@ -26,12 +26,12 @@ namespace AirSpeed {
  public static class AutomationPlanner {
   public static string Key(ClipRow row){return row.Clip==null?"ftp:"+row.File.Path:row.Clip.Id+"|"+row.Clip.Get("CreationDate");}
   public static string FileKey(ClipRow row){return "ftp:"+row.File.Path+"|"+(row.File.Modified.HasValue?row.File.Modified.Value.Ticks.ToString():"unknown");}
-  public static bool Busy(ClipRow row){if(row.Clip==null)return false;string value=row.Clip.Get("IngestStatus")+" "+row.Clip.Get("TransferStatus");foreach(string busy in new string[]{"recording","ingesting","transferring","inprogress","in progress","capturing"})if(value.IndexOf(busy,StringComparison.OrdinalIgnoreCase)>=0)return true;return false;}
-  public static bool Complete(ClipRow row){if(row.Clip==null||Busy(row))return false;string status=row.Clip.Get("IngestStatus").Trim();foreach(string ready in new string[]{"Complete","Completed","Finished","Idle","Ready","Stopped"})if(String.Equals(status,ready,StringComparison.OrdinalIgnoreCase))return true;return false;}
+  public static bool Busy(ClipRow row){if(row.Clip==null)return false;string value=row.Clip.Get("IngestStatus");foreach(string busy in new string[]{"recording","ingesting","transferring","inprogress","in progress","capturing"})if(value.IndexOf(busy,StringComparison.OrdinalIgnoreCase)>=0)return true;return false;}
+  public static bool Complete(ClipRow row){if(row.Clip==null||Busy(row))return false;string status=row.Clip.Get("IngestStatus").Trim();foreach(string ready in new string[]{"Done","Complete","Completed","Finished","Idle","Ready","Stopped"})if(String.Equals(status,ready,StringComparison.OrdinalIgnoreCase))return true;return false;}
   public static List<AutomaticDownload> Plan(IList<DownloadRule> rules,IList<AutomationRecord> history,IList<ClipRow> rows,DateTime now,out int waiting){
    List<ClipRow> ordered=new List<ClipRow>(rows);ordered.Sort(delegate(ClipRow a,ClipRow b){int ar=a.Association=="ID interno"?0:a.Association=="Video ID"?1:2;int br=b.Association=="ID interno"?0:b.Association=="Video ID"?1:2;int rank=ar.CompareTo(br);return rank!=0?rank:String.Compare(a.File==null?"":a.File.Path,b.File==null?"":b.File.Path,StringComparison.Ordinal);});
    waiting=0;List<AutomaticDownload> plans=new List<AutomaticDownload>();HashSet<string> reserved=new HashSet<string>();Dictionary<string,AutomationRecord> byKey=new Dictionary<string,AutomationRecord>();
-   foreach(AutomationRecord record in history){byKey[record.Key]=record;if(record.State=="Concluído"||record.State=="Na fila")reserved.Add(record.Key);}
+   foreach(AutomationRecord record in history){byKey[record.Key]=record;if(record.State=="Concluído"||record.State=="Na fila"||record.State=="Pausado")reserved.Add(record.Key);}
    foreach(DownloadRule rule in rules){if(!rule.Enabled)continue;
     if(!rule.Initialized){if(!rule.IncludeExisting)foreach(ClipRow row in rows)if(row.File!=null&&!row.File.Directory&&!Busy(row)){rule.Baseline.Add(Key(row));if(row.Clip==null)rule.Baseline.Add(FileKey(row));}rule.Initialized=true;}
     HashSet<string> baseline=new HashSet<string>(rule.Baseline);
