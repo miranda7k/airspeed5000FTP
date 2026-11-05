@@ -67,7 +67,7 @@ A listagem aceita anúncio 120 seguido de 220, delimitador EPSV válido alternat
 Veja `docs/ANALISE.md` e `docs/VALIDACAO.md`. Compilação net40 e testes Linux/Mono não substituem validação em Windows 7 e AirSpeed real.
 
 ## Desenvolvimento e testes opcionais
-O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `AirSpeedFTP.Tests.exe api`, `AirSpeedFTP.Tests.exe <pasta-temporaria-vazia>`, `AirSpeedFTP.UiTests.exe integration`, `AirSpeedFTP.UiTests.exe live` e `AirSpeedFTP.UiTests.exe auth`. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
+O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `AirSpeedFTP.Tests.exe api`, `AirSpeedFTP.Tests.exe <pasta-temporaria-vazia>`, `AirSpeedFTP.UiTests.exe integration`, `AirSpeedFTP.UiTests.exe live`, `AirSpeedFTP.UiTests.exe auth` e `AirSpeedFTP.UiTests.exe automation-recovery`. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
 
 ![Interface v0.3.1 com dados sintéticos](docs/UI-v0.3.1.png)
 

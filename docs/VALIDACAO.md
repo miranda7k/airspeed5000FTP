@@ -55,3 +55,10 @@ O log fornecido registra falha de protocolo em MDTM às 18:07:58, respostas FTP 
 A atualização deixou de executar SIZE/MDTM extras por arquivo. Erro de leitura/formato do canal de controle MLSD passa a identificar a etapa e acionar LIST em conexão nova, sem aceitar lista parcial. O fallback permanece no perfil apenas durante a sessão e não contorna 530/532. QUIT encerra a sessão autenticada; os temporizadores de consultas compartilham o intervalo após falha. XML com namespaces é aceito; estrutura desconhecida é diagnosticada por nomes de elementos/atributos, sem valores.
 
 Compilação C# 4/net40 e 109 testes unitários aprovados. 66 verificações API/FTP-listagem aprovadas, incluindo conexão encerrada no MLSD e nas boas-vindas, fallback persistente entre consultas, diagnóstico por etapa e listagem repetida sem tocar em MDTM/SIZE incompatíveis. 17 testes de transferência aprovados. Os três testes gráficos passaram: fila/automação, atualização durante download e pausa por login recusado. Permanecem necessárias a verificação no AirSpeed real e a confirmação da estrutura GetClipList do equipamento.
+
+
+### Reprodução conjunta da falha de automação (v0.3.2)
+
+Foi acrescentado o smoke `automation-recovery`: a primeira atualização FTP funciona; a conexão é encerrada na consulta MLSD da automação; GetClipList retorna XML válido mas sem ClipList/GetClipList; GetClipData continua disponível. Sem mudar o código do aplicativo da v0.3.2, o teste confirmou fallback para LIST, obtenção de metadados por consulta direta, download de 1 MiB com o nome da API, persistência do histórico e nenhuma repetição na próxima consulta. O caso foi adicionado ao workflow para impedir regressões.
+
+A consulta direta do ZIP da v0.3.2 e da página Actions retornou HTTP 404 nesta sessão; isso não permite distinguir recurso ausente de restrição de acesso ao repositório. Não foi comprovada a disponibilidade do artefato remoto. O log operacional recebido não contém a identificação de início `AirSpeed FTP v0.3.2`; esta identificação deve ser conferida na execução no equipamento, sem presumir qual binário está atualmente em uso.

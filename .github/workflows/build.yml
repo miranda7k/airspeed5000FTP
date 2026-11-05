@@ -61,6 +61,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Live refresh smoke failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe auth
             if ($LASTEXITCODE -ne 0) { throw 'Login smoke failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe automation-recovery
+            if ($LASTEXITCODE -ne 0) { throw 'Automation recovery smoke failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }

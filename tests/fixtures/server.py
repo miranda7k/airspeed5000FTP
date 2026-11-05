@@ -40,6 +40,9 @@ class Api(socketserver.BaseRequestHandler):
       failed_once=True
       return
    if command.find('.//GetClipList') is not None:
+    if getattr(self,'unknown_list',False):
+     self.request.sendall(b'<AMS><Reply Status="OK"/><UnexpectedList Kind="fixture"/></AMS>')
+     continue
     if getattr(self,'no_list',False):
      self.request.sendall(b'<AMS><Reply Status="ERROR" ErrNum="9" Msg="GetClipList unavailable in fixture"/></AMS>')
      continue
@@ -55,6 +58,9 @@ class Api(socketserver.BaseRequestHandler):
    if data_command is not None and data_command.attrib['ID'] in ('0_777','0_778'):payload=payload.replace('IngestStatus="Complete"','IngestStatus="Recording"')
    data=('<AMS><Reply Status="OK"/>'+payload+'</AMS>').encode()
    self.request.sendall(data[:17]);self.request.sendall(data[17:])
+class UnknownListApi(Api):unknown_list=True
+unknown_server=socketserver.ThreadingTCPServer(('127.0.0.1',59453),UnknownListApi)
+threading.Thread(target=unknown_server.serve_forever,daemon=True).start()
 class DirectOnlyApi(Api):no_list=True
 direct_server=socketserver.ThreadingTCPServer(('127.0.0.1',59452),DirectOnlyApi)
 threading.Thread(target=direct_server.serve_forever,daemon=True).start()
@@ -105,6 +111,16 @@ class BrokenMlsd(FTPHandler):
  def ftp_LIST(self,path):
   if type(self).mlsd_calls>1:self.respond('550 MLSD probe repeated after known incompatibility')
   else:super().ftp_LIST(path)
+class AutomationFtp(FTPHandler):
+ mlsd_calls=0
+ def ftp_MLSD(self,path):
+  type(self).mlsd_calls+=1
+  if type(self).mlsd_calls==1:super().ftp_MLSD(path)
+  else:self.close()
+ def ftp_LIST(self,path):
+  if type(self).mlsd_calls>2:self.respond('550 Automation repeated broken MLSD')
+  else:super().ftp_LIST(path)
+ def ftp_MDTM(self,path):self.respond('213 date-not-compatible')
 class BrokenWelcome(FTPHandler):
  connections=0
  def on_connect(self):
@@ -112,6 +128,7 @@ class BrokenWelcome(FTPHandler):
   if type(self).connections==1:self.close()
 class SlowData(ThrottledDTPHandler):write_limit=64*1024
 class Slow(FTPHandler):dtp_handler=SlowData
+automation_ftp=FTPServer(('127.0.0.1',21220),AutomationFtp)
 broken_mlsd=FTPServer(('127.0.0.1',21218),BrokenMlsd)
 broken_welcome=FTPServer(('127.0.0.1',21219),BrokenWelcome)
 compatible=FTPServer(('127.0.0.1',21214),Compatible)
@@ -124,4 +141,4 @@ fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
+ automation_ftp.close_all();unknown_server.shutdown();broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()

@@ -7,7 +7,7 @@ using AirSpeed;
 class UiSmoke {
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
- [STAThread]static void Main(string[] args){if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
+ [STAThread]static void Main(string[] args){if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
   if(integration)for(int i=0;i<2;i++){Profile profile=new Profile();profile.Name="Fixture "+i;profile.Host="127.0.0.1";profile.Port=21210;profile.ApiPort=59452;profile.User="anonymous";profile.FtpPath="/";Call(form,"Connect",profile);}if(integration)tabs.SelectedIndex=0;
   Timer timer=new Timer();timer.Interval=100;timer.Tick+=delegate{try{
    if(DateTime.UtcNow>deadline)throw new Exception("Timeout UI smoke");
@@ -38,4 +38,22 @@ class LiveSmoke {
 }
 class AuthSmoke {
  public static void Run(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();Profile profile=new Profile{Host="127.0.0.1",Port=21217,User="anonymous",FtpPath="/",RefreshEnabled=true,AutomationEnabled=true};typeof(MainForm).GetMethod("Connect",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(form,new object[]{profile});TabControl tabs=(TabControl)typeof(MainForm).GetField("tabs",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);ServerView view=(ServerView)tabs.TabPages[0].Controls[0];DateTime deadline=DateTime.UtcNow.AddSeconds(10);Timer timer=new Timer{Interval=100};timer.Tick+=delegate{try{if(DateTime.UtcNow>deadline)throw new Exception("Timeout autenticação");if(view.Busy)return;if(profile.RefreshEnabled||profile.AutomationEnabled)throw new Exception("Login recusado não pausou consultas");TextBox log=(TextBox)typeof(ServerView).GetField("log",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(view);if(!log.Text.Contains("530")||!log.Text.Contains("Login recusado"))throw new Exception("Sem diagnóstico de autenticação");Console.WriteLine("UI auth: 530 identificado; consultas e fila pausadas sem repetir login");Environment.Exit(0);}catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);}
+}
+// Combined reproduction of the reported log: MLSD EOF and unrecognized GetClipList.
+class AutomationRecoverySmoke {
+ static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
+ static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
+ public static void Run(){
+  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();string folder=Path.Combine(Path.GetTempPath(),"airspeed-recovery-"+Guid.NewGuid());Directory.CreateDirectory(folder);
+  Profile profile=new Profile{Host="127.0.0.1",Port=21220,ApiPort=59453,User="anonymous",FtpPath="/",RefreshEnabled=false,AutomationEnabled=true};profile.Rules.Add(new DownloadRule{Enabled=true,IncludeExisting=true,Pattern="VIDEO0_88",Destination=folder});
+  Call(form,"Connect",profile);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];Timer timer=new Timer{Interval=100};DateTime deadline=DateTime.UtcNow.AddSeconds(30);int stage=0;
+  timer.Tick+=delegate{try{
+   if(DateTime.UtcNow>deadline)throw new Exception("Timeout automação com fallback");if(view.Busy)return;
+   if(stage==0){Call(view,"CheckAutomation");stage=1;return;}
+   string expected=Path.Combine(folder,"Jornal da noite 0_88.mxf");if(profile.AutomationHistory.Count!=1||profile.AutomationHistory[0].State!="Concluído"||profile.AutomationHistory[0].Local!=expected||new FileInfo(expected).Length!=1048576)throw new Exception("Automação não baixou após falhas de MLSD/GetClipList");
+   TextBox log=(TextBox)Field(view,"log");if(!log.Text.Contains("GetClipList indisponível")||!log.Text.Contains("UnexpectedList")||String.IsNullOrEmpty(profile.ListFallbackEndpoint))throw new Exception("Reprodução não exercitou os dois erros");
+   if(stage==1){Call(view,"CheckAutomation");stage=2;return;}
+   if(profile.AutomationHistory[0].Attempts!=1)throw new Exception("Fallback duplicou download");((CheckBox)Field(view,"monitor")).Checked=false;Directory.Delete(folder,true);Console.WriteLine("UI automation recovery: MLSD EOF + XML GetClipList desconhecido; LIST/GetClipData baixaram pelo nome uma única vez");Environment.Exit(0);
+  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+ }
 }
