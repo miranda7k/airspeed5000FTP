@@ -13,6 +13,14 @@ class UiSmoke {
   form.Controls.Add(view);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
   int confirmations=0;
+  TransferControl token=new TransferControl();
+  HashSet<string> previous=PublicationCheck.Find(profile,"VIDEO0_88",token,DateTime.UtcNow.AddSeconds(30));
+  if(!previous.Contains("0_88"))throw new Exception("ID preexistente não detectado");
+  RenderJob duplicate=new RenderJob{Profile=PublishFiles.LoadProfile(profile),VideoId="VIDEO0_88"};
+  duplicate.Profile.TimeoutSeconds=4;duplicate.Profile.RetrySeconds=1;
+  bool timedOut=false;
+  try{PublicationCheck.Wait(profile,duplicate,previous,token);}catch(TimeoutException){timedOut=true;}
+  if(!timedOut)throw new Exception("ID antigo foi aceito como novo");
   view.ConfirmPublication=delegate(string text){
    if(text.Contains("substituição caso")){
     if(!text.Contains("/SYNTH01.mxf")||!text.Contains("127.0.0.1:21210"))throw new Exception("Destino incorreto");
@@ -32,7 +40,7 @@ class UiSmoke {
    if(DateTime.UtcNow>deadline){Console.Error.WriteLine("Timeout: "+result);Environment.Exit(1);}
    if((bool)Field(view,"publishing"))return;
    Console.WriteLine(result);
-   Environment.Exit(confirmations==1&&result.Contains("0_901")&&File.ReadAllText(PublishFiles.Local(profile,".log")).Contains("SYNTH01")?0:1);
+   Environment.Exit(confirmations==1&&result.Contains("0_9901")&&File.ReadAllText(PublishFiles.Local(profile,".log")).Contains("SYNTH01")?0:1);
   };
   form.Shown+=delegate{Call(view,"BeginPublication");timer.Start();};Application.Run(form);
  }

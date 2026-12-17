@@ -13,6 +13,16 @@ class Tests {
   job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
   Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0[right0]")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(FtpDirections.Enter("PLAYOUT",false),"reserva download");
+  Check(!FtpDirections.Enter("playout",true),"impede FTP In durante Out");
+  FtpDirections.Leave("PLAYOUT",false);
+  Check(FtpDirections.Enter("playout",true),"libera upload depois do download");
+  FtpDirections.Leave("playout",true);
+  job.Inputs.Add(job.Inputs[0]);job.Inputs.Add(job.Inputs[0]);
+  Check(new JoinPlanner().Arguments(job,"out.mxf").Contains("concat=n=3"),"três entradas");
+  job.Inputs.Add(job.Inputs[0]);rejected=false;
+  try{new JoinPlanner().Arguments(job,"out.mxf");}catch(ArgumentException){rejected=true;}
+  Check(rejected,"recusa quatro entradas");
   p.Bitrate=10;rejected=false;try{p.Validate();}catch(InvalidDataException){rejected=true;}
   Check(rejected,"rejeita perfil incompatível");
  }
@@ -21,6 +31,14 @@ class Tests {
   TransferControl control=new TransferControl();
   RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="SYNTH01",Left=2,Right=1};
   job.Inputs.Add(renderer.Source(args[2],control));job.Inputs.Add(renderer.Source(args[3],control));
+  bool rejected=false;
+  try{renderer.Validate(args[2],job.Profile,control);}catch(InvalidDataException){rejected=true;}
+  Check(rejected,"recusa MP4 no validador MXF");
+  TransferControl cancel=new TransferControl();
+  cancel.Progress=delegate(long done,long total){cancel.Cancelled=true;};
+  bool stopped=false;
+  try{renderer.Render(job,cancel);}catch(OperationCanceledException){stopped=true;}
+  Check(stopped,"cancelamento pelo progresso");
   for(int i=0;i<2;i++){
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
    string file=renderer.Render(job,control);
