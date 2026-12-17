@@ -119,3 +119,14 @@ Faltam Windows 7, build.bat e Actions no Windows, distribuição portátil de FF
 A versão do Actions executa tests/embedded.ps1 no Windows para extrair as ferramentas do binário compilado, conferir os hashes, executar ambas e examinar um MXF sintético. A compilação local padrão aceita ferramentas externas. Windows 7 em máquina física permanece a validar.
 
 Integração por arquivo conforme miranda7k/interplay-explorer, revisão d72eebd, Configuracao.cs e PainelDeExport.cs. O runner chegou a 144 verificações com configuração sintética UTF-8 com BOM, caminho local, UNC e rejeição de URL. Acesso à rede da emissora e uso com exportações reais permanecem a validar.
+
+## Montagem sequencial e memória
+
+Ensaio comparativo no Linux com Mono e FFmpeg 7.1.5. Três entradas iguais de 5 s, testsrc2 H.264 ultrafast 1280×720 a 25 fps, seno mono, PNG sólido 1920×1080 com área de 1280×720. Medidos tempo de parede e máximo RSS dos processos filhos (getrusage RUSAGE_CHILDREN com um processo Mono por execução, incluindo os filhos aguardados). Um ensaio por versão, sem FTP e sem a interface.
+
+| Versão | Pico KiB | Tempo | Duração MXF |
+| --- | ---: | ---: | ---: |
+| 978dbfc | 3.090.996 | 13,93 s | 14,982 s |
+| Sequencial | 191.988 | 7,44 s | 15,015 s |
+
+A redução observada não estabelece um teto universal nem reproduz o equipamento do operador. Verificar em máquina de teste os cortes entre clipes, a ordem, a continuidade de áudio e vídeo, o uso de disco, o consumo total e os tempos com material real antes de usar em produção. O runner de render verifica cancelamento, duas fontes sem fundo e três com fundo, ordem das etapas, duração total, perfil e limpeza. O Actions usa os programas extraídos do EXE para esse ensaio com MP4 e MXF sintéticos.

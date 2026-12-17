@@ -123,3 +123,11 @@ Alguns MXF precisam de índices/dados fora do trecho inicial e não produzem pr�
 O cache fica em `%LOCALAPPDATA%\AirSpeedFTP\thumbnails`, limitado a 500 imagens. Mudanças de tamanho, data ou identificação do clipe mudam a chave do cache. Trechos temporários são removidos após sucesso, erro ou cancelamento normal; as imagens são reutilizadas nas próximas seleções. Sem metadados de mudança, não é possível detectar toda alteração remota. Não há alteração/exclusão do clipe no AirSpeed. A validação local usou MXF sintético MPEG-2 4:2:2; a compatibilidade com todos os formatos do equipamento ainda precisa ser confirmada.
 
 ![Thumbnail de MXF parcial e controles da fila](docs/THUMBNAILS-v0.4.0.png)
+
+### Acompanhar o processamento
+
+No alto de **Montar e Publicar**, acompanhe Video ID, etapa, clipe atual, tempo total e RAM do processo de mídia. O percentual reinicia por etapa. Durante o envio aparecem destino, bytes e velocidade. O log registra cada mudança de etapa e o pico de memória amostrado. O indicador cobre FFmpeg/ffprobe do trabalho atual, excluindo a interface, o Windows e outros programas.
+
+Um vídeo segue direto para validação. Com dois ou três, o programa converte um por vez, guarda segmentos MXF temporários e junta os fluxos sem nova codificação. A imagem do fundo é decodificada uma vez por trecho. Reserve cerca de 840 MB por minuto de montagem com junção em %TEMP% (420 MB por minuto para clipe único) mais margem. O espaço é conferido antes de converter em disco local. O aplicativo limpa os segmentos depois da junção ou na interrupção normal.
+
+A proteção consulta a memória residente de cada processo de mídia a cada 100 ms e interrompe o processo acima de 512 MiB. Pode haver picos entre medições. Se ocorrer, confira o clipe indicado e envie o trecho do log sem informações sensíveis. Arquivos de alta resolução podem atingir essa proteção.

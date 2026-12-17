@@ -14,12 +14,12 @@ namespace AirSpeed {
   readonly CheckBox testMode=new CheckBox{Text="Teste • prefixar nome",AutoSize=true};
   readonly NumericUpDown leftChannel=Number(1,1,64),rightChannel=Number(2,1,64);
   readonly FlowLayoutPanel publishFields=Stack();
-  readonly Label publishStatus=new Label{Width=730,Height=48};
+  readonly Label publishStatus=new Label{Width=760,Height=42,AutoEllipsis=true,Text="Escolha os vídeos e informe o Video ID."};
   readonly DarkProgress publishProgress=new DarkProgress{Width=640,Height=25};
   readonly PublishFiles catalog=new PublishFiles();
   readonly Timer uploadTimer=new Timer{Interval=250};
   Button stopPublish;
-  bool publishing;
+  bool publishing,ftpCompleted;
   TransferControl publishToken;
   TransferJob upload;
   RenderJob plan;
@@ -44,6 +44,15 @@ namespace AirSpeed {
    TabPage page=new TabPage("Montar e Publicar"){AutoScroll=true};
    FlowLayoutPanel body=Stack();body.Location=new Point(16,12);page.Controls.Add(body);
    Line(body,"Destino • "+Profile.Name+"   "+Profile.Host+":"+Profile.Port+"   "+Profile.FtpPath+"    |    Para mudar, selecione outra aba de servidor.");
+   body.Controls.Add(publishStatus);
+   FlowLayoutPanel progressLine=Line(body,publishProgress);
+   stopPublish=Ui.Button(progressLine,"Cancelar",delegate{
+    stopPublish.Enabled=false;publishStatus.Text="Cancelando • "+currentStage;
+    publishToken.Cancelled=true;
+    if(upload!=null&&!Terminal(upload.State))CancelJob(upload);
+   });
+   stopPublish.Enabled=false;body.Controls.Add(publishStats);
+   uploadTimer.Tick+=delegate{if(upload!=null)WatchUpload();if(publishing)DrawStats();};
    body.Controls.Add(publishFields);
    FlowLayoutPanel buttons=Line(publishFields,"1   Vídeos na ordem de exibição");
    Ui.Button(buttons,"Adicionar…",delegate{ChooseSources(null);});
@@ -67,13 +76,6 @@ namespace AirSpeed {
    templates.SelectedIndexChanged+=delegate{PreviewBackground();};
    page.Enter+=delegate{if(!publishing)LoadTemplates(templates.Text);};
    Ui.Button(publishFields,"Gerar e enviar ao playout",BeginPublication);
-   FlowLayoutPanel progressLine=Line(body,publishProgress);
-   stopPublish=Ui.Button(progressLine,"Cancelar",delegate{
-    publishToken.Cancelled=true;
-    if(upload!=null&&!Terminal(upload.State))CancelJob(upload);
-   });
-   stopPublish.Enabled=false;body.Controls.Add(publishStatus);
-   uploadTimer.Tick+=delegate{WatchUpload();};
    page.Disposed+=delegate{uploadTimer.Dispose();if(backdrop.Image!=null)backdrop.Image.Dispose();};
    LoadTemplates("");return page;
   }
@@ -195,6 +197,45 @@ namespace AirSpeed {
    };
    task.RunWorkerAsync();
   }
+  readonly Label publishStats=new Label{Width=760,Height=22,AutoEllipsis=true};
+  readonly System.Diagnostics.Stopwatch publishClock=new System.Diagnostics.Stopwatch();
+  volatile int mediaMiB,peakMiB,stagePercent;
+  string currentStage;
+  void ShowStage(string stage){
+   currentStage=stage;
+   stagePercent=-1;mediaMiB=0;
+   publishStatus.Text=plan.VideoId+"   •   "+stage;
+   Write(publishStatus.Text);
+   DrawStats();
+  }
+  void DrawStats(){
+   int percent=stagePercent;
+   string elapsed=publishClock.Elapsed.ToString(@"hh\:mm\:ss");
+   string meter=percent<0?"Em andamento":percent+"% da etapa";
+   if(upload!=null&&!Terminal(upload.State)){
+    percent=upload.Percent;
+    meter=Ui.Size(upload.Bytes)+" de "+Ui.Size(upload.Expected)+"   "+upload.Row.SubItems[4].Text+"   "+(percent<0?"":percent+"%");
+   }
+   publishProgress.Style=percent<0?ProgressBarStyle.Marquee:ProgressBarStyle.Blocks;
+   publishProgress.Value=Math.Max(0,percent);
+   publishStats.Text=elapsed+"    •    "+meter+"    •    RAM de mídia "+mediaMiB+" MiB    •    Pico "+peakMiB+" MiB";
+  }
+  void StartMonitor(){
+   publishClock.Restart();peakMiB=0;
+   publishToken=new TransferControl();
+   publishToken.Stage=delegate(string message){
+    Invoke((Action)delegate{ShowStage(message);});
+   };
+   publishToken.Memory=delegate(long bytes){
+    mediaMiB=(int)(bytes/1048576);
+    if(mediaMiB>peakMiB)peakMiB=mediaMiB;
+   };
+   publishToken.Progress=delegate(long done,long total){
+    if(total>0)stagePercent=(int)Math.Min(100,100.0*done/total);
+   };
+   ShowStage("Preparando FFmpeg e ffprobe");
+   uploadTimer.Start();
+  }
   void BeginPublication(){
    if(publishing)return;
    if(Profile.ReadOnly)throw new InvalidOperationException("Perfil somente leitura.");
@@ -204,25 +245,24 @@ namespace AirSpeed {
    string name=plan.Profile.FileName(plan.VideoId,plan.Test);
    FfmpegRenderer renderer=null;
    List<string> paths=new List<string>();foreach(string path in sources.Items)paths.Add(path);
-   publishing=true;publishFields.Enabled=false;stopPublish.Enabled=true;publishProgress.Value=0;
-   publishStatus.Text="Conferindo fontes e Video ID…";publishToken=new TransferControl();
-   publishToken.Progress=delegate(long done,long total){
-    if(total>0)BeginInvoke((Action)delegate{publishProgress.Value=(int)(100.0*done/total);});
-   };
+   ftpCompleted=false;publishing=true;publishFields.Enabled=false;stopPublish.Enabled=true;publishProgress.Value=0;
+   StartMonitor();
    string warnings="";
    Work(delegate{
     renderer=new FfmpegRenderer(MediaTools.Resolve(Profile,true));
     foreach(string path in paths){
+     publishToken.Report("Analisando "+(plan.Inputs.Count+1)+"/"+paths.Count+" • "+Path.GetFileName(path));
      SourceMedia m=renderer.Source(path,publishToken);plan.Inputs.Add(m);
      if(m.Width<plan.Profile.Width||m.Height<plan.Profile.Height)warnings+="Resolução abaixo de Full HD: "+Path.GetFileName(path)+"\n";
      if(m.Channels==0)warnings+="Sem áudio, será usado silêncio: "+Path.GetFileName(path)+"\n";
     }
+    publishToken.Report("Consultando Video ID no AirSpeed • "+Profile.Name);
     existing=PublicationCheck.Find(Profile,plan.VideoId,publishToken,DateTime.UtcNow.AddSeconds(plan.Profile.TimeoutSeconds));
    },delegate{
     if(existing.Count>0)warnings+="Video ID já existe neste AirSpeed. Uma substituição pode não gerar novo ID interno.\n";
     if(plan.Test)warnings+="Modo teste envia de verdade com prefixo: "+name+"\n";
     if(warnings!=""&&!ConfirmPublication(warnings+"Prosseguir com a geração?")){FinishPublication("Geração dispensada.",false);return;}
-    publishStatus.Text="Gerando MXF e validando com ffprobe…";
+    ShowStage("Preparando "+name+(paths.Count==1?" • clipe único":" • junção de "+paths.Count+" clipes"));
     Work(delegate{generated=renderer.Render(plan,publishToken);},ConfirmUpload);
    });
   }
@@ -232,23 +272,28 @@ namespace AirSpeed {
    string remote=Profile.FtpPath.TrimEnd('/')+"/"+file.Name;
    string message=Profile.Name+" • "+Profile.Host+":"+Profile.Port+"\n"+remote+"\nVideo ID: "+plan.VideoId+
     " • "+Ui.Size(file.Length)+"\nEnviar e autorizar substituição caso o nome já exista?";
+   ShowStage("Aguardando confirmação do envio • "+file.Name);
    if(!ConfirmPublication(message)){FinishPublication("Envio dispensado.",false);return;}
    upload=new TransferJob{Upload=true,Local=generated,Remote=remote,Expected=file.Length,LocalTime=file.LastWriteTimeUtc};
-   publishProgress.Value=0;publishStatus.Text="Aguardando vaga na fila…";
-   AddJob(upload);uploadTimer.Start();NextJob();
+   AddJob(upload);ShowStage("Na fila de envio • "+file.Name);
+   NextJob();
   }
   void WatchUpload(){
-   publishProgress.Value=upload.Percent;publishStatus.Text="FTP • "+upload.Row.SubItems[2].Text;
+   publishStatus.Text="Envio FTP • "+Path.GetFileName(upload.Local)+" → "+Profile.Name+" • "+upload.Row.SubItems[2].Text;
    if(!Terminal(upload.State))return;
-   uploadTimer.Stop();
    if(upload.State!=QueueState.Completed){FinishPublication(publishStatus.Text,true);return;}
-   publishStatus.Text="FTP concluído • conferindo novo Video ID…";
+   upload=null;ftpCompleted=true;
+   ShowStage("FTP concluído • conferindo novo Video ID no AirSpeed");
    string result=null;
    Work(delegate{result=PublicationCheck.Wait(Profile,plan,existing,publishToken);},delegate{FinishPublication(result,false);});
   }
   void FinishPublication(string result,bool warn){
    uploadTimer.Stop();
-   if(publishToken.Cancelled)result=upload!=null&&upload.State==QueueState.Completed?"FTP concluído. Conferência cancelada.":"Operação cancelada.";
+   publishClock.Stop();publishProgress.Style=ProgressBarStyle.Blocks;
+   publishStats.Text="Tempo total "+publishClock.Elapsed.ToString(@"hh\:mm\:ss")+"    •    Pico de RAM dos processos de mídia "+peakMiB+" MiB";
+   publishProgress.Value=ftpCompleted?100:0;
+   if(warn&&!publishToken.Cancelled)result=plan.VideoId+" • "+currentStage+" • "+result;
+   if(publishToken.Cancelled)result=ftpCompleted?"FTP concluído. Conferência cancelada.":"Operação cancelada.";
    if(generated!=null){
     try{File.Delete(generated);Directory.Delete(Path.GetDirectoryName(generated));}
     catch(Exception ex){result+=" Limpeza: "+ex.Message;}
@@ -258,7 +303,7 @@ namespace AirSpeed {
     File.AppendAllText(PublishFiles.Local(Profile,".log"),DateTime.UtcNow.ToString("o")+" "+plan.VideoId+" "+Path.GetFileName(generated)+" "+result+Environment.NewLine);
    }catch(Exception ex){result+=" Histórico indisponível: "+ex.Message;}
    generated=null;upload=null;publishing=false;publishFields.Enabled=true;stopPublish.Enabled=false;
-   publishStatus.Text=result;Write(result);if(warn&&!publishToken.Cancelled)Theme.Message(result);
+   publishStatus.Text=result;Write(result+" • "+publishStats.Text);if(warn&&!publishToken.Cancelled)Theme.Message(result);
   }
  }
 }
