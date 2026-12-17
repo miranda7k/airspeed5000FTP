@@ -20,7 +20,13 @@ namespace AirSpeed {
   }
   public static OutputProfile LoadProfile(Profile p){
    string path=Local(p,".xml");
-   OutputProfile result=Read<OutputProfile>(File.Exists(path)?path:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"xdcam.xml"));
+   if(!File.Exists(path))path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"xdcam.xml");
+   OutputProfile result;
+   if(File.Exists(path))result=Read<OutputProfile>(path);
+   else using(Stream embedded=typeof(PublishFiles).Assembly.GetManifestResourceStream("AirSpeed.xdcam.xml")){
+    if(embedded==null)throw new FileNotFoundException("Perfil xdcam.xml indisponível.");
+    result=(OutputProfile)new XmlSerializer(typeof(OutputProfile)).Deserialize(embedded);
+   }
    result.Validate();return result;
   }
   readonly string catalog=Path.Combine(DirectoryPath,"templates.xml");

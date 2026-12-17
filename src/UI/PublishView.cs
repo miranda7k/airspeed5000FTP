@@ -163,7 +163,7 @@ namespace AirSpeed {
    plan=new RenderJob{VideoId=videoId.Text.Trim(),Test=testMode.Checked,Template=templates.SelectedItem as Backdrop,
     Profile=PublishFiles.LoadProfile(Profile),Left=(int)leftChannel.Value,Right=(int)rightChannel.Value};
    string name=plan.Profile.FileName(plan.VideoId,plan.Test);
-   FfmpegRenderer renderer=new FfmpegRenderer(Thumbnails.Decoder(Profile));
+   FfmpegRenderer renderer=null;
    List<string> paths=new List<string>();foreach(string path in sources.Items)paths.Add(path);
    publishing=true;publishFields.Enabled=false;stopPublish.Enabled=true;publishProgress.Value=0;
    publishStatus.Text="Conferindo fontes e Video ID…";publishToken=new TransferControl();
@@ -172,6 +172,7 @@ namespace AirSpeed {
    };
    string warnings="";
    Work(delegate{
+    renderer=new FfmpegRenderer(MediaTools.Resolve(Profile,true));
     foreach(string path in paths){
      SourceMedia m=renderer.Source(path,publishToken);plan.Inputs.Add(m);
      if(m.Width<plan.Profile.Width||m.Height<plan.Profile.Height)warnings+="Resolução abaixo de Full HD: "+Path.GetFileName(path)+"\n";
