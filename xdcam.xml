@@ -1,0 +1,9 @@
+<OutputProfile>
+  <Width>1920</Width><Height>1080</Height>
+  <Frames>30000</Frames><Scale>1001</Scale><FieldOrder>tt</FieldOrder>
+  <Container>mxf</Container><Video>mpeg2video</Video><Pixel>yuv422p</Pixel>
+  <Bitrate>50000000</Bitrate><Buffer>17825792</Buffer><Gop>15</Gop><BFrames>2</BFrames>
+  <Audio>pcm_s24le</Audio><Rate>48000</Rate><Channels>2</Channels>
+  <Pattern>{id}</Pattern><TestPrefix>TEST_</TestPrefix>
+  <TimeoutSeconds>90</TimeoutSeconds><RetrySeconds>5</RetrySeconds>
+</OutputProfile>

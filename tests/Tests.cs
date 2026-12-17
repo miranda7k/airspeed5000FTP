@@ -4,6 +4,33 @@ using System.IO;
 using AirSpeed;
 class Tests {
  static int count;
+ static void PublishChecks(){
+  OutputProfile p=PublishFiles.LoadProfile(new Profile());
+  Check(p.FileName("ID01",true)=="TEST_ID01.mxf","prefixo de teste");
+  bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
+  Check(rejected,"bloqueia caminho no ID");
+  RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
+  job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Seconds=2});
+  string args=new JoinPlanner().Arguments(job,"saida.mxf");
+  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("c1=c0")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  p.Bitrate=10;rejected=false;try{p.Validate();}catch(InvalidDataException){rejected=true;}
+  Check(rejected,"rejeita perfil incompatível");
+ }
+ static int RenderTest(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
+  TransferControl control=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="SYNTH01"};
+  job.Inputs.Add(renderer.Source(args[2],control));job.Inputs.Add(renderer.Source(args[3],control));
+  for(int i=0;i<2;i++){
+   if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
+   string file=renderer.Render(job,control);
+   try{
+    double duration=renderer.Source(file,control).Seconds;
+    Check(Math.Abs(duration-job.Inputs[0].Seconds-job.Inputs[1].Seconds)<0.1,"duração da montagem");
+   }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+  }
+  Console.WriteLine("MXF sintético com e sem template aprovado");return 0;
+ }
  static void Check(bool value,string message){count++;if(!value)throw new Exception(message);}
  static FileEntry E(string name,long? size){return new FileEntry{Name=name,Size=size,Modified=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc)};}
  static int Integration(string folder){
@@ -48,6 +75,7 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
+  if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);
