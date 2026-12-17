@@ -50,6 +50,8 @@ class Api(socketserver.BaseRequestHandler):
     query=command.find('.//GetClipList')
     if query.attrib['ResetList']=='true':cursor=0
     ids=['0_88','0_89']+['0_'+str(i) for i in range(100,149)]
+    # Synthetic publication mapping only, not a device contract.
+    if (root/'SYNTH01.mxf').exists():ids+=['0_9901']
     if (root/'0_777.mxf').exists():ids+=['0_777','0_778']
     if getattr(self,'clip_info',False):ids+=['0_150']
     limit=min(int(query.attrib['NumClips']),20) if getattr(self,'clip_info',False) else int(query.attrib['NumClips'])
@@ -58,6 +60,7 @@ class Api(socketserver.BaseRequestHandler):
     if getattr(self,'clip_info',False):payload='<TotalClips>'+str(len(ids))+'</TotalClips><NumClips>'+str(len(page))+'</NumClips><ClipInfo>'+''.join('<Clip ID="'+id+'" In="00:00:00:00" iIn="0" Out="00:01:00:00" iOut="1800" Name="Synthetic"/>' for id in page)+'</ClipInfo>'
    elif command.find('.//GetClipData') is not None:
     id=command.find('.//GetClipData').attrib['ID'];payload='<ClipData ID="VIDEO'+id+'" Name="Jornal da noite '+id+'" Codec="IMX-50" CreationDate="26/11/03 12:10:00" Len="00:02:30:00" TransferStatus="Idle" IngestStatus="Complete" Memo="Fixture sintética de teste" /><Paths Video="UNC-fixture-video" />'
+    if id=='0_9901':payload=payload.replace('VIDEO0_9901','SYNTH01')
     if id=='0_150':payload=payload.replace('VIDEO0_150','SH0010SWPRODBL03EXIB').replace('Jornal da noite 0_150','Programa de sabado').replace('IngestStatus="Complete"','IngestStatus="Done"').replace('TransferStatus="Idle"','TransferStatus="Transferring"')
    else:payload='<Version>Fixture</Version>'
    if data_command is not None and data_command.attrib['ID'] in ('0_777','0_778'):payload=payload.replace('IngestStatus="Complete"','IngestStatus="Recording"')

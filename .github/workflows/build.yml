@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item config.example.xml bin\Release\
           Copy-Item README.md bin\Release\
-          Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md -DestinationPath AirSpeedFTP.zip
+          Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml -DestinationPath AirSpeedFTP.zip
       - name: Prepare portable decoder for thumbnail tests
         shell: pwsh
         run: |

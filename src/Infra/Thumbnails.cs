@@ -31,7 +31,7 @@ namespace AirSpeed {
    while(!DecoderSlots.WaitOne(100))control.Check();string prefix=null,picture=null;
    try{
     control.Check();cached=Cached(key);if(cached!=null)return cached;Directory.CreateDirectory(CacheDirectory);string id=Guid.NewGuid().ToString("N");prefix=Path.Combine(CacheDirectory,id+".part");picture=Path.Combine(CacheDirectory,id+".jpg");
-    TransferSlots.Run(control,delegate{Profile preview=new Profile{Host=profile.Host,Port=profile.Port,User=profile.User,ProtectedPassword=profile.ProtectedPassword,Passive=profile.Passive,Timeout=Math.Min(profile.Timeout,10000)};using(Timer deadline=new Timer(delegate{control.Cancelled=true;},null,20000,Timeout.Infinite)){new FtpClient(preview).Preview(row.File.Path,prefix,MaxBytes,control);}});
+    TransferSlots.Run(control,delegate{if(!FtpDirections.Enter(profile.Host,false))throw new IOException("Upload em andamento, tente depois.");try{Profile preview=new Profile{Host=profile.Host,Port=profile.Port,User=profile.User,ProtectedPassword=profile.ProtectedPassword,Passive=profile.Passive,Timeout=Math.Min(profile.Timeout,10000)};using(Timer deadline=new Timer(delegate{control.Cancelled=true;},null,20000,Timeout.Infinite)){new FtpClient(preview).Preview(row.File.Path,prefix,MaxBytes,control);}}finally{FtpDirections.Leave(profile.Host,false);}});
     control.Check();Extract(decoder,prefix,picture,control);control.Check();string destination=Path.Combine(CacheDirectory,key+".jpg");File.Move(picture,destination);picture=null;Trim();return destination;
    }finally{if(prefix!=null)try{File.Delete(prefix);}catch(IOException){}if(picture!=null)try{File.Delete(picture);}catch(IOException){}DecoderSlots.Release();}
   }

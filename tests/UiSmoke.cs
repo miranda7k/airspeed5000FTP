@@ -6,9 +6,47 @@ using System.Windows.Forms;
 using AirSpeed;
 // Runs in a dedicated process. Uses synthetic localhost fixtures, never real servers.
 class UiSmoke {
+ static void Publish(string tool,string path){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/",RefreshEnabled=false,ThumbnailDecoder=tool};
+  Form form=new Form{Width=1100,Height=780};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  int confirmations=0;
+  TransferControl token=new TransferControl();
+  HashSet<string> previous=PublicationCheck.Find(profile,"VIDEO0_88",token,DateTime.UtcNow.AddSeconds(30));
+  if(!previous.Contains("0_88"))throw new Exception("ID preexistente não detectado");
+  RenderJob duplicate=new RenderJob{Profile=PublishFiles.LoadProfile(profile),VideoId="VIDEO0_88"};
+  duplicate.Profile.TimeoutSeconds=4;duplicate.Profile.RetrySeconds=1;
+  bool timedOut=false;
+  try{PublicationCheck.Wait(profile,duplicate,previous,token);}catch(TimeoutException){timedOut=true;}
+  if(!timedOut)throw new Exception("ID antigo foi aceito como novo");
+  view.ConfirmPublication=delegate(string text){
+   if(text.Contains("substituição caso")){
+    if(!text.Contains("/SYNTH01.mxf")||!text.Contains("127.0.0.1:21210"))throw new Exception("Destino incorreto");
+    confirmations++;
+   }
+   return true;
+  };
+  ((ListBox)Field(view,"sources")).Items.Add(path);
+  ((TextBox)Field(view,"videoId")).Text="SYNTH01";
+  bool blocked=false;
+  try{Call(view,"BeginPublication");}catch(TargetInvocationException ex){blocked=ex.InnerException is InvalidOperationException;}
+  if(!blocked)throw new Exception("Somente leitura ignorado");
+  profile.ReadOnly=false;
+  Timer timer=new Timer{Interval=250};DateTime deadline=DateTime.UtcNow.AddSeconds(90);
+  timer.Tick+=delegate{
+   string result=((Label)Field(view,"publishStatus")).Text;
+   if(DateTime.UtcNow>deadline){Console.Error.WriteLine("Timeout: "+result);Environment.Exit(1);}
+   if((bool)Field(view,"publishing"))return;
+   Console.WriteLine(result);
+   Environment.Exit(confirmations==1&&result.Contains("0_9901")&&File.ReadAllText(PublishFiles.Local(profile,".log")).Contains("SYNTH01")?0:1);
+  };
+  form.Shown+=delegate{Call(view,"BeginPublication");timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
- [STAThread]static void Main(string[] args){if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
+ [STAThread]static void Main(string[] args){if(args.Length==3&&args[0]=="publish"){Publish(args[1],args[2]);return;}if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
   if(integration)for(int i=0;i<2;i++){Profile profile=new Profile();profile.Name="Fixture "+i;profile.Host="127.0.0.1";profile.Port=21210;profile.ApiPort=59452;profile.User="anonymous";profile.FtpPath="/";Call(form,"Connect",profile);}if(integration)tabs.SelectedIndex=0;
   Timer timer=new Timer();timer.Interval=100;timer.Tick+=delegate{try{
    if(DateTime.UtcNow>deadline)throw new Exception("Timeout UI smoke");

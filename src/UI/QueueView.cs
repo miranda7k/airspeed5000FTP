@@ -75,7 +75,7 @@ namespace AirSpeed {
      if(job.Automatic!=null&&(!Profile.AutomationEnabled||!Profile.Rules.Exists(delegate(DownloadRule rule){return rule.Id==job.Automatic.RuleId&&rule.Enabled;}))){CancelJob(job);continue;}
      if(active.Count>=Math.Max(1,Math.Min(4,Profile.ParallelTransfers)))break;
      string key;try{key=TargetKey(job);}catch(Exception ex){pending.Remove(job);SetState(job,QueueState.Failed,"Falhou: "+ex.Message);if(job.Automatic!=null){AutomationPlanner.Finish(job.Automatic,ex,DateTime.UtcNow);PersistAutomation();}continue;}
-     if(transferTargets.Contains(key))continue;if(!TransferSlots.TryAcquire())break;
+     if(transferTargets.Contains(key))continue;if(!FtpDirections.Enter(Profile.Host,job.Upload))continue;if(!TransferSlots.TryAcquire()){FtpDirections.Leave(Profile.Host,job.Upload);break;}
      transferTargets.Add(key);job.TargetKey=key;pending.Remove(job);active.Add(job);RunJob(job);
     }
    }finally{scheduling=false;SortQueue();}
@@ -86,14 +86,14 @@ namespace AirSpeed {
    token.Progress=delegate(long done,long total){if(!job.Upload)job.OwnsPartial=true;job.Bytes=done;job.Seconds=clock.Elapsed.TotalSeconds;if(clock.ElapsedMilliseconds-lastUpdate<200&&done!=total)return;lastUpdate=clock.ElapsedMilliseconds;transfer.ReportProgress(0,TransferSnapshot.Create(done,total,job.Expected,job.Offset,clock.Elapsed.TotalSeconds));};
    transfer.DoWork+=delegate{clock.Start();TransferFile(job,token);};
    transfer.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
-    active.Remove(job);transferTargets.Remove(job.TargetKey);TransferSlots.Release();transfer.Dispose();job.Worker=null;job.Control=null;Exception error=e.Error;
+    active.Remove(job);transferTargets.Remove(job.TargetKey);FtpDirections.Leave(Profile.Host,job.Upload);TransferSlots.Release();transfer.Dispose();job.Worker=null;job.Control=null;Exception error=e.Error;
     // A successful rename/FTP completion wins over a late pause/cancel click.
     if(error==null){job.Percent=100;progress.Style=ProgressBarStyle.Blocks;progress.Value=100;job.Row.SubItems[5].Text="00:00:00";job.Row.SubItems[6].Text=Ui.Size(job.Bytes)+" transferidos";job.Row.SubItems[4].Text=Ui.Size((long)new TransferMeter(job.Offset).BytesPerSecond(job.Bytes,job.Seconds))+"/s";SetState(job,QueueState.Completed,"Concluído");if(job.Automatic!=null){AutomationPlanner.Finish(job.Automatic,null,DateTime.UtcNow);PersistAutomation();}}
     else if(job.State==QueueState.Pausing&&error is OperationCanceledException){job.Restart=true;SetState(job,QueueState.Paused,"Pausado — reinicia ao continuar");pending.Add(job);job.Row.SubItems[4].Text="—";job.Row.SubItems[5].Text="—";if(job.Automatic!=null){job.Automatic.State="Pausado";PersistAutomation();}}
     else{bool cancelled=error is OperationCanceledException;SetState(job,cancelled?QueueState.Cancelled:QueueState.Failed,cancelled?"Cancelado":"Falhou: "+FtpDiagnostics.Describe(error));job.Row.SubItems[4].Text="—";job.Row.SubItems[5].Text="—";if(cancelled)MarkStopped(job,"Cancelado");else if(job.Automatic!=null){AutomationPlanner.Finish(job.Automatic,error,DateTime.UtcNow);PersistAutomation();}PauseOnLoginFailure(error);}
     Write((job.Upload?"Upload":"Download")+" "+Path.GetFileName(job.Local)+": "+job.Row.SubItems[2].Text);status.Text=active.Count+" em andamento • "+job.Row.SubItems[2].Text;if(active.Count==0)progress.Style=ProgressBarStyle.Blocks;SortQueue();NextJob();
    };
-   try{transfer.RunWorkerAsync();}catch{active.Remove(job);transferTargets.Remove(job.TargetKey);TransferSlots.Release();transfer.Dispose();job.Worker=null;job.Control=null;pending.Add(job);SetState(job,QueueState.Pending,"Aguardando");throw;}
+   try{transfer.RunWorkerAsync();}catch{active.Remove(job);transferTargets.Remove(job.TargetKey);FtpDirections.Leave(Profile.Host,job.Upload);TransferSlots.Release();transfer.Dispose();job.Worker=null;job.Control=null;pending.Add(job);SetState(job,QueueState.Pending,"Aguardando");throw;}
   }
   void TransferFile(TransferJob job,TransferControl token){
    token.Check();FtpClient ftp=new FtpClient(Profile);
