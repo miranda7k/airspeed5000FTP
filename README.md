@@ -2,6 +2,23 @@
 
 Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node ou Python no computador do operador. O FTP não exige DLL adicional; as thumbnails usam FFmpeg portátil opcional. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
 
+## Montar e Publicar
+
+1. Conecte a aba do AirSpeed de destino e confira a pasta FTP **do perfil**. Desmarque **Somente leitura** se autorizado. Em **Decodificador…**, selecione o FFmpeg portátil. Para montar, coloque o ffprobe.exe da mesma distribuição junto ao ffmpeg.exe. Ambos são externos e opcionais para o restante do aplicativo. Reserve espaço em %TEMP% para o MXF.
+2. Em **Montar e Publicar**, adicione de um a três vídeos locais ou UNC, ordene com ↑ e ↓ e digite o Video ID antes da geração. Os seletores E/D usam numeração a partir de 1, na ordem das faixas e dos canais em cada faixa. Padrão 1 à esquerda e 2 à direita. Para repetir o primeiro, selecione 1 nos dois. Mono é duplicado, ausência de áudio gera silêncio com aviso. Os canais escolhidos precisam existir em todas as fontes multicanal.
+3. Escolha barras pretas ou **Novo / editar fundo…**. Importe PNG, JPEG ou BMP 1920 × 1080. O contorno indica a área disponível. Escolha coordenadas e dimensões pares. O padrão é tela cheia. Salvar outro nome cria uma entrada. O catálogo em %LOCALAPPDATA%\AirSpeedFTP\templates.xml referencia os caminhos das imagens, que devem permanecer acessíveis. Fundos animados, loop e grafismos adicionais ficam para depois.
+4. **Gerar e enviar ao playout** consulta a API e avisa sobre ID existente e resolução baixa. A geração usa um render por vez. A confirmação final autoriza envio e eventual substituição no destino indicado. **Teste também envia ao servidor**, com prefixo TEST_. Use apenas uma pasta de ensaio. O prefixo pode alterar o ID atribuído pelo servidor.
+5. Acompanhe o progresso na tela e os controles na fila de Arquivos. O limite global continua em quatro transferências. Por precaução, uploads e downloads, inclusive prévias, aguardam ou bloqueiam o sentido contrário no mesmo host, mesmo com nomes de clipe diferentes. Use o mesmo endereço em todos os perfis desse servidor. O MXF gerado é temporário. Cancelar não remove arquivos no AirSpeed e pode deixar um envio parcial.
+6. Após o FTP, o programa procura o Video ID em um **novo ID interno**. Substituições que conservam o ID interno ficam sem confirmação. Se houver aviso, confira o servidor antes de repetir. Consulte o histórico por perfil em %LOCALAPPDATA%\AirSpeedFTP\publish-<id>.log. A consulta completa pode demorar em inventários grandes. GetClipData pode limpar a lista de mudanças da API.
+
+### Perfil e limites da conversão
+
+Distribua xdcam.xml junto ao EXE. Para personalizar um destino, copie para %LOCALAPPDATA%\AirSpeedFTP\publish-<id>.xml usando o Id do perfil em profiles.xml (GUID sem hífens). O arquivo é lido a cada geração. Pattern precisa conter {id}, por exemplo JN_{id}. O aplicativo acrescenta .mxf. Base e ID aceitam até 32 letras ASCII, números, hífen e sublinhado. TestPrefix, TimeoutSeconds e RetrySeconds controlam o prefixo e a conferência (90 s, repetição após 5 s). Gop, BFrames e Buffer ajustam o codificador. O validador rejeita mudanças incompatíveis com o formato exigido.
+
+Saída proposta MXF OP1a MPEG-2 4:2:2 50 Mb/s 1920 × 1080, 60000/1001 campos/s, 30000/1001 quadros/s, superior primeiro, PCM estéreo 24 bits 48 kHz. A imagem inteira cabe na área sem giro automático. Fontes entrelaçadas sinalizadas passam por desentrelaçamento, ajuste de cadência e recomposição de campos. A conversão pode duplicar ou descartar instantes, introduzir serrilhado, reduzir detalhe vertical e degradar o movimento. Ampliar baixa resolução não recupera detalhes. Confira áudio, sincronia e movimento em monitor entrelaçado.
+
+A aceitação do MXF e a atribuição do Video ID dependem do equipamento. **Blind Import** pode gerar um ID interno em vez do digitado. Veja [pesquisa e roteiro de homologação](docs/PESQUISA.md).
+
 ## Servidores e tela
 Use **Gerenciar servidores** para adicionar, editar e remover perfis. Configure host, usuário/senha FTP, porta FTP, modo passivo, pasta (padrão `/active/clips`), porta API (59451), GMT (desmarcado por padrão), consulta de caminhos UNC, somente leitura e conexão automática. Senhas usam DPAPI CurrentUser. Para editar/remover, desconecte a aba. Não copie senhas DPAPI entre usuários ou máquinas. O XML de exemplo pode ser copiado para o caminho dos perfis antes da primeira execução; não é importado automaticamente.
 
