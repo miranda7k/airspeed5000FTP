@@ -7,6 +7,38 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 namespace AirSpeed {
+ public static class PublicationCheck {
+  public static HashSet<string> Find(Profile server,string videoId,TransferControl token,DateTime deadline){
+   HashSet<string> matches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+   using(ClipApi api=new ClipApi(server)){
+    api.Deadline=deadline;
+    token.Check();api.Connect();
+    List<string> ids=ClipXml.CollectIds(delegate(bool reset,int count){token.Check();return api.List(reset,count);});
+    foreach(string id in ids){
+     token.Check();
+     ClipData data=api.Get(id);
+     if(String.Equals(data.Get("ID"),videoId,StringComparison.OrdinalIgnoreCase))matches.Add(id);
+    }
+   }
+   return matches;
+  }
+  public static string Wait(Profile server,RenderJob job,HashSet<string> before,TransferControl token){
+   DateTime end=DateTime.UtcNow.AddSeconds(job.Profile.TimeoutSeconds);
+   string detail="";
+   while(DateTime.UtcNow<end){
+    try{
+     HashSet<string> ids=Find(server,job.VideoId,token,end);
+     ids.ExceptWith(before);
+     if(ids.Count>0)return "Novo Video ID localizado: "+job.VideoId+" • "+String.Join(", ",ids);
+     detail="";
+    }catch(OperationCanceledException){throw;}
+    catch(Exception ex){detail=ex.Message;}
+    DateTime retry=DateTime.UtcNow.AddSeconds(job.Profile.RetrySeconds);
+    while(DateTime.UtcNow<retry&&DateTime.UtcNow<end){token.Check();System.Threading.Thread.Sleep(100);}
+   }
+   throw new TimeoutException("FTP concluído. Novo clipe com Video ID "+job.VideoId+" não confirmado. Confira no AirSpeed antes de repetir. "+detail);
+  }
+ }
  public class ClipPage { public int Count; public int? Total; public List<string> Ids=new List<string>(); }
  public class ClipListReadException:IOException {public readonly List<string> Ids;public ClipListReadException(List<string> ids,Exception cause):base(cause.Message,cause){Ids=new List<string>(ids);}}
  public class ApiException:IOException {public int Number;public ApiException(string message,int number):base(message){Number=number;}}
@@ -67,14 +99,21 @@ namespace AirSpeed {
  }
  public sealed class ClipApi:IDisposable {
   TcpClient client;NetworkStream stream;readonly Profile profile;
+  public DateTime Deadline=DateTime.MaxValue;
+  int Remaining(){
+   if(Deadline==DateTime.MaxValue)return profile.Timeout;
+   double ms=(Deadline-DateTime.UtcNow).TotalMilliseconds;
+   if(ms<=0)throw new TimeoutException("Tempo limite da conferência API.");
+   return (int)Math.Max(1,Math.Min(profile.Timeout,ms));
+  }
   public ClipApi(Profile p){profile=p;}
   public int Connect(){List<int> ports=new List<int>();ports.Add(profile.ApiPort);for(int p=59451;p<=59456;p++)if(!ports.Contains(p))ports.Add(p);Exception last=null;
-   foreach(int port in ports){try{Close();client=new TcpClient();IAsyncResult pending=client.BeginConnect(profile.Host,port,null,null);try{if(!pending.AsyncWaitHandle.WaitOne(Math.Min(profile.Timeout,3000)))throw new IOException("Timeout da API");client.EndConnect(pending);}finally{pending.AsyncWaitHandle.Close();}stream=client.GetStream();stream.ReadTimeout=profile.Timeout;stream.WriteTimeout=profile.Timeout;Command("<Configuration><Initialize /></Configuration>");return port;}catch(Exception ex){if(!(ex is IOException)&&!(ex is SocketException))throw;last=ex;}}
+   foreach(int port in ports){try{Close();client=new TcpClient();IAsyncResult pending=client.BeginConnect(profile.Host,port,null,null);try{if(!pending.AsyncWaitHandle.WaitOne(Math.Min(Remaining(),3000)))throw new IOException("Timeout da API");client.EndConnect(pending);}finally{pending.AsyncWaitHandle.Close();}stream=client.GetStream();stream.ReadTimeout=profile.Timeout;stream.WriteTimeout=profile.Timeout;Command("<Configuration><Initialize /></Configuration>");return port;}catch(Exception ex){if(!(ex is IOException)&&!(ex is SocketException))throw;last=ex;}}
    Close();throw new IOException("API indisponível nas portas configuradas e 59451–59456",last);
   }
   XmlDocument Command(string inner){for(int retry=0;;retry++){try{
-   byte[] bytes=Encoding.UTF8.GetBytes(ClipXml.Envelope(inner));stream.Write(bytes,0,bytes.Length);stream.Flush();
-   using(MemoryStream buffer=new MemoryStream()){byte[] block=new byte[8192];while(buffer.Length<4*1024*1024){int n=stream.Read(block,0,block.Length);if(n==0)throw new IOException("API fechou a conexão");buffer.Write(block,0,n);string text=Encoding.UTF8.GetString(buffer.ToArray());if(text.IndexOf("</AMS>",StringComparison.Ordinal)>=0)return ClipXml.Parse(text);}throw new IOException("Resposta API excede 4 MiB");}
+   byte[] bytes=Encoding.UTF8.GetBytes(ClipXml.Envelope(inner));stream.WriteTimeout=Remaining();stream.Write(bytes,0,bytes.Length);stream.Flush();
+   using(MemoryStream buffer=new MemoryStream()){byte[] block=new byte[8192];while(buffer.Length<4*1024*1024){stream.ReadTimeout=Remaining();int n=stream.Read(block,0,block.Length);if(n==0)throw new IOException("API fechou a conexão");buffer.Write(block,0,n);string text=Encoding.UTF8.GetString(buffer.ToArray());if(text.IndexOf("</AMS>",StringComparison.Ordinal)>=0)return ClipXml.Parse(text);}throw new IOException("Resposta API excede 4 MiB");}
   }catch(ApiException ex){if(ex.Number!=4||retry>=3)throw;Thread.Sleep(200*(retry+1));}}}
   public ClipPage List(bool reset,int count){return ClipXml.Page(Command("<DatabaseControl><GetClipList ResetList=\""+(reset?"true":"false")+"\" NumClips=\""+count+"\" /></DatabaseControl>"));}
   ClipData GetOnce(string id){return ClipXml.Data(Command(ClipXml.DataCommand(id,profile.GetPaths,profile.Gmt)),id);}
