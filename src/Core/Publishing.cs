@@ -50,13 +50,14 @@ namespace AirSpeed {
   public string Path;
   public double Seconds;
   public int Width,Height,Channels;
-  public bool SecondMono;
+  public List<int> Tracks=new List<int>();
  }
  public class RenderJob {
   public OutputProfile Profile;
   public Backdrop Template;
   public string VideoId;
   public bool Test;
+  public int Left,Right;
   public List<SourceMedia> Inputs=new List<SourceMedia>();
  }
 }

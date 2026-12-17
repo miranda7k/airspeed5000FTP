@@ -40,6 +40,15 @@ namespace AirSpeed {
    if(String.IsNullOrEmpty(path)||path.Contains("\"")||path.EndsWith("\\"))throw new ArgumentException("Caminho inválido");
    return "\""+path+"\"";
   }
+  static string Channel(SourceMedia media,int input,int channel){
+   if(media.Channels==1)channel=1;
+   if(channel<1||channel>media.Channels)throw new InvalidDataException("Canal indisponível em "+media.Path);
+   for(int track=0;track<media.Tracks.Count;track++){
+    if(channel<=media.Tracks[track])return "["+input+":a:"+track+"]pan=mono|c0=c"+(channel-1);
+    channel-=media.Tracks[track];
+   }
+   throw new InvalidDataException("Faixa de áudio ausente.");
+  }
   public string Arguments(RenderJob job,string output){
    OutputProfile p=job.Profile;p.Validate();
    int count=job.Inputs.Count;
@@ -60,8 +69,10 @@ namespace AirSpeed {
     else graph.Append("[fit"+i+"];["+count+":v]fps="+fields+",setsar=1[bg"+i+"];[bg"+i+"][fit"+i+"]overlay="+b.X+"+("+w+"-w)/2:"+b.Y+"+("+h+"-h)/2:shortest=1:format=yuv422");
     graph.Append(",format="+p.Pixel+"[v"+i+"];");
     if(m.Channels==0)graph.Append("anullsrc=r="+p.Rate+":cl=stereo");
-    else if(m.SecondMono)graph.Append("["+i+":a:0]["+i+":a:1]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR");
-    else graph.Append("["+i+":a:0]pan=stereo|c0=c0|c1="+(m.Channels==1?"c0":"c1"));
+    else {
+     graph.Append(Channel(m,i,job.Left)+"[left"+i+"];"+Channel(m,i,job.Right)+"[right"+i+"];");
+     graph.Append("[left"+i+"][right"+i+"]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR");
+    }
     graph.Append(",aresample="+p.Rate+",apad,atrim=duration="+m.Seconds.ToString("0.######",CultureInfo.InvariantCulture)+",asetpts=PTS-STARTPTS[a"+i+"];");
     joins.Append("[v"+i+"][a"+i+"]");
    }
@@ -118,9 +129,12 @@ namespace AirSpeed {
    if(!Double.TryParse(v.GetAttribute("duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out seconds))
     seconds=Double.Parse(doc["ffprobe"]["format"].GetAttribute("duration"),CultureInfo.InvariantCulture);
    if(!(seconds>0)||Double.IsInfinity(seconds))throw new InvalidDataException("Duração inválida");
-   int channels=audio.Count==0?0:Int32.Parse(audio[0].Attributes["channels"].Value);
-   return new SourceMedia{Path=path,Seconds=seconds,Width=Int32.Parse(v.GetAttribute("width")),Height=Int32.Parse(v.GetAttribute("height")),
-    Channels=channels,SecondMono=channels==1&&audio.Count>1&&audio[1].Attributes["channels"].Value=="1"};
+   SourceMedia media=new SourceMedia{Path=path,Seconds=seconds,Width=Int32.Parse(v.GetAttribute("width")),Height=Int32.Parse(v.GetAttribute("height"))};
+   foreach(XmlNode track in audio){
+    int channels=Int32.Parse(track.Attributes["channels"].Value);
+    media.Tracks.Add(channels);media.Channels+=channels;
+   }
+   return media;
   }
   static void Require(XmlElement item,string key,object expected){
    if(item==null||item.GetAttribute(key)!=expected.ToString())throw new InvalidDataException("MXF fora do perfil: "+key+" esperado "+expected);

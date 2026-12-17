@@ -10,16 +10,16 @@ class Tests {
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
   Check(rejected,"bloqueia caminho no ID");
   RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
-  job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Seconds=2});
+  job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
-  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("c1=c0")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0[right0]")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
   p.Bitrate=10;rejected=false;try{p.Validate();}catch(InvalidDataException){rejected=true;}
   Check(rejected,"rejeita perfil incompatível");
  }
  static int RenderTest(string[] args){
   FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
   TransferControl control=new TransferControl();
-  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="SYNTH01"};
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="SYNTH01",Left=2,Right=1};
   job.Inputs.Add(renderer.Source(args[2],control));job.Inputs.Add(renderer.Source(args[3],control));
   for(int i=0;i<2;i++){
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
