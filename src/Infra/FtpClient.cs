@@ -4,6 +4,20 @@ using System.IO;
 using System.Net;
 using System.Text;
 namespace AirSpeed {
+ // FTP names may alias internal clip IDs. Serialize opposite directions per host.
+ public static class FtpDirections {
+  static readonly Dictionary<string,int> counts=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
+  public static bool Enter(string host,bool upload){
+   lock(counts){
+    int n;counts.TryGetValue(host,out n);
+    if(upload?n<0:n>0)return false;
+    counts[host]=n+(upload?1:-1);return true;
+   }
+  }
+  public static void Leave(string host,bool upload){
+   lock(counts){counts[host]+=upload?-1:1;}
+  }
+ }
  public class FtpClient:IFtpClient,IMetadataProvider {
   readonly Profile profile;
   public FtpClient(Profile p){profile=p;}
