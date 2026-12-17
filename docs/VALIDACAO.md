@@ -113,3 +113,9 @@ Linux, Mono 6.12, Xvfb, FFmpeg/ffprobe 7.1.5 e pyftpdlib 2.2.0. Compilação Rel
 * Com uma instância nova de `python tests/fixtures/server.py` e Xvfb disponível, execute `bash tests/render.sh --publish`. A UI rejeitou perfil somente leitura. GetClipList/GetClipData identificaram VIDEO0_88 preexistente e o prazo expirou sem falso positivo. A confirmação automatizada conferiu destino e nome, o upload passou pela fila, o histórico foi escrito e SYNTH01 apareceu como 0_9901. Essa associação é exclusiva da fixture sintética. Reinicie a fixture para repetir.
 
 Faltam Windows 7, build.bat e Actions no Windows, distribuição portátil de FFmpeg/ffprobe usada em produção, caminhos UNC com permissões reais, teste com imagens da emissora, referência MXF aceita, níveis e canais do áudio, importação FTP e playout físico. Seguir [o roteiro de pesquisa](PESQUISA.md). Interplay, proxy e MOS permanecem sem implementação.
+
+## Ferramentas integradas e pasta de exportação
+
+A versão do Actions executa tests/embedded.ps1 no Windows para extrair as ferramentas do binário compilado, conferir os hashes, executar ambas e examinar um MXF sintético. A compilação local padrão aceita ferramentas externas. Windows 7 em máquina física permanece a validar.
+
+Integração por arquivo conforme miranda7k/interplay-explorer, revisão d72eebd, Configuracao.cs e PainelDeExport.cs. O runner chegou a 144 verificações com configuração sintética UTF-8 com BOM, caminho local, UNC e rejeição de URL. Acesso à rede da emissora e uso com exportações reais permanecem a validar.

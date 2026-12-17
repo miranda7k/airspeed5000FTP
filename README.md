@@ -11,6 +11,12 @@ Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, 
 5. Acompanhe o progresso na tela e os controles na fila de Arquivos. O limite global continua em quatro transferências. Por precaução, uploads e downloads, inclusive prévias, aguardam ou bloqueiam o sentido contrário no mesmo host, mesmo com nomes de clipe diferentes. Use o mesmo endereço em todos os perfis desse servidor. O MXF gerado é temporário. Cancelar não remove arquivos no AirSpeed e pode deixar um envio parcial.
 6. Após o FTP, o programa procura o Video ID em um **novo ID interno**. Substituições que conservam o ID interno ficam sem confirmação. Se houver aviso, confira o servidor antes de repetir. Consulte o histórico por perfil em %LOCALAPPDATA%\AirSpeedFTP\publish-<id>.log. A consulta completa pode demorar em inventários grandes. GetClipData pode limpar a lista de mudanças da API.
 
+### Usar vídeos exportados pelo Interplay Explorer
+
+Em **Montar e Publicar → Interplay…**, selecione `dados\config.json` junto ao executável do Explorer. Se houver `%APPDATA%\mm-interplay-explorer\config.json`, o programa oferece primeiro a pasta dessa configuração. Confira o caminho antes de autorizar a abertura. Escolha **Não** para trocar a configuração. O caminho do arquivo de configuração fica em memória durante a sessão da aba.
+
+O AirSpeed FTP consulta somente `UltimaPasta`, a pasta física de exportação usada pelo painel de export do Explorer. Selecione de um a três vídeos exportados completos ou arraste-os do Explorador de Arquivos para a lista. Confira a ordem e informe o Video ID. A seleção não envia arquivos automaticamente. Não há conexão direta com o catálogo Interplay, resolução de OP-Atom, compartilhamento de senha ou check-in.
+
 ### Perfil e limites da conversão
 
 A edição integrada usa o perfil interno quando xdcam.xml não está junto ao EXE. Para personalizar um destino, copie para %LOCALAPPDATA%\AirSpeedFTP\publish-<id>.xml usando o Id do perfil em profiles.xml (GUID sem hífens). O arquivo é lido a cada geração. Pattern precisa conter {id}, por exemplo JN_{id}. O aplicativo acrescenta .mxf. Base e ID aceitam até 32 letras ASCII, números, hífen e sublinhado. TestPrefix, TimeoutSeconds e RetrySeconds controlam o prefixo e a conferência (90 s, repetição após 5 s). Gop, BFrames e Buffer ajustam o codificador. O validador rejeita mudanças incompatíveis com o formato exigido.

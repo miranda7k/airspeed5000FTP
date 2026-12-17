@@ -46,13 +46,14 @@ namespace AirSpeed {
    Line(body,"Destino • "+Profile.Name+"   "+Profile.Host+":"+Profile.Port+"   "+Profile.FtpPath+"    |    Para mudar, selecione outra aba de servidor.");
    body.Controls.Add(publishFields);
    FlowLayoutPanel buttons=Line(publishFields,"1   Vídeos na ordem de exibição");
-   Ui.Button(buttons,"Adicionar…",delegate{
-    using(OpenFileDialog d=new OpenFileDialog{Multiselect=true,Title="Escolha até três vídeos locais ou de rede"}){
-     if(d.ShowDialog()!=DialogResult.OK)return;
-     if(sources.Items.Count+d.FileNames.Length>3)throw new ArgumentException("Máximo de três vídeos.");
-     sources.Items.AddRange(d.FileNames);sources.SelectedIndex=sources.Items.Count-1;
-    }
-   });
+   Ui.Button(buttons,"Adicionar…",delegate{ChooseSources(null);});
+   Ui.Button(buttons,"Interplay…",ExplorerSources);
+   sources.AllowDrop=true;
+   sources.DragEnter+=delegate(object sender,DragEventArgs e){if(e.Data.GetDataPresent(DataFormats.FileDrop))e.Effect=DragDropEffects.Copy;};
+   sources.DragDrop+=delegate(object sender,DragEventArgs e){
+    if(publishing)return;
+    try{AddSources(e.Data.GetData(DataFormats.FileDrop) as string[]);}catch(Exception ex){Theme.Message(ex.Message);}
+   };
    Ui.Button(buttons,"↑",delegate{MoveSource(-1);});Ui.Button(buttons,"↓",delegate{MoveSource(1);});
    Ui.Button(buttons,"Tirar da lista",delegate{if(sources.SelectedIndex>=0)sources.Items.RemoveAt(sources.SelectedIndex);});
    publishFields.Controls.Add(sources);
@@ -75,6 +76,44 @@ namespace AirSpeed {
    uploadTimer.Tick+=delegate{WatchUpload();};
    page.Disposed+=delegate{uploadTimer.Dispose();if(backdrop.Image!=null)backdrop.Image.Dispose();};
    LoadTemplates("");return page;
+  }
+  string explorerConfig;
+  void ExplorerSources(){
+   if(String.IsNullOrEmpty(explorerConfig)){
+    string fallback=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"mm-interplay-explorer","config.json");
+    if(File.Exists(fallback))explorerConfig=fallback;
+   }
+   while(true){
+    if(String.IsNullOrEmpty(explorerConfig)){
+     using(OpenFileDialog picker=new OpenFileDialog{Title="Interplay Explorer • selecione dados\\config.json",Filter="Configuração do Explorer|config.json",RestoreDirectory=true}){
+      if(picker.ShowDialog(this)!=DialogResult.OK)return;
+      explorerConfig=picker.FileName;
+     }
+    }
+    string folder;
+    try{folder=ExplorerExports.ReadFolder(explorerConfig);}
+    catch{explorerConfig=null;throw;}
+    DialogResult choice=MessageBox.Show(this,"Abrir a pasta de exportação?\n\n"+folder+"\n\nSim abre a pasta. Não permite escolher outro config.json.",
+     "Interplay Explorer",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button3);
+    if(choice==DialogResult.Yes){ChooseSources(folder);return;}
+    if(choice!=DialogResult.No)return;
+    explorerConfig=null;
+   }
+  }
+  void ChooseSources(string folder){
+   if(sources.Items.Count>=3)throw new ArgumentException("Máximo de três vídeos.");
+   if(folder!=null&&!Directory.Exists(folder))throw new DirectoryNotFoundException("Pasta de exportação indisponível. Confira a rede e as permissões.");
+   using(OpenFileDialog d=new OpenFileDialog{Multiselect=true,RestoreDirectory=true,Title="Escolha até três vídeos locais ou de rede"}){
+    if(folder!=null)d.InitialDirectory=folder;
+    if(d.ShowDialog(this)!=DialogResult.OK)return;
+    AddSources(d.FileNames);
+   }
+  }
+  void AddSources(string[] paths){
+   if(paths==null||paths.Length==0)return;
+   if(sources.Items.Count+paths.Length>3)throw new ArgumentException("Máximo de três vídeos.");
+   foreach(string path in paths)if(!File.Exists(path))throw new IOException("Selecione apenas arquivos disponíveis.");
+   sources.Items.AddRange(paths);sources.SelectedIndex=sources.Items.Count-1;
   }
   void MoveSource(int delta){
    int i=sources.SelectedIndex,j=i+delta;

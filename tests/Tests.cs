@@ -5,6 +5,16 @@ using AirSpeed;
 class Tests {
  static int count;
  static void PublishChecks(){
+  string cfg=Path.GetTempFileName();
+  try{
+   File.WriteAllText(cfg,@"{""UltimaPastaInterplay"":""/catalogo"",""UltimaPasta"":""C:\\Edição""}",System.Text.Encoding.UTF8);
+   Check(ExplorerExports.ReadFolder(cfg)==@"C:\Edição","pasta física do Explorer com BOM");
+   File.WriteAllText(cfg,@"{""UltimaPasta"":""\\\\host\\pasta""}");
+   Check(ExplorerExports.ReadFolder(cfg)==@"\\host\pasta","UNC do Explorer");
+   File.WriteAllText(cfg,@"{""UltimaPasta"":""https://example.org""}");
+   bool invalid=false;try{ExplorerExports.ReadFolder(cfg);}catch(InvalidDataException){invalid=true;}
+   Check(invalid,"recusa URL na pasta de exportação");
+  }finally{File.Delete(cfg);}
   OutputProfile p=PublishFiles.LoadProfile(new Profile());
   Check(p.FileName("ID01",true)=="TEST_ID01.mxf","prefixo de teste");
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
