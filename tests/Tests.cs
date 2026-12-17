@@ -22,14 +22,14 @@ class Tests {
   RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
   job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
-  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0[right0]")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=stereo|c0=c0|c1=c0")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
   Check(FtpDirections.Enter("PLAYOUT",false),"reserva download");
   Check(!FtpDirections.Enter("playout",true),"impede FTP In durante Out");
   FtpDirections.Leave("PLAYOUT",false);
   Check(FtpDirections.Enter("playout",true),"libera upload depois do download");
   FtpDirections.Leave("playout",true);
   job.Inputs.Add(job.Inputs[0]);job.Inputs.Add(job.Inputs[0]);
-  Check(new JoinPlanner().Arguments(job,"out.mxf").Contains("concat=n=3"),"três entradas");
+  Check(new JoinPlanner().MergeArguments("clips.txt","out.mxf").Contains("-c copy"),"junção sem recodificação");
   job.Inputs.Add(job.Inputs[0]);rejected=false;
   try{new JoinPlanner().Arguments(job,"out.mxf");}catch(ArgumentException){rejected=true;}
   Check(rejected,"recusa quatro entradas");
@@ -49,12 +49,24 @@ class Tests {
   bool stopped=false;
   try{renderer.Render(job,cancel);}catch(OperationCanceledException){stopped=true;}
   Check(stopped,"cancelamento pelo progresso");
+  List<string> stages=new List<string>();
+  long peak=0;
+  control.Memory=delegate(long bytes){peak=Math.Max(peak,bytes);};
+  control.Stage=stages.Add;
   for(int i=0;i<2;i++){
+   stages.Clear();
+   if(i==1)job.Inputs.Add(job.Inputs[0]);
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
    string file=renderer.Render(job,control);
    try{
     double duration=renderer.Source(file,control).Seconds;
-    Check(Math.Abs(duration-job.Inputs[0].Seconds-job.Inputs[1].Seconds)<0.1,"duração da montagem");
+    double expected=0;foreach(SourceMedia input in job.Inputs)expected+=input.Seconds;
+    Check(Math.Abs(duration-expected)<0.1,"duração da montagem");
+    int countInputs=job.Inputs.Count;
+    Check(stages.Count==countInputs+2&&stages[countInputs].Contains("merge")&&stages[countInputs+1].Contains("Validando"),"ordem das etapas");
+    for(int index=0;index<countInputs;index++)Check(stages[index].Contains((index+1)+"/"+countInputs)&&stages[index].Contains(Path.GetFileName(job.Inputs[index].Path)),"clipe ativo");
+    Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length==1,"limpeza");
+    Console.WriteLine("Clipes: "+countInputs+" • pico amostrado: "+peak/1048576+" MiB");
    }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
   }
   Console.WriteLine("MXF sintético com e sem template aprovado");return 0;

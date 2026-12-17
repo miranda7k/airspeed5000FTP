@@ -56,38 +56,40 @@ namespace AirSpeed {
    throw new InvalidDataException("Faixa de áudio ausente.");
   }
   public string Arguments(RenderJob job,string output){
+   if(job.Inputs.Count!=1)throw new ArgumentException("Converta um clipe por vez.");
    OutputProfile p=job.Profile;p.Validate();
-   int count=job.Inputs.Count;
-   if(count<1||count>3)throw new ArgumentException("Escolha de 1 a 3 arquivos.");
    Backdrop b=job.Template;
-   if(b!=null)b.Validate(p);
+   SourceMedia m=job.Inputs[0];
+   int w=b==null?p.Width:b.W,h=b==null?p.Height:b.H;
    string fields=(2*p.Frames)+"/"+p.Scale;
-   StringBuilder args=new StringBuilder("-nostdin -n -v error -progress pipe:1 -filter_complex_threads 2 ");
-   StringBuilder graph=new StringBuilder(),joins=new StringBuilder();
-   for(int i=0;i<count;i++){
-    SourceMedia m=job.Inputs[i];
-    args.Append("-noautorotate -i "+Quote(m.Path)+" ");
-    int w=b==null?p.Width:b.W,h=b==null?p.Height:b.H;
-    // Fit display aspect (including non-square pixels) into even dimensions.
-    graph.Append("["+i+":v:0]setpts=PTS-STARTPTS,yadif=mode=send_field:deint=interlaced,fps="+fields+
-     ",scale=w='max(2,trunc(min("+w+","+h+"*dar)/2)*2)':h='max(2,trunc(min("+h+","+w+"/dar)/2)*2)',setsar=1");
-    if(b==null)graph.Append(",pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:black");
-    else graph.Append("[fit"+i+"];["+count+":v]fps="+fields+",setsar=1[bg"+i+"];[bg"+i+"][fit"+i+"]overlay="+b.X+"+("+w+"-w)/2:"+b.Y+"+("+h+"-h)/2:shortest=1:format=yuv422");
-    graph.Append(",format="+p.Pixel+"[v"+i+"];");
-    if(m.Channels==0)graph.Append("anullsrc=r="+p.Rate+":cl=stereo");
-    else {
-     graph.Append(Channel(m,i,job.Left)+"[left"+i+"];"+Channel(m,i,job.Right)+"[right"+i+"];");
-     graph.Append("[left"+i+"][right"+i+"]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR");
-    }
-    graph.Append(",aresample="+p.Rate+",apad,atrim=duration="+m.Seconds.ToString("0.######",CultureInfo.InvariantCulture)+",asetpts=PTS-STARTPTS[a"+i+"];");
-    joins.Append("[v"+i+"][a"+i+"]");
+   string args="-nostdin -n -v error -progress pipe:1 -filter_complex_threads 2 -threads 2 -noautorotate -i "+Quote(m.Path)+" ";
+   StringBuilder graph=new StringBuilder();
+   // Resize before cadence conversion so repeated frames share the scaled pixels.
+   graph.Append("[0:v:0]setpts=PTS-STARTPTS,yadif=mode=send_field:deint=interlaced"+
+    ",scale=w='max(2,trunc(min("+w+","+h+"*dar)/2)*2)':h='max(2,trunc(min("+h+","+w+"/dar)/2)*2)',setsar=1,fps="+fields);
+   if(b==null)graph.Append(",pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:black");
+   else {
+    // Decode and convert the still only once. The loop keeps one frame.
+    args+="-threads 1 -noautorotate -framerate "+fields+" -i "+Quote(b.ImagePath)+" ";
+    graph.Append("[fit];[1:v]setsar=1,format="+p.Pixel+",loop=loop=-1:size=1:start=0[bg];"+
+     "[bg][fit]overlay="+b.X+"+("+w+"-w)/2:"+b.Y+"+("+h+"-h)/2:shortest=1:format=yuv422");
    }
-   if(b!=null)args.Append("-noautorotate -loop 1 -i "+Quote(b.ImagePath)+" ");
-   graph.Append(joins).Append("concat=n="+count+":v=1:a=1[v][a];[v]fps="+fields+",tinterlace=mode=interleave_top,setfield=tff[out]");
+   graph.Append(",format="+p.Pixel+",tinterlace=mode=interleave_top,setfield=tff[out];");
+   if(m.Channels==0)graph.Append("anullsrc=r="+p.Rate+":cl=stereo");
+   else if(m.Channels==1)graph.Append("[0:a:0]pan=stereo|c0=c0|c1=c0");
+   else {
+    graph.Append(Channel(m,0,job.Left)+"[left];"+Channel(m,0,job.Right)+"[right];");
+    graph.Append("[left][right]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR");
+   }
+   graph.Append(",aresample="+p.Rate+",apad,atrim=duration="+m.Seconds.ToString("0.######",CultureInfo.InvariantCulture)+",asetpts=PTS-STARTPTS[a]");
    return args+"-filter_complex "+Quote(graph.ToString())+" -map [out] -map [a] -map_metadata -1 -c:v "+p.Video+
-    " -pix_fmt "+p.Pixel+" -flags +ildct+ilme -top 1 -r "+p.Frames+"/"+p.Scale+
+    " -threads:v 2 -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -sc_threshold 1000000000 -top 1 -r "+p.Frames+"/"+p.Scale+
     " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
     " -g "+p.Gop+" -bf "+p.BFrames+" -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -f "+p.Container+" "+Quote(output);
+  }
+  public string MergeArguments(string list,string output){
+   return "-nostdin -n -v error -progress pipe:1 -f concat -safe 1 -i "+Quote(list)+
+    " -map 0:v:0 -map 0:a:0 -c copy -f mxf "+Quote(output);
   }
  }
 
@@ -107,7 +109,7 @@ namespace AirSpeed {
     process.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){if(errors.Length<4096)errors.AppendLine(e.Data);};
     process.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){
      if(e.Data==null)return;
-     if(duration==0){output.AppendLine(e.Data);return;}
+     if(duration==0){if(output.Length<1048576)output.AppendLine(e.Data);return;}
      long time;
      if(e.Data.StartsWith("out_time_ms=")&&long.TryParse(e.Data.Substring(12),out time)&&token.Progress!=null)
       token.Progress(Math.Max(0,Math.Min(time,duration)),duration);
@@ -115,7 +117,11 @@ namespace AirSpeed {
     process.Start();
     try{
      process.BeginErrorReadLine();process.BeginOutputReadLine();
-     while(!process.WaitForExit(150))token.Check();
+     try{process.PriorityClass=ProcessPriorityClass.BelowNormal;}catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}
+     while(!process.WaitForExit(100)){
+      token.Check();
+      MediaTools.CheckMemory(process,token);
+     }
      process.WaitForExit();token.Check();
      if(process.ExitCode!=0)throw new IOException(tool+" • "+errors);
     }finally{if(!process.HasExited){process.Kill();process.WaitForExit();}}
@@ -124,7 +130,7 @@ namespace AirSpeed {
   }
   XmlDocument Inspect(string path,TransferControl token){
    XmlDocument doc=new XmlDocument{XmlResolver=null};
-   doc.LoadXml(Run(probe,"-v error -of xml -show_streams -show_format "+JoinPlanner.Quote(path),token,0));return doc;
+   doc.LoadXml(Run(probe,"-v error -threads 1 -of xml -show_entries stream=codec_type,codec_name,profile,width,height,pix_fmt,field_order,bit_rate,avg_frame_rate,sample_rate,channels,duration:format=format_name,duration:format_tags=operational_pattern_ul "+JoinPlanner.Quote(path),token,0));return doc;
   }
   public SourceMedia Source(string path,TransferControl token){
    XmlDocument doc=Inspect(path,token);
@@ -156,15 +162,47 @@ namespace AirSpeed {
    Require(a,"codec_name",p.Audio);Require(a,"sample_rate",p.Rate);Require(a,"channels",p.Channels);
   }
   public string Render(RenderJob job,TransferControl token){
+   int count=job.Inputs.Count;
+   if(count<1||count>3)throw new ArgumentException("Escolha de 1 a 3 arquivos.");
    string name=job.Profile.FileName(job.VideoId,job.Test);
    string dir=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));
    if(!Slot.WaitOne(0))throw new InvalidOperationException("Já existe uma montagem em andamento.");
    try{
+    token.Check();
+    if(job.Template!=null)job.Template.Validate(job.Profile);
+    double duration=0;
+    foreach(SourceMedia m in job.Inputs){
+     if(m.Channels>1&&Math.Max(job.Left,job.Right)>m.Channels)throw new InvalidDataException("Canal indisponível em "+m.Path);
+     duration+=m.Seconds;
+    }
+    double required=duration*7000000*(count>1?2:1)+67108864;
+    if(!dir.StartsWith(@"\\")&&new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace<required)
+     throw new IOException("Espaço temporário insuficiente. Reserve pelo menos "+Math.Ceiling(required/1048576)+" MiB.");
     Directory.CreateDirectory(dir);
-    string output=Path.Combine(dir,name);
-    double duration=0;foreach(SourceMedia m in job.Inputs)duration+=m.Seconds;
-    Run(encoder,new JoinPlanner().Arguments(job,output),token,(long)(duration*1000000));
-    Validate(output,job.Profile,token);return output;
+    string output=Path.Combine(dir,name),parts=Path.Combine(dir,"parts");
+    if(count>1)Directory.CreateDirectory(parts);
+    JoinPlanner planner=new JoinPlanner();
+    List<string> files=new List<string>();
+    for(int i=0;i<count;i++){
+     token.Check();
+     SourceMedia media=job.Inputs[i];
+     string part="clip"+i+".mxf";
+     string target=count==1?output:Path.Combine(parts,part);
+     RenderJob single=new RenderJob{Profile=job.Profile,Template=job.Template,Left=job.Left,Right=job.Right,Inputs={media}};
+     token.Report("Convertendo "+(i+1)+"/"+count+" • "+Path.GetFileName(media.Path)+(count==1?" • sem junção":""));
+     Run(encoder,planner.Arguments(single,target),token,(long)(media.Seconds*1000000));
+     files.Add("file "+part);
+    }
+    if(count>1){
+     string list=Path.Combine(parts,"clips.txt");
+     File.WriteAllLines(list,files.ToArray(),Encoding.ASCII);
+     token.Report("Unindo "+count+" clipes (merge) • sem recodificar • "+name);
+     Run(encoder,planner.MergeArguments(list,output),token,(long)(duration*1000000));
+     Directory.Delete(parts,true);
+    }
+    token.Report("Validando MXF • "+name);
+    Validate(output,job.Profile,token);
+    return output;
    }catch{if(Directory.Exists(dir))Directory.Delete(dir,true);throw;}
    finally{Slot.Release();}
   }

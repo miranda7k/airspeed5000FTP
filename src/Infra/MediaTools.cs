@@ -5,6 +5,13 @@ using System.Security.Cryptography;
 
 namespace AirSpeed {
  public static class MediaTools {
+  internal static void CheckMemory(System.Diagnostics.Process process,TransferControl token){
+   long bytes;
+   try{process.Refresh();bytes=process.WorkingSet64;}
+   catch(InvalidOperationException){if(process.HasExited)return;throw;}
+   if(token.Memory!=null)token.Memory(bytes);
+   if(bytes>512L*1024*1024)throw new IOException("Processamento interrompido para proteger a memória. O processo de mídia ultrapassou 512 MiB.");
+  }
   static readonly Assembly App=typeof(MediaTools).Assembly;
   static readonly object Gate=new object();
   public static bool Included {

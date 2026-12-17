@@ -16,3 +16,13 @@ $sample = Join-Path $env:RUNNER_TEMP 'thumbnail-sample.mxf'
 & $probe -v error -show_format $sample
 if ($LASTEXITCODE -ne 0) { throw 'Cannot probe synthetic MXF' }
 "THUMB_DECODER=$encoder" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+# Exercise both sequential conversion and stream-copy merge on the embedded FFmpeg version.
+$clip = Join-Path $env:RUNNER_TEMP 'synthetic clip.mp4'
+$background = Join-Path $env:RUNNER_TEMP 'synthetic-background.png'
+& $encoder -nostdin -v error -f lavfi -i 'testsrc2=size=640x360:rate=25' -f lavfi -i sine -t 1 -threads 2 $clip
+if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare video' }
+& $encoder -nostdin -v error -f lavfi -i 'color=red:size=1920x1080' -frames:v 1 $background
+if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare background' }
+& .\bin\Release\AirSpeedFTP.Tests.exe render $encoder $clip $sample $background
+if ($LASTEXITCODE -ne 0) { throw 'Sequential rendering failed' }

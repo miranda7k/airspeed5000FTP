@@ -20,7 +20,7 @@ namespace AirSpeed {
    using(Process process=new Process()){
     process.StartInfo=new ProcessStartInfo(decoder,"-nostdin -hide_banner -loglevel error -protocol_whitelist file,pipe -threads 1 -i "+Quote(source)+" -frames:v 1 -vf "+Quote("scale=320:180:force_original_aspect_ratio=decrease,pad=320:180:(ow-iw)/2:(oh-ih)/2")+" -threads 1 -c:v mjpeg -f image2 -y "+Quote(target)){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true};
     process.ErrorDataReceived+=delegate{};process.OutputDataReceived+=delegate{};
-    try{process.Start();process.BeginErrorReadLine();process.BeginOutputReadLine();Stopwatch clock=Stopwatch.StartNew();while(!process.WaitForExit(100)){control.Check();if(clock.ElapsedMilliseconds>15000)throw new IOException("Tempo limite ao decodificar a prévia.");}control.Check();}
+    try{process.Start();process.BeginErrorReadLine();process.BeginOutputReadLine();Stopwatch clock=Stopwatch.StartNew();while(!process.WaitForExit(100)){control.Check();MediaTools.CheckMemory(process,control);if(clock.ElapsedMilliseconds>15000)throw new IOException("Tempo limite ao decodificar a prévia.");}control.Check();}
     finally{try{if(!process.HasExited){process.Kill();process.WaitForExit(1000);}}catch(InvalidOperationException){}}
    }
    if(!File.Exists(target)||new FileInfo(target).Length==0)throw new IOException("Este clipe não forneceu um quadro no trecho inicial. O download completo não foi iniciado.");
