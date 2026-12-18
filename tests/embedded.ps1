@@ -26,3 +26,27 @@ if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare video' }
 if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare background' }
 & .\bin\Release\AirSpeedFTP.Tests.exe render $encoder $clip $sample $background
 if ($LASTEXITCODE -ne 0) { throw 'Sequential rendering failed' }
+
+# Exercise the low-memory command with the exact bundled Windows executables.
+$renderer = New-Object AirSpeed.FfmpegRenderer -ArgumentList $encoder
+$control = New-Object AirSpeed.TransferControl
+$job = New-Object AirSpeed.RenderJob
+$job.Profile = [AirSpeed.PublishFiles]::LoadProfile($profile)
+$job.Inputs.Add($renderer.Source($clip,$control))
+$job.Left = 1
+$job.Right = 2
+$job.Template = New-Object AirSpeed.Backdrop
+$job.Template.ImagePath = $background
+$job.Template.W = 1280
+$job.Template.H = 720
+$target = Join-Path $env:RUNNER_TEMP 'memory-recovery.mxf'
+$planner = New-Object AirSpeed.JoinPlanner
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.FileName = $encoder
+$start.Arguments = $planner.Arguments($job,$target,$true)
+$start.UseShellExecute = $false
+$child = [Diagnostics.Process]::Start($start)
+if (!$child.WaitForExit(60000)) { $child.Kill(); throw 'Recovery timed out' }
+if ($child.ExitCode -ne 0) { throw 'Recovery conversion failed' }
+$renderer.Validate($target,$job.Profile,$control)
+if ([Math]::Abs($renderer.Source($target,$control).Seconds - 1.0) -gt 0.1) { throw 'Recovery duration mismatch' }

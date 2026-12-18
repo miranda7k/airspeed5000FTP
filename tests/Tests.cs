@@ -4,6 +4,20 @@ using System.IO;
 using AirSpeed;
 class Tests {
  static int count;
+ static int RecoveryTest(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="RECOVERY",Left=1,Right=2};
+  job.Inputs.Add(renderer.Source(args[2],token));
+  job.Template=new Backdrop{Name="Sintético",ImagePath=args[3],W=1280,H=720};
+  List<string> stages=new List<string>();token.Stage=stages.Add;
+  string file=renderer.Render(job,token);
+  try{
+   Check(stages.Count==3&&stages[1].Contains("2/2")&&stages[2].Contains("Validando"),"recuperação limitada");
+   Check(Math.Abs(renderer.Source(file,token).Seconds-job.Inputs[0].Seconds)<0.1,"duração recuperada");
+  }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+  Console.WriteLine("Recuperação após falha sintética de alocação aprovada");return 0;
+ }
  static void PublishChecks(){
   string cfg=Path.GetTempFileName();
   try{
@@ -23,6 +37,13 @@ class Tests {
   job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
   Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=stereo|c0=c0|c1=c0")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(FfmpegRenderer.IsAllocationFailure("Failed to inject frame into filter network: Cannot allocate memory"),"identifica ENOMEM");
+  Check(!FfmpegRenderer.IsAllocationFailure("Failed to inject frame into filter network: Invalid argument"),"não repetir falha de formato");
+  job.Inputs[0].FieldOrder="progressive";job.Inputs[0].Width=3840;
+  string light=new JoinPlanner().Arguments(job,"saida.mxf",true);
+  Check(!light.Contains("yadif")&&light.Contains("-filter_complex_threads 1")&&light.Contains("-threads:v 1"),"modo econômico progressivo");
+  job.Inputs[0].FieldOrder="tt";
+  Check(new JoinPlanner().Arguments(job,"saida.mxf").Contains("yadif"),"preserva tratamento entrelaçado");
   Check(FtpDirections.Enter("PLAYOUT",false),"reserva download");
   Check(!FtpDirections.Enter("playout",true),"impede FTP In durante Out");
   FtpDirections.Leave("PLAYOUT",false);
@@ -115,6 +136,7 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
+  if(args.Length==4&&args[0]=="recovery")return RecoveryTest(args);
   if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();

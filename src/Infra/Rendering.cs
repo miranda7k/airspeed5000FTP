@@ -55,23 +55,31 @@ namespace AirSpeed {
    }
    throw new InvalidDataException("Faixa de áudio ausente.");
   }
-  public string Arguments(RenderJob job,string output){
+  public string Arguments(RenderJob job,string output){return Arguments(job,output,false);}
+  public string Arguments(RenderJob job,string output,bool conservative){
    if(job.Inputs.Count!=1)throw new ArgumentException("Converta um clipe por vez.");
    OutputProfile p=job.Profile;p.Validate();
    Backdrop b=job.Template;
    SourceMedia m=job.Inputs[0];
    int w=b==null?p.Width:b.W,h=b==null?p.Height:b.H;
    string fields=(2*p.Frames)+"/"+p.Scale;
-   string args="-nostdin -n -v error -progress pipe:1 -filter_complex_threads 2 -threads 2 -noautorotate -i "+Quote(m.Path)+" ";
+   int threads=conservative?1:2;
+   int decodeThreads=conservative||m.Width>1920||m.Height>1920?1:2;
+   string args="-nostdin -n -v error -progress pipe:1 -filter_complex_threads "+threads+
+    " -threads "+decodeThreads+" -noautorotate -i "+Quote(m.Path)+" ";
    StringBuilder graph=new StringBuilder();
    // Resize before cadence conversion so repeated frames share the scaled pixels.
-   graph.Append("[0:v:0]setpts=PTS-STARTPTS,yadif=mode=send_field:deint=interlaced"+
+   graph.Append("[0:v:0]setpts=PTS-STARTPTS");
+   if(m.FieldOrder!="progressive")graph.Append(",yadif=mode=send_field:deint=interlaced");
+   graph.Append(
     ",scale=w='max(2,trunc(min("+w+","+h+"*dar)/2)*2)':h='max(2,trunc(min("+h+","+w+"/dar)/2)*2)',setsar=1,fps="+fields);
    if(b==null)graph.Append(",pad="+w+":"+h+":(ow-iw)/2:(oh-ih)/2:black");
    else {
-    // Decode and convert the still only once. The loop keeps one frame.
-    args+="-threads 1 -noautorotate -framerate "+fields+" -i "+Quote(b.ImagePath)+" ";
-    graph.Append("[fit];[1:v]setsar=1,format="+p.Pixel+",loop=loop=-1:size=1:start=0[bg];"+
+    // In recovery mode the image demuxer supplies a finite stream instead of a filter loop.
+    string background=conservative?"-loop 1 -framerate 1 -t "+(Math.Ceiling(m.Seconds)+1).ToString(CultureInfo.InvariantCulture):"-framerate "+fields;
+    args+="-threads 1 -noautorotate "+background+" -i "+Quote(b.ImagePath)+" ";
+    graph.Append("[fit];[1:v]setsar=1,format="+p.Pixel+","+
+     (conservative?"fps="+fields:"loop=loop=-1:size=1:start=0")+"[bg];"+
      "[bg][fit]overlay="+b.X+"+("+w+"-w)/2:"+b.Y+"+("+h+"-h)/2:shortest=1:format=yuv422");
    }
    graph.Append(",format="+p.Pixel+",tinterlace=mode=interleave_top,setfield=tff[out];");
@@ -83,7 +91,7 @@ namespace AirSpeed {
    }
    graph.Append(",aresample="+p.Rate+",apad,atrim=duration="+m.Seconds.ToString("0.######",CultureInfo.InvariantCulture)+",asetpts=PTS-STARTPTS[a]");
    return args+"-filter_complex "+Quote(graph.ToString())+" -map [out] -map [a] -map_metadata -1 -c:v "+p.Video+
-    " -threads:v 2 -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -sc_threshold 1000000000 -top 1 -r "+p.Frames+"/"+p.Scale+
+    " -threads:v "+threads+" -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -sc_threshold 1000000000 -top 1 -r "+p.Frames+"/"+p.Scale+
     " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
     " -g "+p.Gop+" -bf "+p.BFrames+" -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -f "+p.Container+" "+Quote(output);
   }
@@ -101,12 +109,25 @@ namespace AirSpeed {
    encoder=path;probe=Path.Combine(Path.GetDirectoryName(path),"ffprobe"+Path.GetExtension(path));
    if(!File.Exists(probe))throw new FileNotFoundException("Coloque ffprobe ao lado do FFmpeg.");
   }
+  sealed class AllocationFailure:IOException {
+   public AllocationFailure(string message):base(message){}
+  }
+  internal static bool IsAllocationFailure(string line){
+   return line!=null&&(line.IndexOf("Cannot allocate memory",StringComparison.OrdinalIgnoreCase)>=0||
+    line.IndexOf("out of memory",StringComparison.OrdinalIgnoreCase)>=0);
+  }
   static string Run(string tool,string args,TransferControl token,long duration){
    token.Check();
    StringBuilder output=new StringBuilder(),errors=new StringBuilder();
    using(Process process=new Process()){
     process.StartInfo=new ProcessStartInfo(tool,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
-    process.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){if(errors.Length<4096)errors.AppendLine(e.Data);};
+    bool allocationFailed=false;
+    process.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){
+     if(e.Data==null)return;
+     if(IsAllocationFailure(e.Data))allocationFailed=true;
+     errors.AppendLine(e.Data);
+     if(errors.Length>4096)errors.Remove(0,errors.Length-4096);
+    };
     process.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){
      if(e.Data==null)return;
      if(duration==0){if(output.Length<1048576)output.AppendLine(e.Data);return;}
@@ -123,7 +144,11 @@ namespace AirSpeed {
       MediaTools.CheckMemory(process,token);
      }
      process.WaitForExit();token.Check();
-     if(process.ExitCode!=0)throw new IOException(tool+" • "+errors);
+     if(process.ExitCode!=0||allocationFailed){
+      string reason=Path.GetFileName(tool)+" • saída "+process.ExitCode+" • "+errors;
+      if(allocationFailed)throw new AllocationFailure(reason);
+      throw new IOException(reason);
+     }
     }finally{if(!process.HasExited){process.Kill();process.WaitForExit();}}
    }
    return output.ToString();
@@ -141,7 +166,8 @@ namespace AirSpeed {
    if(!Double.TryParse(v.GetAttribute("duration"),NumberStyles.Float,CultureInfo.InvariantCulture,out seconds))
     seconds=Double.Parse(doc["ffprobe"]["format"].GetAttribute("duration"),CultureInfo.InvariantCulture);
    if(!(seconds>0)||Double.IsInfinity(seconds))throw new InvalidDataException("Duração inválida");
-   SourceMedia media=new SourceMedia{Path=path,Seconds=seconds,Width=Int32.Parse(v.GetAttribute("width")),Height=Int32.Parse(v.GetAttribute("height"))};
+   SourceMedia media=new SourceMedia{Path=path,Seconds=seconds,Codec=v.GetAttribute("codec_name"),
+    PixelFormat=v.GetAttribute("pix_fmt"),FieldOrder=v.GetAttribute("field_order"),Width=Int32.Parse(v.GetAttribute("width")),Height=Int32.Parse(v.GetAttribute("height"))};
    foreach(XmlNode track in audio){
     int channels=Int32.Parse(track.Attributes["channels"].Value);
     media.Tracks.Add(channels);media.Channels+=channels;
@@ -189,8 +215,29 @@ namespace AirSpeed {
      string part="clip"+i+".mxf";
      string target=count==1?output:Path.Combine(parts,part);
      RenderJob single=new RenderJob{Profile=job.Profile,Template=job.Template,Left=job.Left,Right=job.Right,Inputs={media}};
-     token.Report("Convertendo "+(i+1)+"/"+count+" • "+Path.GetFileName(media.Path)+(count==1?" • sem junção":""));
-     Run(encoder,planner.Arguments(single,target),token,(long)(media.Seconds*1000000));
+     string label=(i+1)+"/"+count+" • "+Path.GetFileName(media.Path);
+     string details=media.Width+"×"+media.Height+" "+media.Codec+" "+media.PixelFormat+" • "+
+      (job.Template==null?"sem fundo":"com fundo");
+     token.Report("Convertendo "+label+(count==1?" • sem junção":"")+" • "+details);
+     long microseconds=(long)(media.Seconds*1000000);
+     try{Run(encoder,planner.Arguments(single,target),token,microseconds);}
+     catch(AllocationFailure first){
+      token.Check();
+      Log.Write("Falha de memória no clipe "+label+" • "+details+" • "+first.Message);
+      // Only this private, incomplete segment is discarded. No FTP operation is repeated.
+      File.Delete(target);
+      token.Report("Memória reduzida • tentativa 2/2 • "+label);
+      try{
+       Run(encoder,planner.Arguments(single,target,true),token,microseconds);
+       Validate(target,job.Profile,token);
+       double actual=Source(target,token).Seconds;
+       if(Math.Abs(actual-media.Seconds)>0.1)
+        throw new InvalidDataException("Duração divergente após a recuperação. Envio bloqueado.");
+      }
+      catch(AllocationFailure last){
+       throw new IOException("O FFmpeg ficou sem memória nas duas tentativas. Envio bloqueado. "+details+" • "+last.Message,last);
+      }
+     }
      files.Add("file "+part);
     }
     if(count>1){

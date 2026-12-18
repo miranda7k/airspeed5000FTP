@@ -50,6 +50,7 @@ namespace AirSpeed {
   public string Path;
   public double Seconds;
   public int Width,Height,Channels;
+  public string Codec,PixelFormat,FieldOrder;
   public List<int> Tracks=new List<int>();
  }
  public class RenderJob {

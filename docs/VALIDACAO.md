@@ -130,3 +130,9 @@ Ensaio comparativo no Linux com Mono e FFmpeg 7.1.5. Três entradas iguais de 5 
 | Sequencial | 191.988 | 7,44 s | 15,015 s |
 
 A redução observada não estabelece um teto universal nem reproduz o equipamento do operador. Verificar em máquina de teste os cortes entre clipes, a ordem, a continuidade de áudio e vídeo, o uso de disco, o consumo total e os tempos com material real antes de usar em produção. O runner de render verifica cancelamento, duas fontes sem fundo e três com fundo, ordem das etapas, duração total, perfil e limpeza. O Actions usa os programas extraídos do EXE para esse ensaio com MP4 e MXF sintéticos.
+
+### Falha de alocação durante a conversão
+
+Em Linux, tests/render.sh simula a primeira falha de FFmpeg com a mensagem de alocação e um arquivo parcial. A segunda execução exige a remoção do parcial, usa o FFmpeg real no modo econômico e verifica o MXF e sua duração. O runner com 148 verificações diferencia esse erro de falha genérica de filtro. O ensaio no Windows em tests/embedded.ps1 executa diretamente o comando econômico e valida o resultado.
+
+Ensaios locais de clipe único com fundo em 1920×1080 incluíram 4K H.264 10 bits, vertical 1080×1920 e 720p. No 4K progressivo sintético de dois segundos, o pico amostrado a cada 100 ms passou de 386 para 325 MiB. As fontes sintéticas não reproduziram espontaneamente o erro relatado na estação.
