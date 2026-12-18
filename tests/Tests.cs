@@ -81,8 +81,12 @@ class Tests {
   }finally{File.Delete(cfg);}
   OutputProfile p=PublishFiles.LoadProfile(new Profile());
   var probe=new System.Xml.XmlDocument();
-  probe.LoadXml("<ffprobe><streams><stream codec_type='video' codec_name='mpeg2video' profile='4:2:2' width='1920' height='1080' pix_fmt='yuv422p' field_order='tt' avg_frame_rate='30000/1001'/><stream codec_type='audio' codec_name='pcm_s24le' sample_rate='48000' channels='2'/></streams><format format_name='mxf' duration='1.001'><tag key='operational_pattern_ul' value='060e2b34.04010101.0d010201.01010900'/></format></ffprobe>");
+  probe.LoadXml("<ffprobe><streams><stream codec_type='video' codec_name='mpeg2video' profile='4:2:2' width='1920' height='1080' pix_fmt='yuv422p' field_order='tt' avg_frame_rate='30000/1001'/><stream codec_type='audio' codec_name='pcm_s24le' sample_rate='48000' channels='2'/></streams><format format_name='mxf' duration='1.001'><tag key='operational_pattern_ul' value='060e2b34.04010101.0d010201.01010900'/><tag key='timecode' value='00:00:00;00'/></format></ffprobe>");
   FfmpegRenderer.ValidateProbe(probe,p,31);
+  p.Timecode="00:01:00;01";
+  bool badTc=false;try{p.Validate();}catch(InvalidDataException){badTc=true;}
+  Check(badTc,"número de quadro omitido no drop-frame");
+  p.Timecode="00:00:00;00";
   bool badDuration=false;
   try{FfmpegRenderer.ValidateProbe(probe,p,32);}catch(InvalidDataException){badDuration=true;}
   Check(badDuration,"sem bitrate ainda valida duração");
@@ -110,7 +114,7 @@ class Tests {
   Check(FtpDirections.Enter("playout",true),"libera upload depois do download");
   FtpDirections.Leave("playout",true);
   job.Inputs.Add(job.Inputs[0]);job.Inputs.Add(job.Inputs[0]);
-  Check(new JoinPlanner().MergeArguments("clips.txt","out.mxf").Contains("-c copy"),"junção sem recodificação");
+  Check(new JoinPlanner().MergeArguments("clips.txt","out.mxf",p).Contains("-c copy"),"junção sem recodificação");
   job.Inputs.Add(job.Inputs[0]);rejected=false;
   try{new JoinPlanner().Arguments(job,"out.mxf");}catch(ArgumentException){rejected=true;}
   Check(rejected,"recusa quatro entradas");
@@ -136,6 +140,7 @@ class Tests {
   control.Stage=stages.Add;
   for(int i=0;i<2;i++){
    stages.Clear();
+   if(i==1)job.Profile.Timecode="01:00:00:00";
    if(i==1)job.Inputs.Add(job.Inputs[0]);
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
    if(job.Template!=null){

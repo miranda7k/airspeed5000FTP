@@ -177,11 +177,11 @@ namespace AirSpeed {
    return args+"-filter_complex "+Quote(graph.ToString())+" -map [out] -map [a] -map_metadata -1 -c:v "+p.Video+
     " -threads:v "+threads+" -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -sc_threshold 1000000000 -top 1 -r "+p.Frames+"/"+p.Scale+
     " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
-    " -g "+p.Gop+" -bf "+p.BFrames+" -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -f "+p.Container+" "+Quote(output);
+    " -g "+p.Gop+" -bf "+p.BFrames+" -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -timecode "+Quote(p.Timecode)+" -f "+p.Container+" "+Quote(output);
   }
-  public string MergeArguments(string list,string output){
+  public string MergeArguments(string list,string output,OutputProfile profile){
    return "-nostdin -n -v error -progress pipe:1 -f concat -safe 1 -i "+Quote(list)+
-    " -map 0:v:0 -map 0:a:0 -c copy -f mxf "+Quote(output);
+    " -map 0:v:0 -map 0:a:0 -c copy -timecode "+Quote(profile.Timecode)+" -f mxf "+Quote(output);
   }
  }
 
@@ -239,7 +239,7 @@ namespace AirSpeed {
   }
   XmlDocument Inspect(string path,TransferControl token){
    XmlDocument doc=new XmlDocument{XmlResolver=null};
-   doc.LoadXml(Run(probe,"-v error -threads 1 -of xml -show_entries stream=codec_type,codec_name,profile,width,height,pix_fmt,field_order,bit_rate,avg_frame_rate,sample_rate,channels,duration:format=format_name,duration:format_tags=operational_pattern_ul "+JoinPlanner.Quote(path),token,0));return doc;
+   doc.LoadXml(Run(probe,"-v error -threads 1 -of xml -show_entries stream=codec_type,codec_name,profile,width,height,pix_fmt,field_order,bit_rate,avg_frame_rate,sample_rate,channels,duration:format=format_name,duration:format_tags=operational_pattern_ul,timecode "+JoinPlanner.Quote(path),token,0));return doc;
   }
   public SourceMedia Source(string path,TransferControl token){
    XmlDocument doc=Inspect(path,token);
@@ -269,6 +269,7 @@ namespace AirSpeed {
    XmlElement v=(XmlElement)d.SelectSingleNode("//stream[@codec_type='video']"),a=(XmlElement)d.SelectSingleNode("//stream[@codec_type='audio']");
    Require(d["ffprobe"]["format"],"format_name",p.Container);
    Require((XmlElement)d.SelectSingleNode("//format//tag[@key='operational_pattern_ul']"),"value","060e2b34.04010101.0d010201.01010900");
+   Require((XmlElement)d.SelectSingleNode("//format//tag[@key='timecode']"),"value",p.Timecode);
    Require(v,"codec_name",p.Video);Require(v,"profile","4:2:2");Require(v,"width",p.Width);Require(v,"height",p.Height);
    Require(v,"pix_fmt",p.Pixel);Require(v,"field_order",p.FieldOrder);
    string bitrate=v.GetAttribute("bit_rate");
@@ -339,7 +340,7 @@ namespace AirSpeed {
      string list=Path.Combine(parts,"clips.txt");
      File.WriteAllLines(list,files.ToArray(),Encoding.ASCII);
      token.Report("Unindo "+count+" clipes (merge) • sem recodificar • "+name);
-     Run(encoder,planner.MergeArguments(list,output),token,(long)(duration*1000000));
+     Run(encoder,planner.MergeArguments(list,output,job.Profile),token,(long)(duration*1000000));
      Directory.Delete(parts,true);
     }
     token.Report("Validando MXF • "+name);

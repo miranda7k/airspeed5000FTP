@@ -15,9 +15,17 @@ namespace AirSpeed {
  public interface IAssetCheckIn {}
 
  public class OutputProfile {
+  public string Timecode="00:00:00;00";
+  public void ValidateTimecode(){
+   string tc=Timecode??"";
+   if(!Regex.IsMatch(tc,@"\A(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9][:;][0-2][0-9]\z")||
+      (tc[8]==';'&&tc[4]!='0'&&tc.Substring(6,2)=="00"&&Int32.Parse(tc.Substring(9))<2))
+    throw new InvalidDataException("Timecode inválido. Use HH:MM:SS;FF (DF) ou HH:MM:SS:FF (NDF).");
+  }
   public int Width,Height,Frames,Scale,Bitrate,Buffer,Gop,BFrames,Rate,Channels,TimeoutSeconds,RetrySeconds;
   public string Container,Video,Pixel,FieldOrder,Audio,Pattern,TestPrefix;
   public void Validate(){
+   ValidateTimecode();
    if(Container!="mxf" || Video!="mpeg2video" || Pixel!="yuv422p" || FieldOrder!="tt" ||
       Audio!="pcm_s24le" || Channels!=2 || Rate!=48000 || Width!=1920 || Height!=1080 ||
       Frames!=30000 || Scale!=1001 || Bitrate!=50000000 || Buffer<=0 || Gop<1 || Gop>60 ||

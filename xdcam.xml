@@ -1,4 +1,5 @@
 <OutputProfile>
+  <Timecode>00:00:00;00</Timecode>
   <Width>1920</Width><Height>1080</Height>
   <Frames>30000</Frames><Scale>1001</Scale><FieldOrder>tt</FieldOrder>
   <Container>mxf</Container><Video>mpeg2video</Video><Pixel>yuv422p</Pixel>
