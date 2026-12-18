@@ -40,6 +40,16 @@ namespace AirSpeed {
    foreach(object field in fields)row.Controls.Add(field as Control??new Label{Text=(string)field,AutoSize=true,Padding=new Padding(0,5,0,0)});
    parent.Controls.Add(row);return row;
   }
+  void CheckMediaPair(Label target){
+   target.Text="Verificando FFmpeg e ffprobe…";
+   BackgroundWorker check=new BackgroundWorker();
+   check.DoWork+=delegate(object sender,DoWorkEventArgs e){e.Result=MediaTools.CheckPair(Profile);};
+   check.RunWorkerCompleted+=delegate(object sender,RunWorkerCompletedEventArgs e){
+    check.Dispose();
+    if(!target.IsDisposed)target.Text=e.Error==null?(string)e.Result:"Verifique Decodificador… "+e.Error.Message;
+   };
+   check.RunWorkerAsync();
+  }
   TabPage BuildPublish(){
    TabPage page=new TabPage("Montar e Publicar"){AutoScroll=true};
    FlowLayoutPanel body=Stack();body.Location=new Point(16,12);page.Controls.Add(body);
@@ -74,7 +84,10 @@ namespace AirSpeed {
    Line(options,"MXF OP1a • HD422 50 Mb/s • 1080i59,94");
    Line(options,"PCM 24 bits • 48 kHz • estéreo");
    templates.SelectedIndexChanged+=delegate{PreviewBackground();};
+   Label pairStatus=new Label{Width=395,Height=54};
+   options.Controls.Add(pairStatus);
    page.Enter+=delegate{if(!publishing)LoadTemplates(templates.Text);};
+   page.VisibleChanged+=delegate{if(page.Visible&&!publishing)CheckMediaPair(pairStatus);};
    Ui.Button(publishFields,"Gerar e enviar ao playout",BeginPublication);
    page.Disposed+=delegate{uploadTimer.Dispose();if(backdrop.Image!=null)backdrop.Image.Dispose();};
    LoadTemplates("");return page;

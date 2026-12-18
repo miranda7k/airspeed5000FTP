@@ -69,6 +69,13 @@ class Tests {
   Check(folders.PublicationPath==folders.FtpPath,"pasta padrão");
   folders.ImportPath="/In/Blind";
   Check(folders.PublicationPath=="/In/Blind"&&folders.FtpPath=="/active/Clips","pasta exclusiva com caixa preservada");
+  string tools=Path.Combine(Path.GetTempPath(),"pair-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tools);
+  string encoder=Path.Combine(tools,"ffmpeg.exe"),decoderProbe=Path.Combine(tools,"ffprobe.exe");
+  File.WriteAllText(encoder,"");
+  Check(MediaTools.CheckPair(new Profile{ThumbnailDecoder=encoder}).Contains("ffprobe.exe"),"avisa falta de ffprobe");
+  File.WriteAllText(decoderProbe,"");
+  Check(MediaTools.HasPair(encoder),"reconhece par");
+  File.Delete(encoder);File.Delete(decoderProbe);Directory.Delete(tools);
   string cfg=Path.GetTempFileName();
   try{
    File.WriteAllText(cfg,@"{""UltimaPastaInterplay"":""/catalogo"",""UltimaPasta"":""C:\\Edição""}",System.Text.Encoding.UTF8);

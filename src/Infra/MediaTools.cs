@@ -38,9 +38,20 @@ namespace AirSpeed {
     }
    }finally{File.Delete(temp);}
   }
+  public static string CheckPair(Profile profile){
+   string selected=profile.ThumbnailDecoder;
+   if(!String.IsNullOrEmpty(selected)&&!HasPair(selected))
+    return "Seleção incompleta. Coloque ffprobe.exe ao lado de ffmpeg.exe em Decodificador…"+
+     (Included?" ou escolha Usar integrados.":"");
+   string path=Resolve(profile,true);
+   return HasPair(path)?"FFmpeg e ffprobe disponíveis.":"Em Decodificador…, escolha ffmpeg.exe com ffprobe.exe na mesma pasta.";
+  }
+  public static bool HasPair(string encoder){
+   return File.Exists(encoder)&&File.Exists(Path.Combine(Path.GetDirectoryName(encoder),"ffprobe"+Path.GetExtension(encoder)));
+  }
   public static string Resolve(Profile profile,bool pair){
    string selected=profile.ThumbnailDecoder;
-   if(File.Exists(selected)&&(!pair||File.Exists(Path.Combine(Path.GetDirectoryName(selected),"ffprobe"+Path.GetExtension(selected)))))return selected;
+   if(File.Exists(selected)&&(!pair||HasPair(selected)))return selected;
    if(!Included){
     foreach(string relative in new string[]{"ffmpeg.exe",Path.Combine("tools","ffmpeg.exe")}){
      string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,relative);
