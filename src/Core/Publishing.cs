@@ -37,9 +37,12 @@ namespace AirSpeed {
    Validate();
    string name=(test?TestPrefix:"")+Pattern.Replace("{id}",id);
    const string safe=@"\A[A-Za-z0-9_-]{1,32}\z";
-   if(!Regex.IsMatch(id??"",safe)||!Regex.IsMatch(name,safe)||
+   if(!Regex.IsMatch(id??"",safe))
+    throw new ArgumentException("Video ID inválido. Use de 1 a 32 letras ASCII, números, _ ou -.");
+   if(name.Length>32)throw new ArgumentException("Nome final maior que 32 com o prefixo ou padrão do perfil ("+name.Length+" caracteres). Encurte o Video ID.");
+   if(!Regex.IsMatch(name,safe)||
       Regex.IsMatch(name,"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$",RegexOptions.IgnoreCase))
-    throw new ArgumentException("Video ID e nome final obrigatórios, até 32 letras ASCII, números, _ ou - . Evite nomes reservados.");
+    throw new ArgumentException("Nome final inválido ou reservado. Confira o padrão e o prefixo do perfil.");
    return name+".mxf";
   }
  }

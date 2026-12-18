@@ -97,6 +97,10 @@ class Tests {
   Check(p.FileName("ID01",true)=="TEST_ID01.mxf","prefixo de teste");
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
   Check(rejected,"bloqueia caminho no ID");
+  bool longName=false,invalidId=false;
+  try{p.FileName(new string('A',32),true);}catch(ArgumentException ex){longName=ex.Message.Contains("Nome final maior");}
+  try{p.FileName("Á",false);}catch(ArgumentException ex){invalidId=ex.Message.Contains("Video ID inválido");}
+  Check(longName&&invalidId,"distingue prefixo longo de ID inválido");
   RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
   job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
