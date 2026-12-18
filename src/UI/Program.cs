@@ -13,7 +13,11 @@ namespace AirSpeed {
  }
  class MainForm:Form {
   readonly Settings settings;readonly TabControl tabs=new DarkTabs();readonly Label empty=new Label();
-  public MainForm(){settings=Settings.Load();Text="SBT • AirSpeed FTP";Font=new Font("Segoe UI",9);Size=new Size(1240,820);MinimumSize=new Size(1000,680);StartPosition=FormStartPosition.CenterScreen;
+  public MainForm(){settings=Settings.Load();
+   HashSet<string> roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase){Path.GetTempPath()};
+   foreach(Profile server in settings.Profiles)if(!String.IsNullOrWhiteSpace(server.WorkPath))roots.Add(server.WorkPath);
+   System.Threading.ThreadPool.QueueUserWorkItem(delegate{foreach(string root in roots)WorkFolders.Cleanup(root);});
+   Text="SBT • AirSpeed FTP";Font=new Font("Segoe UI",9);Size=new Size(1240,820);MinimumSize=new Size(1000,680);StartPosition=FormStartPosition.CenterScreen;
    TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,BackColor=Color.FromArgb(242,244,247)};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,62));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(layout);
    Label title=new Label{Text="AirSpeed FTP",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI",16),ForeColor=Color.White,BackColor=Color.FromArgb(30,46,65)};Panel brand=new Panel{Dock=DockStyle.Fill};PictureBox logo=new PictureBox{Image=Theme.Logo(),SizeMode=PictureBoxSizeMode.Zoom,Dock=DockStyle.Left,Width=64,Padding=new Padding(8)};brand.Controls.Add(title);brand.Controls.Add(logo);layout.Controls.Add(brand,0,0);
    FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12,4,0,0)};layout.Controls.Add(bar,0,1);Ui.Button(bar,"Gerenciar servidores",Manage);Ui.Button(bar,"Conectar servidor",ConnectSelected);Ui.Button(bar,"Desconectar aba",Disconnect);

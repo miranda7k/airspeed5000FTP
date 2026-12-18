@@ -240,7 +240,7 @@ namespace AirSpeed {
    if(publishing)return;
    if(Profile.ReadOnly)throw new InvalidOperationException("Perfil somente leitura.");
    if(sources.Items.Count<1||sources.Items.Count>3)throw new ArgumentException("Escolha entre um e três vídeos.");
-   plan=new RenderJob{VideoId=videoId.Text.Trim(),Test=testMode.Checked,Template=templates.SelectedItem as Backdrop,
+   plan=new RenderJob{WorkPath=Profile.WorkPath,VideoId=videoId.Text.Trim(),Test=testMode.Checked,Template=templates.SelectedItem as Backdrop,
     Profile=PublishFiles.LoadProfile(Profile),Left=(int)leftChannel.Value,Right=(int)rightChannel.Value};
    string name=plan.Profile.FileName(plan.VideoId,plan.Test);
    FfmpegRenderer renderer=null;
@@ -310,7 +310,7 @@ namespace AirSpeed {
    if(warn&&!publishToken.Cancelled)result=plan.VideoId+" • "+currentStage+" • "+result;
    if(publishToken.Cancelled)result=ftpCompleted?"FTP concluído. Conferência cancelada.":"Operação cancelada.";
    if(generated!=null){
-    try{File.Delete(generated);Directory.Delete(Path.GetDirectoryName(generated));}
+    try{WorkFolders.Remove(Path.GetDirectoryName(generated),Path.GetFileName(generated));}
     catch(Exception ex){result+=" Limpeza: "+ex.Message;}
    }
    try{

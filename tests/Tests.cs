@@ -33,7 +33,7 @@ class Tests {
   try{
    File.Copy(output,args[5]);
    Check(Math.Abs(renderer.Source(output,token).Seconds*30000/1001-104)<=1,"32+34+38 quadros");
-  }finally{File.Delete(output);Directory.Delete(Path.GetDirectoryName(output));}
+  }finally{WorkFolders.Remove(Path.GetDirectoryName(output),Path.GetFileName(output));}
   return 0;
  }
  static int RecoveryTest(string[] args){
@@ -47,10 +47,24 @@ class Tests {
   try{
    Check(stages.Count==3&&stages[1].Contains("2/2")&&stages[2].Contains("Validando"),"recuperação limitada");
    Check(Math.Abs(renderer.Source(file,token).Seconds-job.Inputs[0].Seconds)<0.1,"duração recuperada");
-  }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+  }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));}
   Console.WriteLine("Recuperação após falha sintética de alocação aprovada");return 0;
  }
  static void PublishChecks(){
+  bool shortage=false;
+  try{WorkFolders.CheckSpace(10,false,71874999);}catch(IOException){shortage=true;}
+  Check(shortage,"espaço insuficiente");
+  WorkFolders.CheckSpace(10,false,71875000);
+  string root=Path.Combine(Path.GetTempPath(),"check-"+Guid.NewGuid().ToString("N"));
+  string folder=WorkFolders.Create(root,1,false,"test.mxf");
+  string marker=Path.Combine(folder,".airspeed-render");
+  DateTime old=DateTime.UtcNow.AddDays(-2);
+  File.SetLastWriteTimeUtc(marker,old);Directory.SetLastWriteTimeUtc(folder,old);
+  WorkFolders.Cleanup(root);Check(Directory.Exists(folder),"preserva trabalho ativo");
+  File.WriteAllLines(marker,new[]{Environment.MachineName,"2147483647","test.mxf"});
+  File.SetLastWriteTimeUtc(marker,old);Directory.SetLastWriteTimeUtc(folder,old);
+  WorkFolders.Cleanup(root);Check(!Directory.Exists(folder),"remove órfão identificado");Directory.Delete(root);
+
   Profile folders=new Profile{FtpPath="/active/Clips"};
   Check(folders.PublicationPath==folders.FtpPath,"pasta padrão");
   folders.ImportPath="/In/Blind";
@@ -132,9 +146,9 @@ class Tests {
     int countInputs=job.Inputs.Count;
     Check(stages.Count==countInputs+2&&stages[countInputs].Contains("merge")&&stages[countInputs+1].Contains("Validando"),"ordem das etapas");
     for(int index=0;index<countInputs;index++)Check(stages[index].Contains((index+1)+"/"+countInputs)&&stages[index].Contains(Path.GetFileName(job.Inputs[index].Path)),"clipe ativo");
-    Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length==1,"limpeza");
+    Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length==2,"limpeza");
     Console.WriteLine("Clipes: "+countInputs+" • pico amostrado: "+peak/1048576+" MiB");
-   }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+   }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));}
   }
   Console.WriteLine("MXF sintético com e sem template aprovado");return 0;
  }

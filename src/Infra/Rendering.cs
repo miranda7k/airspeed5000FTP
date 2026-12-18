@@ -9,6 +9,76 @@ using System.Xml;
 using System.Xml.Serialization;
 
 namespace AirSpeed {
+ public static class WorkFolders {
+  const string Owner=".airspeed-render";
+  [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode,SetLastError=true)]
+  static extern bool GetDiskFreeSpaceEx(string path,out ulong available,out ulong total,out ulong free);
+  public static string Root(string path){
+   if(String.IsNullOrWhiteSpace(path))return Path.GetTempPath();
+   path=Environment.ExpandEnvironmentVariables(path);
+   if(!Path.IsPathRooted(path)||Path.GetPathRoot(path).EndsWith(":"))throw new IOException("Informe a pasta de trabalho absoluta.");
+   return Path.GetFullPath(path);
+  }
+  public static void CheckSpace(double seconds,bool merge,long available){
+   double size=seconds*6250000*1.15;
+   double needed=size*(merge?2:1);
+   if(available<needed)throw new IOException("Espaço insuficiente na pasta de trabalho. Necessários "+Math.Ceiling(needed/1000000)+" MB, disponíveis "+available/1000000+" MB."+ (merge?" Inclui segmentos e saída.":""));
+  }
+  public static string Create(string path,double seconds,bool merge,string name){
+   string root=Root(path);
+   Directory.CreateDirectory(root);
+   if(Environment.OSVersion.Platform==PlatformID.Win32NT){
+    ulong available,total,free;
+    if(!GetDiskFreeSpaceEx(root.TrimEnd('\\','/')+"\\",out available,out total,out free))throw new IOException("Não foi possível verificar o espaço em "+root);
+    CheckSpace(seconds,merge,(long)available);
+   }else CheckSpace(seconds,merge,new DriveInfo(Path.GetPathRoot(root)).AvailableFreeSpace);
+   string dir=Path.Combine(root,"airspeed-"+Guid.NewGuid().ToString("N"));
+   Directory.CreateDirectory(dir);
+   using(Process process=Process.GetCurrentProcess())
+    File.WriteAllLines(Path.Combine(dir,Owner),new[]{Environment.MachineName,process.Id.ToString(),name});
+   return dir;
+  }
+  static bool Link(string path){return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}
+  public static void Cleanup(string path){
+   try{
+    string root=Root(path);
+    if(!Directory.Exists(root))return;
+    foreach(string dir in Directory.EnumerateDirectories(root,"airspeed-*")){
+     try{
+      Guid key;
+      if(!Guid.TryParseExact(Path.GetFileName(dir).Substring(9),"N",out key)||Link(dir))continue;
+      string marker=Path.Combine(dir,Owner);
+      if(!File.Exists(marker)||Link(marker)||new FileInfo(marker).Length>512||
+         File.GetLastWriteTimeUtc(marker)>=DateTime.UtcNow.AddHours(-24)||
+         Directory.GetLastWriteTimeUtc(dir)>=DateTime.UtcNow.AddHours(-24))continue;
+      string[] info=File.ReadAllLines(marker);int pid;
+      if(info.Length!=3||info[0]!=Environment.MachineName||!Int32.TryParse(info[1],out pid)||pid<=0||
+         !System.Text.RegularExpressions.Regex.IsMatch(info[2],@"\A[A-Za-z0-9_-]{1,32}\.mxf\z"))continue;
+      try{using(Process running=Process.GetProcessById(pid)){continue;}}catch(ArgumentException){}
+      string parts=Path.Combine(dir,"parts");
+      bool safe=true;
+      foreach(string item in Directory.GetFileSystemEntries(dir))
+       if(Link(item)||(item!=marker&&item!=parts&&Path.GetFileName(item)!=info[2]))safe=false;
+      if(!safe)continue;
+      if(Directory.Exists(parts)){
+       foreach(string item in Directory.GetFileSystemEntries(parts))
+        if(Link(item)||!File.Exists(item)||!System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(item),@"\A(clip[0-2]\.mxf|clips\.txt)\z"))safe=false;
+      }
+      if(!safe)continue;
+      Remove(dir,info[2]);Log.Write("Temporários órfãos removidos: "+dir);
+     }catch(Exception ex){Log.Write("Limpeza ignorada: "+ex.Message);}
+    }
+   }catch(Exception ex){Log.Write("Pasta de trabalho inacessível: "+ex.Message);}
+  }
+  public static void Remove(string dir,string name){
+   string parts=Path.Combine(dir,"parts");
+   if(Directory.Exists(parts)&&!Link(parts)){
+    foreach(string file in new[]{"clip0.mxf","clip1.mxf","clip2.mxf","clips.txt"})File.Delete(Path.Combine(parts,file));
+    Directory.Delete(parts);
+   }
+   File.Delete(Path.Combine(dir,name));File.Delete(Path.Combine(dir,Owner));Directory.Delete(dir);
+  }
+ }
  public class PublishFiles:ITemplateCatalog {
   public static string DirectoryPath {get{return Path.GetDirectoryName(Settings.Location);}}
   public static string Local(Profile p,string extension){
@@ -209,7 +279,7 @@ namespace AirSpeed {
    int count=job.Inputs.Count;
    if(count<1||count>3)throw new ArgumentException("Escolha de 1 a 3 arquivos.");
    string name=job.Profile.FileName(job.VideoId,job.Test);
-   string dir=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));
+   string dir=null;
    if(!Slot.WaitOne(0))throw new InvalidOperationException("Já existe uma montagem em andamento.");
    try{
     token.Check();
@@ -219,10 +289,7 @@ namespace AirSpeed {
      if(m.Channels>1&&Math.Max(job.Left,job.Right)>m.Channels)throw new InvalidDataException("Canal indisponível em "+m.Path);
      duration+=m.Seconds;expectedFrames+=m.FramesAt(job.Profile);
     }
-    double required=duration*7000000*(count>1?2:1)+67108864;
-    if(!dir.StartsWith(@"\\")&&new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace<required)
-     throw new IOException("Espaço temporário insuficiente. Reserve pelo menos "+Math.Ceiling(required/1048576)+" MiB.");
-    Directory.CreateDirectory(dir);
+    dir=WorkFolders.Create(job.WorkPath,duration,count>1,name);
     string output=Path.Combine(dir,name),parts=Path.Combine(dir,"parts");
     if(count>1)Directory.CreateDirectory(parts);
     JoinPlanner planner=new JoinPlanner();
@@ -268,7 +335,7 @@ namespace AirSpeed {
     token.Report("Validando MXF • "+name);
     Validate(output,job.Profile,token);
     return output;
-   }catch{if(Directory.Exists(dir))Directory.Delete(dir,true);throw;}
+   }catch{if(Directory.Exists(dir))try{WorkFolders.Remove(dir,name);}catch(Exception ex){Log.Write(ex.Message);}throw;}
    finally{Slot.Release();}
   }
  }

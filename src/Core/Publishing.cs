@@ -59,7 +59,7 @@ namespace AirSpeed {
  public class RenderJob {
   public OutputProfile Profile;
   public Backdrop Template;
-  public string VideoId;
+  public string VideoId,WorkPath;
   public bool Test;
   public int Left,Right;
   public List<SourceMedia> Inputs=new List<SourceMedia>();
