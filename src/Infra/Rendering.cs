@@ -180,12 +180,26 @@ namespace AirSpeed {
    if(item==null||item.GetAttribute(key)!=expected.ToString())throw new InvalidDataException("MXF fora do perfil: "+key+" esperado "+expected);
   }
   public void Validate(string path,OutputProfile p,TransferControl token){
-   XmlDocument d=Inspect(path,token);
+   ValidateProbe(Inspect(path,token),p,0);
+  }
+  internal static void ValidateProbe(XmlDocument d,OutputProfile p,long expected){
+
    XmlElement v=(XmlElement)d.SelectSingleNode("//stream[@codec_type='video']"),a=(XmlElement)d.SelectSingleNode("//stream[@codec_type='audio']");
    Require(d["ffprobe"]["format"],"format_name",p.Container);
    Require((XmlElement)d.SelectSingleNode("//format//tag[@key='operational_pattern_ul']"),"value","060e2b34.04010101.0d010201.01010900");
    Require(v,"codec_name",p.Video);Require(v,"profile","4:2:2");Require(v,"width",p.Width);Require(v,"height",p.Height);
-   Require(v,"pix_fmt",p.Pixel);Require(v,"field_order",p.FieldOrder);Require(v,"bit_rate",p.Bitrate);
+   Require(v,"pix_fmt",p.Pixel);Require(v,"field_order",p.FieldOrder);
+   string bitrate=v.GetAttribute("bit_rate");
+   if(bitrate==""||bitrate=="N/A")Log.Write("Aviso: ffprobe não informou bit_rate de vídeo. Taxa nominal não confirmada.");
+   else Require(v,"bit_rate",p.Bitrate);
+   if(expected>0){
+    double seconds;
+    string value=v.GetAttribute("duration");
+    if(value==""||value=="N/A")value=d["ffprobe"]["format"].GetAttribute("duration");
+    if(!Double.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out seconds)||
+       !(seconds>0)||Math.Abs(seconds*p.Frames/p.Scale-expected)>1.0001)
+     throw new InvalidDataException("Duração fora da tolerância de um quadro. Esperado: "+expected+" quadros, recebido: "+value+" s.");
+   }
    Require(v,"avg_frame_rate",p.Frames+"/"+p.Scale);
    Require(a,"codec_name",p.Audio);Require(a,"sample_rate",p.Rate);Require(a,"channels",p.Channels);
   }
@@ -198,10 +212,10 @@ namespace AirSpeed {
    try{
     token.Check();
     if(job.Template!=null)job.Template.Validate(job.Profile);
-    double duration=0;
+    double duration=0;long expectedFrames=0;
     foreach(SourceMedia m in job.Inputs){
      if(m.Channels>1&&Math.Max(job.Left,job.Right)>m.Channels)throw new InvalidDataException("Canal indisponível em "+m.Path);
-     duration+=m.Seconds;
+     duration+=m.Seconds;expectedFrames+=m.FramesAt(job.Profile);
     }
     double required=duration*7000000*(count>1?2:1)+67108864;
     if(!dir.StartsWith(@"\\")&&new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace<required)

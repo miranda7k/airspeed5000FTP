@@ -42,6 +42,16 @@ class Tests {
    Check(invalid,"recusa URL na pasta de exportação");
   }finally{File.Delete(cfg);}
   OutputProfile p=PublishFiles.LoadProfile(new Profile());
+  var probe=new System.Xml.XmlDocument();
+  probe.LoadXml("<ffprobe><streams><stream codec_type='video' codec_name='mpeg2video' profile='4:2:2' width='1920' height='1080' pix_fmt='yuv422p' field_order='tt' avg_frame_rate='30000/1001'/><stream codec_type='audio' codec_name='pcm_s24le' sample_rate='48000' channels='2'/></streams><format format_name='mxf' duration='1.001'><tag key='operational_pattern_ul' value='060e2b34.04010101.0d010201.01010900'/></format></ffprobe>");
+  FfmpegRenderer.ValidateProbe(probe,p,31);
+  bool badDuration=false;
+  try{FfmpegRenderer.ValidateProbe(probe,p,32);}catch(InvalidDataException){badDuration=true;}
+  Check(badDuration,"sem bitrate ainda valida duração");
+  ((System.Xml.XmlElement)probe.SelectSingleNode("//stream")).SetAttribute("bit_rate","1");
+  bool badRate=false;
+  try{FfmpegRenderer.ValidateProbe(probe,p,30);}catch(InvalidDataException){badRate=true;}
+  Check(badRate,"taxa presente incorreta");
   Check(p.FileName("ID01",true)=="TEST_ID01.mxf","prefixo de teste");
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
   Check(rejected,"bloqueia caminho no ID");
