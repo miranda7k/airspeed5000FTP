@@ -256,15 +256,30 @@ namespace AirSpeed {
      if(m.Width<plan.Profile.Width||m.Height<plan.Profile.Height)warnings+="Resolução abaixo de Full HD: "+Path.GetFileName(path)+"\n";
      if(m.Channels==0)warnings+="Sem áudio, será usado silêncio: "+Path.GetFileName(path)+"\n";
     }
-    publishToken.Report("Consultando Video ID no AirSpeed • "+Profile.Name);
-    existing=PublicationCheck.Find(Profile,plan.VideoId,publishToken,DateTime.UtcNow.AddSeconds(plan.Profile.TimeoutSeconds));
    },delegate{
-    if(existing.Count>0)warnings+="Video ID já existe neste AirSpeed. Uma substituição pode não gerar novo ID interno.\n";
+    foreach(ClipData known in cache.Values){
+     if(!String.Equals(known.Get("ID"),plan.VideoId,StringComparison.OrdinalIgnoreCase))continue;
+     warnings+="Video ID já registrado no inventário da aba. Uma substituição pode conservar o ID interno.\n";
+     break;
+    }
     if(plan.Test)warnings+="Modo teste envia de verdade com prefixo: "+name+"\n";
     if(warnings!=""&&!ConfirmPublication(warnings+"Prosseguir com a geração?")){FinishPublication("Geração dispensada.",false);return;}
     ShowStage("Preparando "+name+(paths.Count==1?" • clipe único":" • junção de "+paths.Count+" clipes"));
     Work(delegate{generated=renderer.Render(plan,publishToken);},ConfirmUpload);
    });
+  }
+  void SnapshotBeforeUpload(TransferControl token){
+   token.Check();
+   try{
+    existing=PublicationCheck.Snapshot(Profile,token,DateTime.UtcNow.AddSeconds(Math.Min(30,plan.Profile.TimeoutSeconds)));
+   }catch(OperationCanceledException){throw;}
+   catch(Exception ex){
+    token.Check();existing=null;
+    bool proceed=(bool)Invoke((Func<bool>)delegate{
+     return ConfirmPublication("API indisponível. "+ex.Message+"\nEnviar "+plan.VideoId+" sem conferência automática?");
+    });
+    if(!proceed)throw new OperationCanceledException();
+   }
   }
   void ConfirmUpload(){
    if(Profile.ReadOnly)throw new InvalidOperationException("Perfil somente leitura.");
@@ -274,7 +289,7 @@ namespace AirSpeed {
     " • "+Ui.Size(file.Length)+"\nEnviar e autorizar substituição caso o nome já exista?";
    ShowStage("Aguardando confirmação do envio • "+file.Name);
    if(!ConfirmPublication(message)){FinishPublication("Envio dispensado.",false);return;}
-   upload=new TransferJob{Upload=true,Local=generated,Remote=remote,Expected=file.Length,LocalTime=file.LastWriteTimeUtc};
+   upload=new TransferJob{BeforeUpload=SnapshotBeforeUpload,Upload=true,Local=generated,Remote=remote,Expected=file.Length,LocalTime=file.LastWriteTimeUtc};
    AddJob(upload);ShowStage("Na fila de envio • "+file.Name);
    NextJob();
   }
@@ -285,7 +300,7 @@ namespace AirSpeed {
    upload=null;ftpCompleted=true;
    ShowStage("FTP concluído • conferindo novo Video ID no AirSpeed");
    string result=null;
-   Work(delegate{result=PublicationCheck.Wait(Profile,plan,existing,publishToken);},delegate{FinishPublication(result,false);});
+   Work(delegate{result=PublicationCheck.Wait(Profile,plan,existing,publishToken);},delegate{FinishPublication(result,result.Contains("Blind Import"));});
   }
   void FinishPublication(string result,bool warn){
    uploadTimer.Stop();

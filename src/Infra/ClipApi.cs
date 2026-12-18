@@ -8,35 +8,48 @@ using System.Threading;
 using System.Xml;
 namespace AirSpeed {
  public static class PublicationCheck {
-  public static HashSet<string> Find(Profile server,string videoId,TransferControl token,DateTime deadline){
-   HashSet<string> matches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  public static HashSet<string> Snapshot(Profile server,TransferControl token,DateTime deadline){
    using(ClipApi api=new ClipApi(server)){
     api.Deadline=deadline;
     token.Check();api.Connect();
-    List<string> ids=ClipXml.CollectIds(delegate(bool reset,int count){token.Check();return api.List(reset,count);});
-    foreach(string id in ids){
-     token.Check();
-     ClipData data=api.Get(id);
-     if(String.Equals(data.Get("ID"),videoId,StringComparison.OrdinalIgnoreCase))matches.Add(id);
-    }
+    return new HashSet<string>(ClipXml.CollectIds(delegate(bool reset,int count){token.Check();return api.List(reset,count);}),StringComparer.OrdinalIgnoreCase);
    }
-   return matches;
   }
   public static string Wait(Profile server,RenderJob job,HashSet<string> before,TransferControl token){
+   const string ok="FTP concluído. ";
+   if(before==null)throw new IOException(ok+"API indisponível antes do envio. Confira a importação manualmente.");
    DateTime end=DateTime.UtcNow.AddSeconds(job.Profile.TimeoutSeconds);
-   string detail="";
+   string error=null;
+   string file=job.Profile.FileName(job.VideoId,job.Test);
+   bool any=false;
    while(DateTime.UtcNow<end){
+    token.Check();
     try{
-     HashSet<string> ids=Find(server,job.VideoId,token,end);
-     ids.ExceptWith(before);
-     if(ids.Count>0)return "Novo Video ID localizado: "+job.VideoId+" • "+String.Join(", ",ids);
-     detail="";
+     using(ClipApi api=new ClipApi(server)){
+      api.Deadline=end;api.Connect();
+      List<string> ids=ClipXml.CollectIds(delegate(bool reset,int n){token.Check();return api.List(reset,n);});
+      string byName=null;
+      foreach(string key in ids){
+       token.Check();
+       if(before.Contains(key))continue;
+       any=true;
+       ClipData clip=api.Get(key);
+       string id=clip.Get("ID"),name=clip.Get("Name");
+       string info="Name="+name+" • ID="+id+" • ID interno="+key;
+       if(String.Equals(id,job.VideoId,StringComparison.OrdinalIgnoreCase))return ok+"Video ID localizado. "+info;
+       if(id!=""&&(String.Equals(name,Path.GetFileNameWithoutExtension(file),StringComparison.OrdinalIgnoreCase)||String.Equals(name,file,StringComparison.OrdinalIgnoreCase)))
+        byName=ok+"Nome localizado com ID diferente. Possível Blind Import, a confirmar. "+info;
+      }
+      if(byName!=null)return byName;
+      error=null;
+     }
     }catch(OperationCanceledException){throw;}
-    catch(Exception ex){detail=ex.Message;}
-    DateTime retry=DateTime.UtcNow.AddSeconds(job.Profile.RetrySeconds);
-    while(DateTime.UtcNow<retry&&DateTime.UtcNow<end){token.Check();System.Threading.Thread.Sleep(100);}
+    catch(Exception ex){error=ex.Message;}
+    DateTime retry=DateTime.UtcNow.AddSeconds(Math.Max(10,job.Profile.RetrySeconds));
+    while(DateTime.UtcNow<retry&&DateTime.UtcNow<end){token.Check();Thread.Sleep(100);}
    }
-   throw new TimeoutException("FTP concluído. Novo clipe com Video ID "+job.VideoId+" não confirmado. Confira no AirSpeed antes de repetir. "+detail);
+   if(error!=null)throw new IOException(ok+"Falha na conferência da API. "+error);
+   throw new TimeoutException(ok+(any?"Novos clipes sem correspondência.":"Nenhum clipe novo. Possível substituição sem novo ID interno.")+" Confira antes de repetir.");
   }
  }
  public class ClipPage { public int Count; public int? Total; public List<string> Ids=new List<string>(); }

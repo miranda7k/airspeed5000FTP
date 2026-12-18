@@ -5,5 +5,5 @@
   <Bitrate>50000000</Bitrate><Buffer>17825792</Buffer><Gop>15</Gop><BFrames>2</BFrames>
   <Audio>pcm_s24le</Audio><Rate>48000</Rate><Channels>2</Channels>
   <Pattern>{id}</Pattern><TestPrefix>TEST_</TestPrefix>
-  <TimeoutSeconds>90</TimeoutSeconds><RetrySeconds>5</RetrySeconds>
+  <TimeoutSeconds>300</TimeoutSeconds><RetrySeconds>10</RetrySeconds>
 </OutputProfile>

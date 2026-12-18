@@ -21,7 +21,7 @@ namespace AirSpeed {
    if(Container!="mxf" || Video!="mpeg2video" || Pixel!="yuv422p" || FieldOrder!="tt" ||
       Audio!="pcm_s24le" || Channels!=2 || Rate!=48000 || Width!=1920 || Height!=1080 ||
       Frames!=30000 || Scale!=1001 || Bitrate!=50000000 || Buffer<=0 || Gop<1 || Gop>60 ||
-      BFrames<0 || BFrames>3 || RetrySeconds<1 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
+      BFrames<0 || BFrames>3 || RetrySeconds<10 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
       String.IsNullOrEmpty(Pattern) || !Pattern.Contains("{id}") || String.IsNullOrEmpty(TestPrefix))
      throw new InvalidDataException("Perfil inválido ou fora do padrão XDCAM HD422 1080i59.94.");
   }

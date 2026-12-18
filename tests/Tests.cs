@@ -4,6 +4,26 @@ using System.IO;
 using AirSpeed;
 class Tests {
  static int count;
+ static int CheckPublication(){
+  Profile p=new Profile{Host="127.0.0.1",ApiPort=59455,Timeout=2000};
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(p),VideoId="REALID"};
+  var ids=PublicationCheck.Snapshot(p,token,DateTime.UtcNow.AddSeconds(5));
+  Check(ids.Count==3,"snapshot");
+  var before=new HashSet<string>(ids);before.Remove("0_2");
+  Check(PublicationCheck.Wait(p,job,before,token).Contains("Video ID localizado"),"Video ID novo");
+  before=new HashSet<string>(ids);before.Remove("0_3");job.VideoId="BLIND";
+  Check(PublicationCheck.Wait(p,job,before,token).Contains("Name=BLIND • ID=0_3 • ID interno=0_3"),"Blind Import");
+  job.Profile.TimeoutSeconds=10;
+  bool none=false;
+  try{PublicationCheck.Wait(p,job,ids,token);}catch(TimeoutException e){none=e.Message.Contains("Nenhum clipe novo");}
+  Check(none,"sem ID novo");
+  p.ApiPort=59452;
+  bool unavailable=false;
+  try{PublicationCheck.Wait(p,job,ids,token);}catch(IOException e){unavailable=e.Message.Contains("FTP concluído")&&e.Message.Contains("API");}
+  Check(unavailable,"API indisponível não invalida FTP");
+  Console.WriteLine(count+" verificações de publicação passaram");return 0;
+ }
  static int Parity(string[] args){
   FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
   TransferControl token=new TransferControl();
@@ -158,6 +178,7 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
+  if(args.Length==1&&args[0]=="publication")return CheckPublication();
   if(args.Length==6&&args[0]=="parity")return Parity(args);
   if(args.Length==4&&args[0]=="recovery")return RecoveryTest(args);
   if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();

@@ -27,6 +27,8 @@ namespace AirSpeed {
     if(embedded==null)throw new FileNotFoundException("Perfil xdcam.xml indisponível.");
     result=(OutputProfile)new XmlSerializer(typeof(OutputProfile)).Deserialize(embedded);
    }
+   // Older profiles used five seconds.
+   result.RetrySeconds=Math.Max(10,result.RetrySeconds);
    result.Validate();return result;
   }
   readonly string catalog=Path.Combine(DirectoryPath,"templates.xml");

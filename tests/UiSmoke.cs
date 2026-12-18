@@ -14,13 +14,8 @@ class UiSmoke {
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
   int confirmations=0;
   TransferControl token=new TransferControl();
-  HashSet<string> previous=PublicationCheck.Find(profile,"VIDEO0_88",token,DateTime.UtcNow.AddSeconds(30));
+  HashSet<string> previous=PublicationCheck.Snapshot(profile,token,DateTime.UtcNow.AddSeconds(30));
   if(!previous.Contains("0_88"))throw new Exception("ID preexistente não detectado");
-  RenderJob duplicate=new RenderJob{Profile=PublishFiles.LoadProfile(profile),VideoId="VIDEO0_88"};
-  duplicate.Profile.TimeoutSeconds=4;duplicate.Profile.RetrySeconds=1;
-  bool timedOut=false;
-  try{PublicationCheck.Wait(profile,duplicate,previous,token);}catch(TimeoutException){timedOut=true;}
-  if(!timedOut)throw new Exception("ID antigo foi aceito como novo");
   view.ConfirmPublication=delegate(string text){
    if(text.Contains("substituição caso")){
     if(!text.Contains("/SYNTH01.mxf")||!text.Contains("127.0.0.1:21210"))throw new Exception("Destino incorreto");
