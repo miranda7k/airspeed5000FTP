@@ -7,7 +7,7 @@ using AirSpeed;
 // Runs in a dedicated process. Uses synthetic localhost fixtures, never real servers.
 class UiSmoke {
  static void Publish(string tool,string path){
-  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/",RefreshEnabled=false,ThumbnailDecoder=tool};
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/pasta",ImportPath="/",RefreshEnabled=false,ThumbnailDecoder=tool};
   Form form=new Form{Width=1100,Height=780};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);

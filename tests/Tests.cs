@@ -51,6 +51,10 @@ class Tests {
   Console.WriteLine("Recuperação após falha sintética de alocação aprovada");return 0;
  }
  static void PublishChecks(){
+  Profile folders=new Profile{FtpPath="/active/Clips"};
+  Check(folders.PublicationPath==folders.FtpPath,"pasta padrão");
+  folders.ImportPath="/In/Blind";
+  Check(folders.PublicationPath=="/In/Blind"&&folders.FtpPath=="/active/Clips","pasta exclusiva com caixa preservada");
   string cfg=Path.GetTempFileName();
   try{
    File.WriteAllText(cfg,@"{""UltimaPastaInterplay"":""/catalogo"",""UltimaPasta"":""C:\\Edição""}",System.Text.Encoding.UTF8);

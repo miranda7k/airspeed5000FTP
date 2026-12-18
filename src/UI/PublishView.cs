@@ -43,7 +43,7 @@ namespace AirSpeed {
   TabPage BuildPublish(){
    TabPage page=new TabPage("Montar e Publicar"){AutoScroll=true};
    FlowLayoutPanel body=Stack();body.Location=new Point(16,12);page.Controls.Add(body);
-   Line(body,"Destino • "+Profile.Name+"   "+Profile.Host+":"+Profile.Port+"   "+Profile.FtpPath+"    |    Para mudar, selecione outra aba de servidor.");
+   Line(body,"Destino • "+Profile.Name+"   "+Profile.Host+":"+Profile.Port+"   "+Profile.PublicationPath+"    |    Para mudar, selecione outra aba de servidor.");
    body.Controls.Add(publishStatus);
    FlowLayoutPanel progressLine=Line(body,publishProgress);
    stopPublish=Ui.Button(progressLine,"Cancelar",delegate{
@@ -284,8 +284,8 @@ namespace AirSpeed {
   void ConfirmUpload(){
    if(Profile.ReadOnly)throw new InvalidOperationException("Perfil somente leitura.");
    FileInfo file=new FileInfo(generated);
-   string remote=Profile.FtpPath.TrimEnd('/')+"/"+file.Name;
-   string message=Profile.Name+" • "+Profile.Host+":"+Profile.Port+"\n"+remote+"\nVideo ID: "+plan.VideoId+
+   string remote=Profile.PublicationPath.TrimEnd('/')+"/"+file.Name;
+   string message=Profile.Name+" • "+Profile.Host+":"+Profile.Port+"\nPasta de envio/importação: "+Profile.PublicationPath+"\n"+remote+"\nVideo ID: "+plan.VideoId+
     " • "+Ui.Size(file.Length)+"\nEnviar e autorizar substituição caso o nome já exista?";
    ShowStage("Aguardando confirmação do envio • "+file.Name);
    if(!ConfirmPublication(message)){FinishPublication("Envio dispensado.",false);return;}
