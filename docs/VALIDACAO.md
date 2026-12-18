@@ -113,3 +113,34 @@ Linux, Mono 6.12, Xvfb, FFmpeg/ffprobe 7.1.5 e pyftpdlib 2.2.0. Compilação Rel
 * Com uma instância nova de `python tests/fixtures/server.py` e Xvfb disponível, execute `bash tests/render.sh --publish`. A UI rejeitou perfil somente leitura. GetClipList/GetClipData identificaram VIDEO0_88 preexistente e o prazo expirou sem falso positivo. A confirmação automatizada conferiu destino e nome, o upload passou pela fila, o histórico foi escrito e SYNTH01 apareceu como 0_9901. Essa associação é exclusiva da fixture sintética. Reinicie a fixture para repetir.
 
 Faltam Windows 7, build.bat e Actions no Windows, distribuição portátil de FFmpeg/ffprobe usada em produção, caminhos UNC com permissões reais, teste com imagens da emissora, referência MXF aceita, níveis e canais do áudio, importação FTP e playout físico. Seguir [o roteiro de pesquisa](PESQUISA.md). Interplay, proxy e MOS permanecem sem implementação.
+
+## Ferramentas integradas e pasta de exportação
+
+A versão do Actions executa tests/embedded.ps1 no Windows para extrair as ferramentas do binário compilado, conferir os hashes, executar ambas e examinar um MXF sintético. A compilação local padrão aceita ferramentas externas. Windows 7 em máquina física permanece a validar.
+
+Integração por arquivo conforme miranda7k/interplay-explorer, revisão d72eebd, Configuracao.cs e PainelDeExport.cs. O runner chegou a 144 verificações com configuração sintética UTF-8 com BOM, caminho local, UNC e rejeição de URL. Acesso à rede da emissora e uso com exportações reais permanecem a validar.
+
+## Montagem sequencial e memória
+
+Ensaio comparativo no Linux com Mono e FFmpeg 7.1.5. Três entradas iguais de 5 s, testsrc2 H.264 ultrafast 1280×720 a 25 fps, seno mono, PNG sólido 1920×1080 com área de 1280×720. Medidos tempo de parede e máximo RSS dos processos filhos (getrusage RUSAGE_CHILDREN com um processo Mono por execução, incluindo os filhos aguardados). Um ensaio por versão, sem FTP e sem a interface.
+
+| Versão | Pico KiB | Tempo | Duração MXF |
+| --- | ---: | ---: | ---: |
+| 978dbfc | 3.090.996 | 13,93 s | 14,982 s |
+| Sequencial | 191.988 | 7,44 s | 15,015 s |
+
+A redução observada não estabelece um teto universal nem reproduz o equipamento do operador. Verificar em máquina de teste os cortes entre clipes, a ordem, a continuidade de áudio e vídeo, o uso de disco, o consumo total e os tempos com material real antes de usar em produção. O runner de render verifica cancelamento, duas fontes sem fundo e três com fundo, ordem das etapas, duração total, perfil e limpeza. O Actions usa os programas extraídos do EXE para esse ensaio com MP4 e MXF sintéticos.
+
+### Falha de alocação durante a conversão
+
+Em Linux, tests/render.sh simula a primeira falha de FFmpeg com a mensagem de alocação e um arquivo parcial. A segunda execução exige a remoção do parcial, usa o FFmpeg real no modo econômico e verifica o MXF e sua duração. O runner com 148 verificações diferencia esse erro de falha genérica de filtro. O ensaio no Windows em tests/embedded.ps1 executa diretamente o comando econômico e valida o resultado.
+
+Ensaios locais de clipe único com fundo em 1920×1080 incluíram 4K H.264 10 bits, vertical 1080×1920 e 720p. No 4K progressivo sintético de dois segundos, o pico amostrado a cada 100 ms passou de 386 para 325 MiB. As fontes sintéticas não reproduziram espontaneamente o erro relatado na estação.
+
+## Revisão da publicação e dos testes de MXF
+
+No Linux, os três projetos compilaram com Mono/xbuild e 159 verificações unitárias passaram. Os arquivos sintéticos de 25p com 27, 28 e 32 quadros (1,08, 1,12 e 1,28 s) produziram 104 quadros após arredondamento por trecho. O idet multiquadro mediu 96 TFF, zero BFF e oito progressivos. O teste exige TFF em mais da metade e no máximo um BFF, além de 104 ± 1 quadros decodificados. O render com fundo usa cópia local após renomear a imagem original. Conferidos DF e NDF e tolerância de um quadro. O XML sintético sem bit_rate resulta em aviso. Taxa presente incorreta e duração divergente são rejeitadas.
+
+Para repetir em Linux, execute bash tests/render.sh e, com a fixture iniciada, mono bin/Release/AirSpeedFTP.Tests.exe publication. A fixture de publicação proíbe consultar um ID antigo e simula novo Video ID, nome compatível com Blind Import, nenhum ID novo e falha de API. Cinco verificações passaram. O teste de interface publish confere a pasta exclusiva de envio. Na inicialização, arquivos antigos sem marcador de propriedade ficam preservados por segurança.
+
+O fluxo Windows executa build.bat, recompila com as referências net40, testa os binários integrados 4.4.1, roda o comando render para 25p mono, retrato 9:16 a 59,94p com duas faixas e MXF sem áudio, usa o idet e testa FTP e API em loopback. Os testes automatizados não homologam Windows 7 físico, armazenamento de rede da emissora, aceitação e reprodução no AirSpeed, atribuição de Video ID, modo da pasta, timecode no playout nem outras versões do ffprobe (inclusive 6.1 real).

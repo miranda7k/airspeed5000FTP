@@ -98,6 +98,9 @@ namespace AirSpeed {
   void TransferFile(TransferJob job,TransferControl token){
    token.Check();FtpClient ftp=new FtpClient(Profile);
    if(job.Restart){job.Offset=0;job.Bytes=0;job.Percent=0;}
+   if(job.Upload&&job.BeforeUpload!=null&&!Profile.ReadOnly){
+    job.BeforeUpload(token);token.Check();
+   }
    if(job.Upload){if(Profile.ReadOnly)throw new IOException("Perfil somente leitura");FileInfo file=new FileInfo(job.Local);if(file.Length!=job.Expected||file.LastWriteTimeUtc!=job.LocalTime)throw new IOException("Arquivo local mudou após a confirmação");ftp.Upload(job.Local,job.Remote,token);return;}
    string partial=job.Partial??job.Local+".airspeed-part";
    if(job.Automatic!=null&&!Directory.Exists(Path.GetDirectoryName(job.Local)))throw new IOException("Pasta de destino indisponível");

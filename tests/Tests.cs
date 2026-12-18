@@ -4,22 +4,128 @@ using System.IO;
 using AirSpeed;
 class Tests {
  static int count;
+ static int CheckPublication(){
+  Profile p=new Profile{Host="127.0.0.1",ApiPort=59455,Timeout=2000};
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(p),VideoId="REALID"};
+  var ids=PublicationCheck.Snapshot(p,token,DateTime.UtcNow.AddSeconds(5));
+  Check(ids.Count==3,"snapshot");
+  var before=new HashSet<string>(ids);before.Remove("0_2");
+  Check(PublicationCheck.Wait(p,job,before,token).Contains("Video ID localizado"),"Video ID novo");
+  before=new HashSet<string>(ids);before.Remove("0_3");job.VideoId="BLIND";
+  Check(PublicationCheck.Wait(p,job,before,token).Contains("Name=BLIND • ID=0_3 • ID interno=0_3"),"Blind Import");
+  job.Profile.TimeoutSeconds=10;
+  bool none=false;
+  try{PublicationCheck.Wait(p,job,ids,token);}catch(TimeoutException e){none=e.Message.Contains("Nenhum clipe novo");}
+  Check(none,"sem ID novo");
+  p.ApiPort=59452;
+  bool unavailable=false;
+  try{PublicationCheck.Wait(p,job,ids,token);}catch(IOException e){unavailable=e.Message.Contains("FTP concluído")&&e.Message.Contains("API");}
+  Check(unavailable,"API indisponível não invalida FTP");
+  Console.WriteLine(count+" verificações de publicação passaram");return 0;
+ }
+ static int Parity(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="PARITY",Left=1,Right=2};
+  foreach(string file in new[]{args[2],args[3],args[4]})job.Inputs.Add(renderer.Source(file,token));
+  string output=renderer.Render(job,token);
+  try{
+   File.Copy(output,args[5]);
+   Check(Math.Abs(renderer.Source(output,token).Seconds*30000/1001-104)<=1,"32+34+38 quadros");
+  }finally{WorkFolders.Remove(Path.GetDirectoryName(output),Path.GetFileName(output));}
+  return 0;
+ }
+ static int RecoveryTest(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="RECOVERY",Left=1,Right=2};
+  job.Inputs.Add(renderer.Source(args[2],token));
+  job.Template=new Backdrop{Name="Sintético",ImagePath=args[3],W=1280,H=720};
+  List<string> stages=new List<string>();token.Stage=stages.Add;
+  string file=renderer.Render(job,token);
+  try{
+   Check(stages.Count==3&&stages[1].Contains("2/2")&&stages[2].Contains("Validando"),"recuperação limitada");
+   Check(Math.Abs(renderer.Source(file,token).Seconds-job.Inputs[0].Seconds)<0.1,"duração recuperada");
+  }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));}
+  Console.WriteLine("Recuperação após falha sintética de alocação aprovada");return 0;
+ }
  static void PublishChecks(){
+  bool shortage=false;
+  try{WorkFolders.CheckSpace(10,false,71874999);}catch(IOException){shortage=true;}
+  Check(shortage,"espaço insuficiente");
+  WorkFolders.CheckSpace(10,false,71875000);
+  string root=Path.Combine(Path.GetTempPath(),"check-"+Guid.NewGuid().ToString("N"));
+  string folder=WorkFolders.Create(root,1,false,"test.mxf");
+  string marker=Path.Combine(folder,".airspeed-render");
+  DateTime old=DateTime.UtcNow.AddDays(-2);
+  File.SetLastWriteTimeUtc(marker,old);Directory.SetLastWriteTimeUtc(folder,old);
+  WorkFolders.Cleanup(root);Check(Directory.Exists(folder),"preserva trabalho ativo");
+  File.WriteAllLines(marker,new[]{Environment.MachineName,"2147483647","test.mxf"});
+  File.SetLastWriteTimeUtc(marker,old);Directory.SetLastWriteTimeUtc(folder,old);
+  WorkFolders.Cleanup(root);Check(!Directory.Exists(folder),"remove órfão identificado");Directory.Delete(root);
+
+  Profile folders=new Profile{FtpPath="/active/Clips"};
+  Check(folders.PublicationPath==folders.FtpPath,"pasta padrão");
+  folders.ImportPath="/In/Blind";
+  Check(folders.PublicationPath=="/In/Blind"&&folders.FtpPath=="/active/Clips","pasta exclusiva com caixa preservada");
+  string tools=Path.Combine(Path.GetTempPath(),"pair-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(tools);
+  string encoder=Path.Combine(tools,"ffmpeg.exe"),decoderProbe=Path.Combine(tools,"ffprobe.exe");
+  File.WriteAllText(encoder,"");
+  Check(MediaTools.CheckPair(new Profile{ThumbnailDecoder=encoder}).Contains("ffprobe.exe"),"avisa falta de ffprobe");
+  File.WriteAllText(decoderProbe,"");
+  Check(MediaTools.HasPair(encoder),"reconhece par");
+  File.Delete(encoder);File.Delete(decoderProbe);Directory.Delete(tools);
+  string cfg=Path.GetTempFileName();
+  try{
+   File.WriteAllText(cfg,@"{""UltimaPastaInterplay"":""/catalogo"",""UltimaPasta"":""C:\\Edição""}",System.Text.Encoding.UTF8);
+   Check(ExplorerExports.ReadFolder(cfg)==@"C:\Edição","pasta física do Explorer com BOM");
+   File.WriteAllText(cfg,@"{""UltimaPasta"":""\\\\host\\pasta""}");
+   Check(ExplorerExports.ReadFolder(cfg)==@"\\host\pasta","UNC do Explorer");
+   File.WriteAllText(cfg,@"{""UltimaPasta"":""https://example.org""}");
+   bool invalid=false;try{ExplorerExports.ReadFolder(cfg);}catch(InvalidDataException){invalid=true;}
+   Check(invalid,"recusa URL na pasta de exportação");
+  }finally{File.Delete(cfg);}
   OutputProfile p=PublishFiles.LoadProfile(new Profile());
+  var probe=new System.Xml.XmlDocument();
+  probe.LoadXml("<ffprobe><streams><stream codec_type='video' codec_name='mpeg2video' profile='4:2:2' width='1920' height='1080' pix_fmt='yuv422p' field_order='tt' avg_frame_rate='30000/1001'/><stream codec_type='audio' codec_name='pcm_s24le' sample_rate='48000' channels='2'/></streams><format format_name='mxf' duration='1.001'><tag key='operational_pattern_ul' value='060e2b34.04010101.0d010201.01010900'/><tag key='timecode' value='00:00:00;00'/></format></ffprobe>");
+  FfmpegRenderer.ValidateProbe(probe,p,31);
+  p.Timecode="00:01:00;01";
+  bool badTc=false;try{p.Validate();}catch(InvalidDataException){badTc=true;}
+  Check(badTc,"número de quadro omitido no drop-frame");
+  p.Timecode="00:00:00;00";
+  bool badDuration=false;
+  try{FfmpegRenderer.ValidateProbe(probe,p,32);}catch(InvalidDataException){badDuration=true;}
+  Check(badDuration,"sem bitrate ainda valida duração");
+  ((System.Xml.XmlElement)probe.SelectSingleNode("//stream")).SetAttribute("bit_rate","1");
+  bool badRate=false;
+  try{FfmpegRenderer.ValidateProbe(probe,p,30);}catch(InvalidDataException){badRate=true;}
+  Check(badRate,"taxa presente incorreta");
   Check(p.FileName("ID01",true)=="TEST_ID01.mxf","prefixo de teste");
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
   Check(rejected,"bloqueia caminho no ID");
+  bool longName=false,invalidId=false;
+  try{p.FileName(new string('A',32),true);}catch(ArgumentException ex){longName=ex.Message.Contains("Nome final maior");}
+  try{p.FileName("Á",false);}catch(ArgumentException ex){invalidId=ex.Message.Contains("Video ID inválido");}
+  Check(longName&&invalidId,"distingue prefixo longo de ID inválido");
   RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
   job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
   string args=new JoinPlanner().Arguments(job,"saida.mxf");
-  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0[right0]")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=stereo|c0=c0|c1=c0")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
+  Check(FfmpegRenderer.IsAllocationFailure("Failed to inject frame into filter network: Cannot allocate memory"),"identifica ENOMEM");
+  Check(!FfmpegRenderer.IsAllocationFailure("Failed to inject frame into filter network: Invalid argument"),"não repetir falha de formato");
+  job.Inputs[0].FieldOrder="progressive";job.Inputs[0].Width=3840;
+  string light=new JoinPlanner().Arguments(job,"saida.mxf",true);
+  Check(!light.Contains("yadif")&&light.Contains("-filter_complex_threads 1")&&light.Contains("-threads:v 1"),"modo econômico progressivo");
+  job.Inputs[0].FieldOrder="tt";
+  Check(new JoinPlanner().Arguments(job,"saida.mxf").Contains("yadif"),"preserva tratamento entrelaçado");
   Check(FtpDirections.Enter("PLAYOUT",false),"reserva download");
   Check(!FtpDirections.Enter("playout",true),"impede FTP In durante Out");
   FtpDirections.Leave("PLAYOUT",false);
   Check(FtpDirections.Enter("playout",true),"libera upload depois do download");
   FtpDirections.Leave("playout",true);
   job.Inputs.Add(job.Inputs[0]);job.Inputs.Add(job.Inputs[0]);
-  Check(new JoinPlanner().Arguments(job,"out.mxf").Contains("concat=n=3"),"três entradas");
+  Check(new JoinPlanner().MergeArguments("clips.txt","out.mxf",p).Contains("-c copy"),"junção sem recodificação");
   job.Inputs.Add(job.Inputs[0]);rejected=false;
   try{new JoinPlanner().Arguments(job,"out.mxf");}catch(ArgumentException){rejected=true;}
   Check(rejected,"recusa quatro entradas");
@@ -39,13 +145,35 @@ class Tests {
   bool stopped=false;
   try{renderer.Render(job,cancel);}catch(OperationCanceledException){stopped=true;}
   Check(stopped,"cancelamento pelo progresso");
+  List<string> stages=new List<string>();
+  long peak=0;
+  control.Memory=delegate(long bytes){peak=Math.Max(peak,bytes);};
+  control.Stage=stages.Add;
   for(int i=0;i<2;i++){
+   stages.Clear();
+   if(i==1)job.Profile.Timecode="01:00:00:00";
+   if(i==1)job.Inputs.Add(job.Inputs[0]);
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
+   if(job.Template!=null){
+    string tempImage=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".png");
+    File.Copy(args[4],tempImage);
+    job.Template.ImagePath=tempImage;
+    job.Template.ImagePath=PublishFiles.Import(job.Template,job.Profile);
+    File.Move(tempImage,tempImage+".moved");
+    Check(File.Exists(job.Template.ImagePath),"fundo independente da origem");
+    File.Delete(tempImage+".moved");
+   }
    string file=renderer.Render(job,control);
    try{
     double duration=renderer.Source(file,control).Seconds;
-    Check(Math.Abs(duration-job.Inputs[0].Seconds-job.Inputs[1].Seconds)<0.1,"duração da montagem");
-   }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+    double expected=0;foreach(SourceMedia input in job.Inputs)expected+=input.Seconds;
+    Check(Math.Abs(duration-expected)<0.1,"duração da montagem");
+    int countInputs=job.Inputs.Count;
+    Check(stages.Count==countInputs+2&&stages[countInputs].Contains("merge")&&stages[countInputs+1].Contains("Validando"),"ordem das etapas");
+    for(int index=0;index<countInputs;index++)Check(stages[index].Contains((index+1)+"/"+countInputs)&&stages[index].Contains(Path.GetFileName(job.Inputs[index].Path)),"clipe ativo");
+    Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length==2,"limpeza");
+    Console.WriteLine("Clipes: "+countInputs+" • pico amostrado: "+peak/1048576+" MiB");
+   }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));if(job.Template!=null)File.Delete(job.Template.ImagePath);}
   }
   Console.WriteLine("MXF sintético com e sem template aprovado");return 0;
  }
@@ -93,6 +221,9 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
+  if(args.Length==1&&args[0]=="publication")return CheckPublication();
+  if(args.Length==6&&args[0]=="parity")return Parity(args);
+  if(args.Length==4&&args[0]=="recovery")return RecoveryTest(args);
   if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();

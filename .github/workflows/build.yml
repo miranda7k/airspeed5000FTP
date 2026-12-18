@@ -17,22 +17,14 @@ jobs:
         run: |
           nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory .references -NonInteractive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Compile and test
+      - name: Run build.bat with .NET Framework MSBuild
         shell: pwsh
         run: |
-          $refs = Join-Path $PWD '.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0'
-          msbuild AirSpeedFTP.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild AirSpeedFTP.Tests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          msbuild AirSpeedFTP.UiTests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .\bin\Release\AirSpeedFTP.Tests.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item config.example.xml bin\Release\
-          Copy-Item README.md bin\Release\
-          Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml -DestinationPath AirSpeedFTP.zip
-      - name: Prepare portable decoder for thumbnail tests
+          $env:TargetFrameworkRootPath = "$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          $env:FrameworkPathOverride = "$env:TargetFrameworkRootPath\.NETFramework\v4.0"
+          .\build.bat
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Prepare verified FFmpeg and ffprobe
         shell: pwsh
         run: |
           $zip = Join-Path $env:RUNNER_TEMP 'ffmpeg-4.4.1.zip'
@@ -44,8 +36,44 @@ jobs:
           $sample = Join-Path $env:RUNNER_TEMP 'thumbnail-sample.mxf'
           & $decoder -nostdin -hide_banner -loglevel error -f lavfi -i 'testsrc2=size=720x576:rate=25' -t 3 -c:v mpeg2video -pix_fmt yuv422p -g 1 -b:v 50000000 -minrate 50000000 -maxrate 50000000 -bufsize 2000000 -f mxf $sample
           if ($LASTEXITCODE -ne 0) { throw 'MXF fixture generation failed' }
-          "THUMB_DECODER=$decoder" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force obj/media,bin/Release | Out-Null
+          $tools = Split-Path $decoder
+          $hashes = foreach ($name in @('ffmpeg.exe','ffprobe.exe')) {
+            $source = Join-Path $tools $name
+            Copy-Item $source obj/media/
+            (Get-FileHash $source -Algorithm SHA256).Hash
+          }
+          $hashes | Set-Content obj/media/tools.sha256 -Encoding ascii
+          $license = Get-ChildItem (Split-Path $tools) -File -Filter 'LICENSE*' | Select-Object -First 1
+          if (!$license) { throw 'Missing FFmpeg license' }
+          Copy-Item $license.FullName bin/Release/FFmpeg-LICENSE.txt
           "THUMB_SAMPLE=$sample" >> $env:GITHUB_ENV
+      - name: Compile and test
+        shell: pwsh
+        run: |
+          $refs = Join-Path $PWD '.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build\.NETFramework\v4.0'
+          msbuild AirSpeedFTP.csproj /p:EmbedMediaTools=true /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild AirSpeedFTP.Tests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild AirSpeedFTP.UiTests.csproj /t:Rebuild /p:Configuration=Release /p:FrameworkPathOverride="$refs" /p:TargetFrameworkRootPath="$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\bin\Release\AirSpeedFTP.Tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item config.example.xml bin\Release\
+          Copy-Item README.md bin\Release\
+          Compress-Archive -Path bin\Release\AirSpeedFTP.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml,bin\Release\FFmpeg-LICENSE.txt -DestinationPath AirSpeedFTP.zip
+      - name: Validate embedded tools in the built application
+        shell: powershell
+        run: ./tests/embedded.ps1
+      - name: Render and verify MXF with FFmpeg 4.4.1
+        shell: pwsh
+        run: |
+          & .\bin\Release\AirSpeedFTP.Tests.exe render $env:THUMB_DECODER $env:RENDER_CLIP $env:RENDER_PORTRAIT $env:RENDER_BG
+          if ($LASTEXITCODE) { throw 'Portrait and multi-track render failed' }
+          & .\bin\Release\AirSpeedFTP.Tests.exe render $env:THUMB_DECODER $env:RENDER_CLIP $env:THUMB_SAMPLE $env:RENDER_BG
+          if ($LASTEXITCODE) { throw 'Silent source render failed' }
+          ./tests/parity.ps1
       - name: FTP and API integration with synthetic fixtures
         shell: pwsh
         run: |
@@ -85,6 +113,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
+            & .\bin\Release\AirSpeedFTP.Tests.exe publication
+            if ($LASTEXITCODE) { throw 'Publication API failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe publish $env:THUMB_DECODER $env:RENDER_CLIP
+            if ($LASTEXITCODE) { throw 'Publication UI failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }

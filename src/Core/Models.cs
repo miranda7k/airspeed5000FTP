@@ -22,6 +22,9 @@ namespace AirSpeed {
    lock(gate){Check();activeAbort=abort;}
    try{Check();operation();Check();}catch{Check();throw;}finally{lock(gate){activeAbort=null;}}
   }
+  public Action<string> Stage;
+  public Action<long> Memory;
+  public void Report(string stage){Check();if(Stage!=null)Stage(stage);}
   public Action<long,long> Progress;
   public void Check(){if(Cancelled)throw new OperationCanceledException();}
  }
