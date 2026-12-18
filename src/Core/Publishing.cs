@@ -49,6 +49,9 @@ namespace AirSpeed {
  public class SourceMedia {
   public string Path;
   public double Seconds;
+  public long FramesAt(OutputProfile p){
+   return Math.Max(1L,(long)Math.Round(Seconds*p.Frames/p.Scale,MidpointRounding.AwayFromZero));
+  }
   public int Width,Height,Channels;
   public string Codec,PixelFormat,FieldOrder;
   public List<int> Tracks=new List<int>();

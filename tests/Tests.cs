@@ -4,6 +4,18 @@ using System.IO;
 using AirSpeed;
 class Tests {
  static int count;
+ static int Parity(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
+  TransferControl token=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="PARITY",Left=1,Right=2};
+  foreach(string file in new[]{args[2],args[3],args[4]})job.Inputs.Add(renderer.Source(file,token));
+  string output=renderer.Render(job,token);
+  try{
+   File.Copy(output,args[5]);
+   Check(Math.Abs(renderer.Source(output,token).Seconds*30000/1001-104)<=1,"32+34+38 quadros");
+  }finally{File.Delete(output);Directory.Delete(Path.GetDirectoryName(output));}
+  return 0;
+ }
  static int RecoveryTest(string[] args){
   FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
   TransferControl token=new TransferControl();
@@ -136,6 +148,7 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
+  if(args.Length==6&&args[0]=="parity")return Parity(args);
   if(args.Length==4&&args[0]=="recovery")return RecoveryTest(args);
   if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);

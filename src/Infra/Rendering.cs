@@ -62,6 +62,8 @@ namespace AirSpeed {
    Backdrop b=job.Template;
    SourceMedia m=job.Inputs[0];
    int w=b==null?p.Width:b.W,h=b==null?p.Height:b.H;
+   long frames=m.FramesAt(p);
+   long samples=(long)Math.Round((double)frames*p.Scale*p.Rate/p.Frames);
    string fields=(2*p.Frames)+"/"+p.Scale;
    int threads=conservative?1:2;
    int decodeThreads=conservative||m.Width>1920||m.Height>1920?1:2;
@@ -82,14 +84,14 @@ namespace AirSpeed {
      (conservative?"fps="+fields:"loop=loop=-1:size=1:start=0")+"[bg];"+
      "[bg][fit]overlay="+b.X+"+("+w+"-w)/2:"+b.Y+"+("+h+"-h)/2:shortest=1:format=yuv422");
    }
-   graph.Append(",format="+p.Pixel+",tinterlace=mode=interleave_top,setfield=tff[out];");
+   graph.Append(",format="+p.Pixel+",tpad=stop_mode=clone:stop=4,tinterlace=mode=interleave_top,fps="+p.Frames+"/"+p.Scale+",trim=end_frame="+frames+",setfield=tff[out];");
    if(m.Channels==0)graph.Append("anullsrc=r="+p.Rate+":cl=stereo");
    else if(m.Channels==1)graph.Append("[0:a:0]pan=stereo|c0=c0|c1=c0");
    else {
     graph.Append(Channel(m,0,job.Left)+"[left];"+Channel(m,0,job.Right)+"[right];");
     graph.Append("[left][right]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR");
    }
-   graph.Append(",aresample="+p.Rate+",apad,atrim=duration="+m.Seconds.ToString("0.######",CultureInfo.InvariantCulture)+",asetpts=PTS-STARTPTS[a]");
+   graph.Append(",aresample="+p.Rate+",apad,atrim=end_sample="+samples+",asetpts=N/SR/TB[a]");
    return args+"-filter_complex "+Quote(graph.ToString())+" -map [out] -map [a] -map_metadata -1 -c:v "+p.Video+
     " -threads:v "+threads+" -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -sc_threshold 1000000000 -top 1 -r "+p.Frames+"/"+p.Scale+
     " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
