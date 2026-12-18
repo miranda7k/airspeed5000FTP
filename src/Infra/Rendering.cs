@@ -103,6 +103,16 @@ namespace AirSpeed {
   }
   readonly string catalog=Path.Combine(DirectoryPath,"templates.xml");
   public List<Backdrop> Load(){return File.Exists(catalog)?Read<List<Backdrop>>(catalog):new List<Backdrop>();}
+  public static string Import(Backdrop item,OutputProfile profile){
+   item.Validate(profile);
+   string folder=Path.Combine(DirectoryPath,"templates");
+   Directory.CreateDirectory(folder);
+   string extension=Path.GetExtension(item.ImagePath).ToLowerInvariant();
+   if(extension!=".jpg"&&extension!=".jpeg"&&extension!=".png"&&extension!=".bmp")throw new InvalidDataException("Use PNG, JPEG ou BMP.");
+   string target=Path.Combine(folder,Guid.NewGuid().ToString("N")+extension);
+   File.Copy(item.ImagePath,target);
+   return target;
+  }
   public void Save(List<Backdrop> items){
    Directory.CreateDirectory(DirectoryPath);
    string temp=catalog+"."+Guid.NewGuid().ToString("N");

@@ -138,6 +138,15 @@ class Tests {
    stages.Clear();
    if(i==1)job.Inputs.Add(job.Inputs[0]);
    if(i==1)job.Template=new Backdrop{Name="Sintético",ImagePath=args[4],X=40,Y=40,W=1280,H=720};
+   if(job.Template!=null){
+    string tempImage=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".png");
+    File.Copy(args[4],tempImage);
+    job.Template.ImagePath=tempImage;
+    job.Template.ImagePath=PublishFiles.Import(job.Template,job.Profile);
+    File.Move(tempImage,tempImage+".moved");
+    Check(File.Exists(job.Template.ImagePath),"fundo independente da origem");
+    File.Delete(tempImage+".moved");
+   }
    string file=renderer.Render(job,control);
    try{
     double duration=renderer.Source(file,control).Seconds;
@@ -148,7 +157,7 @@ class Tests {
     for(int index=0;index<countInputs;index++)Check(stages[index].Contains((index+1)+"/"+countInputs)&&stages[index].Contains(Path.GetFileName(job.Inputs[index].Path)),"clipe ativo");
     Check(Directory.GetFiles(Path.GetDirectoryName(file)).Length==2,"limpeza");
     Console.WriteLine("Clipes: "+countInputs+" • pico amostrado: "+peak/1048576+" MiB");
-   }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));}
+   }finally{WorkFolders.Remove(Path.GetDirectoryName(file),Path.GetFileName(file));if(job.Template!=null)File.Delete(job.Template.ImagePath);}
   }
   Console.WriteLine("MXF sintético com e sem template aprovado");return 0;
  }

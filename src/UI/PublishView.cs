@@ -147,7 +147,10 @@ namespace AirSpeed {
   }
   void PreviewBackground(){
    try{DrawBackground(backdrop,templates.SelectedItem as Backdrop);}
-   catch(Exception ex){publishStatus.Text="Imagem indisponível: "+ex.Message;}
+   catch(Exception ex){
+    publishStatus.Text="Imagem indisponível. Use Novo / editar fundo para reimportar. "+ex.Message;
+    if(Visible&&!publishing&&Theme.Message("Imagem indisponível. Abrir editor para reimportar?","Fundos",MessageBoxButtons.YesNo)==DialogResult.Yes)EditBackdrop();
+   }
   }
   void EditBackdrop(){
    OutputProfile p=PublishFiles.LoadProfile(Profile);
@@ -179,7 +182,9 @@ namespace AirSpeed {
       if(Theme.Message("Substituir fundo "+item.Name+"?","Fundos",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
       items[index]=item;
      }else items.Add(item);
-     catalog.Save(items);LoadTemplates(item.Name);dialog.Close();
+     item.ImagePath=PublishFiles.Import(item,p);
+     try{catalog.Save(items);}catch{File.Delete(item.ImagePath);throw;}
+     LoadTemplates(item.Name);dialog.Close();
     });
     Theme.Apply(dialog);dialog.ShowDialog(this);if(image.Image!=null)image.Image.Dispose();
    }
