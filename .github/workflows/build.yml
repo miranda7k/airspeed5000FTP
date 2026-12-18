@@ -17,6 +17,13 @@ jobs:
         run: |
           nuget install Microsoft.NETFramework.ReferenceAssemblies.net40 -Version 1.0.3 -OutputDirectory .references -NonInteractive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Run build.bat with .NET Framework MSBuild
+        shell: pwsh
+        run: |
+          $env:TargetFrameworkRootPath = "$PWD\.references\Microsoft.NETFramework.ReferenceAssemblies.net40.1.0.3\build"
+          $env:FrameworkPathOverride = "$env:TargetFrameworkRootPath\.NETFramework\v4.0"
+          .\build.bat
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Prepare verified FFmpeg and ffprobe
         shell: pwsh
         run: |
@@ -59,6 +66,14 @@ jobs:
       - name: Validate embedded tools in the built application
         shell: powershell
         run: ./tests/embedded.ps1
+      - name: Render and verify MXF with FFmpeg 4.4.1
+        shell: pwsh
+        run: |
+          & .\bin\Release\AirSpeedFTP.Tests.exe render $env:THUMB_DECODER $env:RENDER_CLIP $env:RENDER_PORTRAIT $env:RENDER_BG
+          if ($LASTEXITCODE) { throw 'Portrait and multi-track render failed' }
+          & .\bin\Release\AirSpeedFTP.Tests.exe render $env:THUMB_DECODER $env:RENDER_CLIP $env:THUMB_SAMPLE $env:RENDER_BG
+          if ($LASTEXITCODE) { throw 'Silent source render failed' }
+          ./tests/parity.ps1
       - name: FTP and API integration with synthetic fixtures
         shell: pwsh
         run: |
@@ -98,6 +113,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
+            & .\bin\Release\AirSpeedFTP.Tests.exe publication
+            if ($LASTEXITCODE) { throw 'Publication API failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe publish $env:THUMB_DECODER $env:RENDER_CLIP
+            if ($LASTEXITCODE) { throw 'Publication UI failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }

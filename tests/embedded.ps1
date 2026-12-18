@@ -24,8 +24,10 @@ $background = Join-Path $env:RUNNER_TEMP 'synthetic-background.png'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare video' }
 & $encoder -nostdin -v error -f lavfi -i 'color=red:size=1920x1080' -frames:v 1 $background
 if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare background' }
-& .\bin\Release\AirSpeedFTP.Tests.exe render $encoder $clip $sample $background
-if ($LASTEXITCODE -ne 0) { throw 'Sequential rendering failed' }
+$portrait = Join-Path $env:RUNNER_TEMP 'portrait.mp4'
+& $encoder -nostdin -v error -f lavfi -i 'testsrc2=s=360x640:r=60000/1001' -f lavfi -i sine=frequency=800 -f lavfi -i sine=frequency=400 -map 0:v -map 1:a -map 2:a -t 1 -threads 2 $portrait
+if ($LASTEXITCODE) { throw 'Cannot prepare portrait' }
+"RENDER_CLIP=$clip","RENDER_BG=$background","RENDER_PORTRAIT=$portrait" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
 # Exercise the low-memory command with the exact bundled Windows executables.
 $renderer = New-Object AirSpeed.FfmpegRenderer -ArgumentList $encoder
