@@ -76,7 +76,7 @@ jobs:
           $d = Join-Path $env:RUNNER_TEMP 'render'
           $p = Start-Process .\bin\Release\AirSpeedFTP.UiTests.exe -ArgumentList @('screenshot', $env:THUMB_DECODER, (Join-Path $PWD 'montar-windows.png'), "`"$d\a video.mp4`"", "`"$d\b.mp4`"") -PassThru -Wait
           if (-not (Test-Path montar-windows.png)) { throw "No screenshot (exit $($p.ExitCode))" }
-          "SHOT-BEGIN"; [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PWD 'montar-windows.png'))); "SHOT-END"
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $PWD 'montar-windows.png'))); for ($i = 0; $i -lt $b.Length; $i += 3000) { 'SHOT ' + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) }
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
