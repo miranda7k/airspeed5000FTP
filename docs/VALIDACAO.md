@@ -113,3 +113,13 @@ Linux, Mono 6.12, Xvfb, FFmpeg/ffprobe 7.1.5 e pyftpdlib 2.2.0. Compilação Rel
 * Com uma instância nova de `python tests/fixtures/server.py` e Xvfb disponível, execute `bash tests/render.sh --publish`. A UI rejeitou perfil somente leitura. GetClipList/GetClipData identificaram VIDEO0_88 preexistente e o prazo expirou sem falso positivo. A confirmação automatizada conferiu destino e nome, o upload passou pela fila, o histórico foi escrito e SYNTH01 apareceu como 0_9901. Essa associação é exclusiva da fixture sintética. Reinicie a fixture para repetir.
 
 Faltam Windows 7, build.bat e Actions no Windows, distribuição portátil de FFmpeg/ffprobe usada em produção, caminhos UNC com permissões reais, teste com imagens da emissora, referência MXF aceita, níveis e canais do áudio, importação FTP e playout físico. Seguir [o roteiro de pesquisa](PESQUISA.md). Interplay, proxy e MOS permanecem sem implementação.
+
+## v0.5.0 • Montar e Publicar: timeline, prévia e conversão por trechos
+
+Compilado com C# 4 contra as referências oficiais net40 (Mono `mcs -langversion:4`). Passaram 162 testes unitários, 66 verificações API/MLSD, 17 FTP, 8 de thumbnail e os sete smokes gráficos em Mono/Xvfb (integration, live, auth, automation-recovery, clip-info, queue, thumbnail), além do smoke de publicação ponta a ponta pela nova timeline (montagem, FTP e novo ID `0_9901`).
+
+Novos casos: plano por trecho (escala antes da cadência, GOP fechado, áudio ancorado ao relógio do vídeo), 60p como campos reais, 1080i59,94 TFF sem reescala, BFF recomposto, entrada/saída, 12 vídeos sem deriva de amostras, recusa acima de 60, lista do concat com apóstrofo, leitura de VFR/rotação/HLG/offset de áudio de um iPhone a partir do XML do ffprobe. `render` monta quatro trechos (um cortado, um em retrato com duas faixas) com e sem fundo, valida o MXF e reproduz a prévia até o fim, em ordem, em tempo real, com medidor e pausa.
+
+Medições com FFmpeg 6.1 em 4 núcleos: três fontes 4K HEVC 10 bits (30 s) passaram de 20,6 s e 1,36 GB de pico para cerca de 15,7 s e 523 MB por processo, constante; seis fontes mistas (47,5 s de programa) levaram 18,4 s com 2 processos. Fonte com áudio 278 ms atrasado: desvio entre flash e bipe de 281 ms no plano antigo e 3 ms no novo.
+
+Não verificado nesta sessão: FFmpeg 4.4.1 portátil (o passo novo do workflow Windows cobre render, junção e prévia com ele), saída de som winmm real (o Linux usa o relógio do sistema), Windows 7, fontes de iPhone reais e aceitação do MXF juntado pelo AirSpeed.

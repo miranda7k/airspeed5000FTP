@@ -8,26 +8,65 @@ using System.Windows.Forms;
 namespace AirSpeed {
  // Keep the standard tab keyboard/navigation behavior, but paint its entire surface.
  class DarkTabs:TabControl {
+  // The underline slides between tabs instead of jumping.
+  readonly Ease x=new Ease(.07),w=new Ease(.07);bool placed;
   public DarkTabs(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
-  protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Theme.Background);for(int i=0;i<TabCount;i++){Rectangle bounds=GetTabRect(i);bool selected=i==SelectedIndex;using(Brush brush=new SolidBrush(selected?Theme.Surface:Theme.Background))e.Graphics.FillRectangle(brush,bounds);TextRenderer.DrawText(e.Graphics,TabPages[i].Text,Font,bounds,selected?Theme.Text:Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);if(selected)using(Pen pen=new Pen(Theme.Accent,3))e.Graphics.DrawLine(pen,bounds.Left,bounds.Bottom-2,bounds.Right,bounds.Bottom-2);}}
+  protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Slide();}
+  protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);placed=false;Invalidate();}
+  void Slide(){
+   if(SelectedIndex<0||SelectedIndex>=TabCount)return;
+   Rectangle r=GetTabRect(SelectedIndex);x.Target=r.Left;w.Target=r.Width;
+   if(!placed){x.Value=x.Target;w.Value=w.Target;placed=true;Invalidate();return;}
+   Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=x.Step(dt)|w.Step(dt);Invalidate();return more;});
+  }
+  protected override void OnPaint(PaintEventArgs e){
+   e.Graphics.Clear(Theme.Background);
+   if(!placed)Slide();
+   for(int i=0;i<TabCount;i++){
+    Rectangle bounds=GetTabRect(i);bool selected=i==SelectedIndex;
+    TextRenderer.DrawText(e.Graphics,TabPages[i].Text,Font,bounds,selected?Theme.Text:Theme.Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+   }
+   if(TabCount>0){
+    Rectangle first=GetTabRect(0);
+    using(Pen line=new Pen(Theme.Hairline))e.Graphics.DrawLine(line,0,first.Bottom-1,Width,first.Bottom-1);
+    using(Brush accent=new SolidBrush(Theme.Accent))e.Graphics.FillRectangle(accent,(float)x.Value+10,first.Bottom-3,(float)Math.Max(0,w.Value-20),2.5f);
+   }
+  }
  }
  class DarkProgress:Control {
-  int value,phase;ProgressBarStyle style;readonly Timer timer=new Timer();
-  public DarkProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);timer.Interval=50;timer.Tick+=delegate{phase=(phase+6)%Math.Max(1,Width);Invalidate();};}
-  public int Value{get{return value;}set{this.value=Math.Max(0,Math.Min(100,value));Invalidate();}}
+  int value,phase;ProgressBarStyle style;readonly Timer timer=new Timer();readonly Ease shown=new Ease(.12);
+  public DarkProgress(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);timer.Interval=30;timer.Tick+=delegate{phase=(phase+5)%Math.Max(1,Width+60);Invalidate();};}
+  public int Value{get{return value;}set{int next=Math.Max(0,Math.Min(100,value));if(next<this.value)shown.Value=next;this.value=next;shown.Target=next;Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=shown.Step(dt);Invalidate();return more;});}}
   public ProgressBarStyle Style{get{return style;}set{style=value;if(value==ProgressBarStyle.Marquee)timer.Start();else timer.Stop();Invalidate();}}
-  protected override void OnPaint(PaintEventArgs e){e.Graphics.Clear(Theme.Background);Rectangle bounds=new Rectangle(0,Math.Max(0,Height/2-3),Width,6);using(Brush brush=new SolidBrush(Theme.Surface))e.Graphics.FillRectangle(brush,bounds);Rectangle fill=bounds;fill.Width=style==ProgressBarStyle.Marquee?Math.Min(60,Width):Width*value/100;fill.X=style==ProgressBarStyle.Marquee?phase:0;using(Brush brush=new SolidBrush(Theme.Accent))e.Graphics.FillRectangle(brush,fill);}
+  protected override void OnPaint(PaintEventArgs e){
+   Color back=Ink.BackOf(this);e.Graphics.Clear(back);e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   RectangleF bounds=new RectangleF(0,Math.Max(0,Height/2-3),Width,6);
+   Ink.Fill(e.Graphics,bounds,3,Theme.Well);
+   RectangleF fill=bounds;
+   if(style==ProgressBarStyle.Marquee){fill.Width=Math.Min(60,Width);fill.X=phase-60;}else fill.Width=(float)(Width*shown.Value/100);
+   if(fill.Width>=1){e.Graphics.SetClip(bounds);Ink.Fill(e.Graphics,fill,3,Theme.Accent);e.Graphics.ResetClip();}
+  }
   protected override void Dispose(bool disposing){if(disposing)timer.Dispose();base.Dispose(disposing);}
  }
  static class Theme {
   public static readonly Color Background=Color.FromArgb(17,22,30), Surface=Color.FromArgb(25,33,45), Text=Color.FromArgb(228,235,245), Muted=Color.FromArgb(155,171,193), Accent=Color.FromArgb(66,155,220);
+  // Neutral graphite steps and a single accent. Status colours are reserved for state, never decoration.
+  public static readonly Color Raised=Color.FromArgb(34,44,58), RaisedHover=Color.FromArgb(44,57,74), Border=Color.FromArgb(52,65,84), BorderHover=Color.FromArgb(76,94,118),
+   Hairline=Color.FromArgb(37,47,62), Well=Color.FromArgb(11,15,21), AccentHover=Color.FromArgb(92,174,234),
+   Danger=Color.FromArgb(222,84,76), DangerText=Color.FromArgb(240,146,138), Success=Color.FromArgb(72,182,122), Warning=Color.FromArgb(232,176,66);
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr handle,string app,string id);
   static readonly HashSet<Control> styled=new HashSet<Control>();
+  static readonly HashSet<Control> kept=new HashSet<Control>();
+  // Colours set on this control are intentional (muted hints, status text): Apply leaves them alone.
+  public static T Keep<T>(T control) where T:Control{kept.Add(control);control.Disposed+=delegate{kept.Remove(control);};return control;}
   [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr handle,int attribute,ref int value,int size);
   public static Image Logo(){Stream stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("AirSpeed.sbt.png");if(stream==null)return null;using(stream)using(Image image=Image.FromStream(stream))return new Bitmap(image);}
   public static void Apply(Control control){
-   control.BackColor=control is TextBox||control is ListView||control is TreeView||control is ListBox||control is ComboBox?Surface:Background;control.ForeColor=Text;
-   Button button=control as Button;if(button!=null){button.FlatStyle=FlatStyle.Flat;button.BackColor=Surface;button.FlatAppearance.BorderColor=Color.FromArgb(49,63,82);button.FlatAppearance.MouseOverBackColor=Color.FromArgb(39,63,87);}
+   bool field=control is TextBox||control is ListView||control is TreeView||control is ListBox||control is ComboBox||control is NumericUpDown;
+   bool card=false;for(Control c=control;c!=null;c=c.Parent)if(c is Card){card=true;break;}
+   // Inside a card the surface steps up one level, and inputs step up again.
+   if(!kept.Contains(control)){control.BackColor=field?(card?Raised:Surface):card?Surface:Background;control.ForeColor=Text;}
+   Button button=control is FlatButton?null:control as Button;if(button!=null){button.FlatStyle=FlatStyle.Flat;button.BackColor=Surface;button.FlatAppearance.BorderColor=Color.FromArgb(49,63,82);button.FlatAppearance.MouseOverBackColor=Color.FromArgb(39,63,87);}
    CheckBox check=control as CheckBox;if(check!=null)check.FlatStyle=FlatStyle.Flat;
    TextBox input=control as TextBox;if(input!=null)input.BorderStyle=BorderStyle.FixedSingle;
    if(styled.Add(control)){

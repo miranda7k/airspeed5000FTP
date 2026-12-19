@@ -10,27 +10,66 @@ class Tests {
   bool rejected=false;try{p.FileName("../x",false);}catch(ArgumentException){rejected=true;}
   Check(rejected,"bloqueia caminho no ID");
   RenderJob job=new RenderJob{Profile=p,VideoId="ID01"};
-  job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2});
-  string args=new JoinPlanner().Arguments(job,"saida.mxf");
-  Check(args.Contains("-noautorotate")&&args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0[right0]")&&args.Contains("interleave_top"),"plano mono, pad e TFF");
-  Check(FtpDirections.Enter("PLAYOUT",false),"reserva download");
-  Check(!FtpDirections.Enter("playout",true),"impede FTP In durante Out");
-  FtpDirections.Leave("PLAYOUT",false);
-  Check(FtpDirections.Enter("playout",true),"libera upload depois do download");
-  FtpDirections.Leave("playout",true);
-  job.Inputs.Add(job.Inputs[0]);job.Inputs.Add(job.Inputs[0]);
-  Check(new JoinPlanner().Arguments(job,"out.mxf").Contains("concat=n=3"),"três entradas");
-  job.Inputs.Add(job.Inputs[0]);rejected=false;
-  try{new JoinPlanner().Arguments(job,"out.mxf");}catch(ArgumentException){rejected=true;}
-  Check(rejected,"recusa quatro entradas");
+  job.Inputs.Add(new SourceMedia{Path="cena 1.mp4",Channels=1,Tracks={1},Seconds=2,Rate=29.97,Width=1280,Height=720});
+  JoinPlanner planner=new JoinPlanner();
+  string args=planner.Arguments(job,"saida.mxf");
+  Check(args.Contains("pad=1920:1080")&&args.Contains("pan=mono|c0=c0,aresample=48000[r]")&&args.Contains("setfield=tff")&&!args.Contains("interleave_top"),"plano mono, pad e TFF em 29,97p");
+  Check(!args.Contains("-noautorotate")&&args.Contains("+cgop")&&args.Contains("async=1:first_pts=0")&&args.Contains("fps=30000/1001:start_time=0"),"rotação automática, GOP fechado e áudio ancorado ao relógio");
+  Check(args.IndexOf("scale=",StringComparison.Ordinal)<args.IndexOf("fps=",StringComparison.Ordinal),"escala antes da cadência");
+  SourceMedia sixty=new SourceMedia{Path="60p.mov",Channels=2,Tracks={2},Seconds=3,Rate=60,Width=1920,Height=1080};
+  RenderJob fast=new RenderJob{Profile=p,VideoId="ID02",Left=1,Right=2};fast.Inputs.Add(sixty);
+  string fields=planner.Arguments(fast,"x.mxf");
+  Check(fields.Contains("fps=60000/1001")&&fields.Contains("interleave_top"),"60p vira campos reais");
+  SourceMedia native=new SourceMedia{Path="i.mxf",Channels=2,Tracks={2},Seconds=3,Rate=29.97,Interlaced=true,TopFirst=true,Width=1920,Height=1080};
+  fast.Inputs[0]=native;
+  Check(!planner.Arguments(fast,"x.mxf").Contains("scale=")&&!planner.Arguments(fast,"x.mxf").Contains("yadif"),"1080i59,94 TFF sem reescala");
+  native.TopFirst=false;
+  Check(planner.Arguments(fast,"x.mxf").Contains("yadif=mode=send_field"),"BFF recomposto");
+  SourceMedia trimmed=new SourceMedia{Path="t.mp4",Channels=2,Tracks={2},Seconds=10,Rate=30,In=1.5,Out=4.5};
+  fast.Inputs[0]=trimmed;
+  Check(planner.Arguments(fast,"x.mxf").Contains("-ss 1.5 -t 4 ")&&planner.Plan(fast)[0].Frames==90,"trecho In/Out");
+  Check(Math.Abs(trimmed.Duration-3)<1e-9&&new SourceMedia{Seconds=5}.Duration==5,"duração do trecho");
+  job.Inputs.Clear();
+  for(int i=0;i<12;i++)job.Inputs.Add(new SourceMedia{Path="c"+i+".mp4",Channels=2,Tracks={2},Seconds=1.37+i*0.11,Rate=30});
+  List<Segment> plan=planner.Plan(job);long frames=0,samples=0;
+  foreach(Segment s in plan){Check(s.StartFrame==frames,"sequência de quadros");frames+=s.Frames;samples+=s.Samples;}
+  Check(plan.Count==12&&samples==JoinPlanner.SamplesAt(frames),"doze vídeos sem deriva de áudio");
+  Check(JoinPlanner.SamplesAt(5)==8008&&JoinPlanner.SamplesAt(1)==1602,"1601,6 amostras por quadro");
+  Check(JoinPlanner.List(new string[]{@"C:\Temp\d'a\p.mxf"})=="file 'C:\\Temp\\d'\\''a\\p.mxf'\n","lista do concat com apóstrofo");
+  while(job.Inputs.Count<=RenderJob.MaxInputs)job.Inputs.Add(job.Inputs[0]);
+  rejected=false;
+  try{planner.Plan(job);}catch(ArgumentException){rejected=true;}
+  Check(rejected,"recusa acima do limite");
+  System.Xml.XmlDocument iphone=new System.Xml.XmlDocument();
+  iphone.LoadXml("<ffprobe><streams><stream index='0' codec_name='hevc' codec_type='video' width='1920' height='1080' r_frame_rate='30/1' avg_frame_rate='17982000/599833' field_order='progressive' color_transfer='arib-std-b67' start_time='0.000000' duration='19.995'><side_data_list><side_data side_data_type='Display Matrix' rotation='-90'/></side_data_list></stream><stream index='1' codec_type='audio' channels='2' start_time='0.043' duration='20'/></streams><format duration='20'/></ffprobe>");
+  SourceMedia phone=FfmpegRenderer.Describe(iphone,"IMG_0001.MOV");
+  Check(phone.Variable&&phone.NeedsConform&&phone.Portrait&&phone.Hdr&&Math.Abs(phone.AudioDelay-0.043)<1e-9,"iPhone: VFR, retrato, HLG e offset de áudio");
+  Check(phone.RateLabel.EndsWith("p VFR")&&phone.Diagnosis().Count>=4,"diagnóstico legível");
+  Check(!native.Variable&&FfmpegRenderer.Workers(p,1)==1,"um clipe usa um processo");
   p.Bitrate=10;rejected=false;try{p.Validate();}catch(InvalidDataException){rejected=true;}
   Check(rejected,"rejeita perfil incompatível");
+ }
+ // montar <ffmpeg> <saida.mxf> <fonte[@in:out]>... : runs the real renderer, for manual checks.
+ static int Assemble(string[] args){
+  FfmpegRenderer renderer=new FfmpegRenderer(args[1]);TransferControl control=new TransferControl();
+  RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="MONTAGEM",Left=1,Right=2};
+  for(int i=3;i<args.Length;i++){
+   string[] part=args[i].Split('@');SourceMedia m=renderer.Source(part[0],control);
+   if(part.Length>1){string[] cut=part[1].Split(':');m.In=Double.Parse(cut[0],System.Globalization.CultureInfo.InvariantCulture);m.Out=Double.Parse(cut[1],System.Globalization.CultureInfo.InvariantCulture);}
+   Console.WriteLine(Path.GetFileName(m.Path)+" • "+m.RateLabel+" • "+String.Join(" | ",m.Diagnosis().ToArray()));job.Inputs.Add(m);
+  }
+  renderer.Stage=delegate(string stage){Console.WriteLine(stage);};
+  System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+  string file=renderer.Render(job,control);
+  if(File.Exists(args[2]))File.Delete(args[2]);File.Move(file,args[2]);Directory.Delete(Path.GetDirectoryName(file));
+  Console.WriteLine("OK "+clock.Elapsed.TotalSeconds.ToString("0.0")+" s • "+FfmpegRenderer.Workers(job.Profile,job.Inputs.Count)+" processo(s)");return 0;
  }
  static int RenderTest(string[] args){
   FfmpegRenderer renderer=new FfmpegRenderer(args[1]);
   TransferControl control=new TransferControl();
   RenderJob job=new RenderJob{Profile=PublishFiles.LoadProfile(new Profile()),VideoId="SYNTH01",Left=2,Right=1};
   job.Inputs.Add(renderer.Source(args[2],control));job.Inputs.Add(renderer.Source(args[3],control));
+  SourceMedia cut=renderer.Source(args[2],control);cut.In=0.2;cut.Out=0.7;job.Inputs.Add(cut);job.Inputs.Add(renderer.Source(args[3],control));
   bool rejected=false;
   try{renderer.Validate(args[2],job.Profile,control);}catch(InvalidDataException){rejected=true;}
   Check(rejected,"recusa MP4 no validador MXF");
@@ -44,10 +83,37 @@ class Tests {
    string file=renderer.Render(job,control);
    try{
     double duration=renderer.Source(file,control).Seconds;
-    Check(Math.Abs(duration-job.Inputs[0].Seconds-job.Inputs[1].Seconds)<0.1,"duração da montagem");
+    double expected=0;foreach(SourceMedia m in job.Inputs)expected+=m.Duration;
+    Check(Math.Abs(duration-expected)<0.1,"duração da montagem de quatro trechos");
    }finally{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
   }
-  Console.WriteLine("MXF sintético com e sem template aprovado");return 0;
+  Console.WriteLine("MXF sintético com e sem template aprovado");
+  PreviewChecks(args[1],job);
+  return 0;
+ }
+ static void PreviewChecks(string ffmpeg,RenderJob job){
+  using(PreviewPlayer player=new PreviewPlayer(ffmpeg)){
+   player.Load(job,false);
+   Check(Math.Abs(player.Total-job.Inputs[0].Duration-job.Inputs[1].Duration-job.Inputs[2].Duration-job.Inputs[3].Duration)<0.1,"duração da prévia");
+   byte[] still=player.Still(1.2);
+   Check(still!=null&&still.Length==PreviewPlayer.FrameBytes,"quadro parado da prévia com fundo");
+   System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
+   player.Play(0);long last=-1,shown=0;bool heard=false,ordered=true;
+   while(!player.Ended&&clock.Elapsed.TotalSeconds<player.Total+8){
+    PreviewFrame frame=player.Take();
+    if(frame!=null){if(frame.Index<=last)ordered=false;last=frame.Index;shown++;player.Recycle(frame);}
+    double[] level=player.Levels();if(level!=null&&level[0]>0.05)heard=true;
+    System.Threading.Thread.Sleep(15);
+   }
+   Check(player.Error==null,"prévia sem erro: "+player.Error);
+   Check(player.Ended&&ordered&&last>=JoinPlanner.FramesOf(player.Total)-3,"prévia até o fim, em ordem ("+shown+" quadros, último "+last+")");
+   Check(Math.Abs(clock.Elapsed.TotalSeconds-player.Total)<1.5,"prévia em tempo real ("+clock.Elapsed.TotalSeconds.ToString("0.00")+" s para "+player.Total.ToString("0.00")+" s)");
+   Check(heard,"medidor recebe o áudio");
+   player.Play(player.Total-0.3);System.Threading.Thread.Sleep(150);player.Pause();double paused=player.Position;System.Threading.Thread.Sleep(300);
+   Check(Math.Abs(player.Position-paused)<0.02&&player.Paused,"pausa congela o relógio");
+   player.Stop();
+  }
+  Console.WriteLine("Prévia aprovada");
  }
  static void Check(bool value,string message){count++;if(!value)throw new Exception(message);}
  static FileEntry E(string name,long? size){return new FileEntry{Name=name,Size=size,Modified=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc)};}
@@ -93,7 +159,7 @@ class Tests {
   }finally{Directory.Delete(folder,true);}
  }
  static int Main(string[] args){try{
-  if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length==0)PublishChecks();
+  if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);

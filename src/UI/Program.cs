@@ -8,7 +8,7 @@ using System.IO;
 using System.Windows.Forms;
 namespace AirSpeed {
  static class Program {
-  public const string Version="0.4.0";
+  public const string Version="0.5.0";
   [STAThread]static void Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
  }
  class MainForm:Form {
@@ -22,7 +22,7 @@ namespace AirSpeed {
   }
   void Connect(Profile profile){foreach(TabPage page in tabs.TabPages)if(((ServerView)page.Controls[0]).Profile==profile){tabs.SelectedTab=page;return;}empty.Visible=false;TabPage tab=new TabPage(profile.Name);ServerView view=new ServerView(profile,delegate{settings.Save();});view.Dock=DockStyle.Fill;tab.Controls.Add(view);Theme.Apply(tab);tabs.TabPages.Add(tab);tabs.SelectedTab=tab;view.RefreshFiles(profile.FtpPath,null);}
   void Disconnect(){if(tabs.SelectedTab==null)return;ServerView view=(ServerView)tabs.SelectedTab.Controls[0];if(view.Busy||view.HasQueue){Theme.Message("Cancele a fila e aguarde a operação desta aba.");return;}TabPage page=tabs.SelectedTab;tabs.TabPages.Remove(page);page.Dispose();empty.Visible=tabs.TabCount==0;}
-  void ConnectSelected(){using(Form f=new Form{Text="Conectar servidor",Size=new Size(400,180),StartPosition=FormStartPosition.CenterParent}){ComboBox list=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};foreach(Profile p in settings.Profiles)list.Items.Add(p);if(list.Items.Count>0)list.SelectedIndex=0;f.Controls.Add(list);Button b=new Button{Text="Conectar",Dock=DockStyle.Bottom,Height=36};f.Controls.Add(b);b.Click+=delegate{if(list.SelectedItem!=null){Connect((Profile)list.SelectedItem);f.Close();}};Theme.Apply(f);f.ShowDialog(this);}}
+  void ConnectSelected(){using(Form f=new Form{Text="Conectar servidor",Size=new Size(400,180),StartPosition=FormStartPosition.CenterParent}){ComboBox list=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};foreach(Profile p in settings.Profiles)list.Items.Add(p);if(list.Items.Count>0)list.SelectedIndex=0;f.Controls.Add(list);FlowLayoutPanel bottom=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=46,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(6)};f.Controls.Add(bottom);Ui.Button(bottom,"Conectar",delegate{if(list.SelectedItem!=null){Connect((Profile)list.SelectedItem);f.Close();}},Tone.Primary,Glyph.None);Theme.Apply(f);f.ShowDialog(this);}}
   void Manage(){using(Form f=new Form{Text="Servidores AirSpeed",Size=new Size(540,400),StartPosition=FormStartPosition.CenterParent}){ListBox list=new ListBox{Dock=DockStyle.Fill};FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=45};f.Controls.Add(list);f.Controls.Add(buttons);Action reload=delegate{list.Items.Clear();foreach(Profile p in settings.Profiles)list.Items.Add(p);};reload();
     Ui.Button(buttons,"Adicionar",delegate{Profile p=ProfileDialog.Edit(f,null);if(p!=null){settings.Profiles.Add(p);settings.Save();reload();}});
     Ui.Button(buttons,"Editar",delegate{Profile p=list.SelectedItem as Profile;if(p==null)return;foreach(TabPage t in tabs.TabPages)if(((ServerView)t.Controls[0]).Profile==p){Theme.Message("Desconecte este servidor antes de editar o perfil.");return;}Profile updated=ProfileDialog.Edit(f,p);if(updated!=null){settings.Profiles[settings.Profiles.IndexOf(p)]=updated;settings.Save();reload();}});
@@ -30,7 +30,12 @@ namespace AirSpeed {
     Ui.Button(buttons,"Conectar",delegate{Profile p=list.SelectedItem as Profile;if(p!=null){Connect(p);f.Close();}});Theme.Apply(f);f.ShowDialog(this);}}
  }
  static class Ui {
-  public static Button Button(Control parent,string text,Action click){Button b=new Button{Text=text,AutoSize=true,Height=29,Padding=new Padding(5,2,5,2),FlatStyle=FlatStyle.System};b.Click+=delegate{try{click();}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};parent.Controls.Add(b);return b;}
+  // Every button in the app comes from here, so look, timing and error handling stay identical.
+  static readonly Dictionary<string,Glyph> Known=new Dictionary<string,Glyph>{{"Atualizar",Glyph.Refresh},{"Download",Glyph.Download},{"Upload",Glyph.Upload},{"Cancelar fila",Glyph.Close},{"Cancelar",Glyph.Close},{"Adicionar",Glyph.Plus},{"Editar",Glyph.Edit},{"Remover",Glyph.Remove}};
+  public static FlatButton Button(Control parent,string text,Action click){Glyph icon;Known.TryGetValue(text,out icon);return Button(parent,text,click,Tone.Secondary,icon);}
+  public static FlatButton Button(Control parent,string text,Action click,Tone tone,Glyph icon){FlatButton b=new FlatButton{Text=text,AutoSize=true,Tone=tone,Icon=icon};b.Click+=delegate{try{click();}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};if(parent!=null)parent.Controls.Add(b);return b;}
+  public static FlatButton Tool(Control parent,Glyph icon,string tip,Action click){FlatButton b=Button(parent,tip,click,Tone.Ghost,icon);b.AutoSize=false;b.IconOnly=true;b.Size=new Size(34,34);Tips.SetToolTip(b,tip);return b;}
+  public static readonly ToolTip Tips=new ToolTip();
   public static ListView List(){return new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,BorderStyle=BorderStyle.None};}
   public static void FillLast(ListView list,int minimum){Action fit=delegate{if(list.Columns.Count==0)return;int used=0;for(int i=0;i<list.Columns.Count-1;i++)used+=list.Columns[i].Width;list.Columns[list.Columns.Count-1].Width=Math.Max(minimum,list.ClientSize.Width-used);};list.SizeChanged+=delegate{fit();};fit();}
   public static string Size(long? value){if(!value.HasValue)return "—";double n=value.Value;string[] units={"B","KB","MB","GB","TB"};int i=0;while(n>=1024&&i<4){n/=1024;i++;}return n.ToString(i==0?"0":"0.##")+" "+units[i];}
