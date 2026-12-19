@@ -8,8 +8,8 @@ using System.IO;
 using System.Windows.Forms;
 namespace AirSpeed {
  static class Program {
-  public const string Version="0.5.0";
-  [STAThread]static void Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
+  public const string Version="0.5.1";
+  [STAThread]static void Main(){Bundled.Warm();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
  }
  class MainForm:Form {
   readonly Settings settings;readonly TabControl tabs=new DarkTabs();readonly Label empty=new Label();

@@ -158,8 +158,23 @@ class Tests {
    TransferControl cancelled=new TransferControl();cancelled.Cancelled=true;bool stopped=false;try{ftp.Preview("/preview.mxf",Path.Combine(folder,"cancel.part"),Thumbnails.MaxBytes,cancelled);}catch(OperationCanceledException){stopped=true;}Check(stopped&&!File.Exists(Path.Combine(folder,"cancel.part")),"Prévia cancelada não começa a transferência");File.Delete(cached);Console.WriteLine(count+" verificações de thumbnail passaram");return 0;
   }finally{Directory.Delete(folder,true);}
  }
+ // The shipped exe must carry FFmpeg and ffprobe and unpack them into working tools.
+ static int BundledTest(string exe){
+  System.Reflection.Assembly app=System.Reflection.Assembly.LoadFrom(exe);
+  if(!Bundled.Present(app)){Console.Error.WriteLine("FFmpeg/ffprobe não estão embutidos em "+exe);return 1;}
+  string root=Path.Combine(Path.GetTempPath(),"airspeed-bundled-"+Guid.NewGuid().ToString("N"));
+  string ffmpeg=Bundled.Extract(app,root),probe=Path.Combine(Path.GetDirectoryName(ffmpeg),"ffprobe.exe");
+  DateTime first=File.GetLastWriteTimeUtc(ffmpeg);
+  if(Bundled.Extract(app,root)!=ffmpeg||File.GetLastWriteTimeUtc(ffmpeg)!=first){Console.Error.WriteLine("Segunda extração deveria reaproveitar os arquivos");return 1;}
+  foreach(string tool in new string[]{ffmpeg,probe}){
+   System.Diagnostics.ProcessStartInfo info=new System.Diagnostics.ProcessStartInfo(tool,"-hide_banner -version"){UseShellExecute=false,RedirectStandardOutput=true,CreateNoWindow=true};
+   using(System.Diagnostics.Process p=System.Diagnostics.Process.Start(info)){string text=p.StandardOutput.ReadToEnd();p.WaitForExit();if(p.ExitCode!=0||text.IndexOf("version",StringComparison.OrdinalIgnoreCase)<0){Console.Error.WriteLine(Path.GetFileName(tool)+" embutido não executou");return 1;}Console.WriteLine(text.Split('\n')[0].Trim());}
+  }
+  try{Directory.Delete(root,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+  Console.WriteLine("FFmpeg e ffprobe embutidos: extraídos e executados");return 0;
+ }
  static int Main(string[] args){try{
-  if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0)PublishChecks();
+  if(args.Length==2&&args[0]=="bundled")return BundledTest(args[1]);if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0)PublishChecks();
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);

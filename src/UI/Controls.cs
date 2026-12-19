@@ -159,7 +159,8 @@ namespace AirSpeed {
    Size text=TextRenderer.MeasureText(Text,Font);
    int total=text.Width+(icon!=Glyph.None?22:0),left=(Width-total)/2;
    if(icon!=Glyph.None){Icons.Draw(g,icon,new RectangleF(left,(Height-16)/2f+dy,16,16),ink);left+=22;}
-   TextRenderer.DrawText(g,Text,Font,new Rectangle(left,(int)dy,text.Width+2,Height),ink,back,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+   // The text background must be the button fill, not the parent colour, or GDI paints a box behind the letters.
+   TextRenderer.DrawText(g,Text,Font,new Rectangle(left,(int)dy,text.Width+2,Height),ink,fill,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
   }
  }
 
