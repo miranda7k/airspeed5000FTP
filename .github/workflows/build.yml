@@ -120,8 +120,11 @@ jobs:
             $clip = Join-Path $env:RUNNER_TEMP 'render\a video.mp4'
             & .\bin\Release\MMCentral.UiTests.exe ingest $env:THUMB_DECODER $clip (Join-Path $PWD 'ingest-windows')
             if ($LASTEXITCODE -ne 0) { throw 'Ingest UI smoke failed' }
-            & .\bin\Release\MMCentral.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
-            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
+            # Five times: closing while tabs repaint used to fail now and then.
+            1..5 | ForEach-Object {
+              & .\bin\Release\MMCentral.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
+              if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
+            }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }
@@ -134,17 +137,6 @@ jobs:
             montar-windows.png
             ingest-windows/*.png
           if-no-files-found: ignore
-      - name: TEMP shots in log
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $files = @(Get-ChildItem ingest-windows\*.png -ErrorAction SilentlyContinue) + @(Get-ChildItem montar-windows.png -ErrorAction SilentlyContinue)
-          foreach ($f in $files) {
-            $img = [Drawing.Image]::FromFile($f.FullName); $ms = [IO.MemoryStream]::new(); $img.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $img.Dispose()
-            $b = [Convert]::ToBase64String($ms.ToArray())
-            for ($i = 0; $i -lt $b.Length; $i += 3000) { "SHOT $($f.BaseName) " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) }
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: MMCentral-net40

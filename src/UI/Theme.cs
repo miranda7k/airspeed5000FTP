@@ -20,7 +20,9 @@ namespace AirSpeed {
    if(!placed){x.Value=x.Target;w.Value=w.Target;placed=true;Invalidate();return;}
    Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=x.Step(dt)|w.Step(dt);Invalidate();return more;});
   }
-  protected override void OnPaint(PaintEventArgs e){
+  // On process exit the runtime can take the window away in the middle of a paint; there is nothing left to draw then.
+  protected override void OnPaint(PaintEventArgs e){try{Draw(e);}catch(System.ComponentModel.Win32Exception){if(IsHandleCreated)throw;}}
+  void Draw(PaintEventArgs e){
    e.Graphics.Clear(Theme.Background);if(!IsHandleCreated||Disposing||IsDisposed)return;
    if(!placed)Slide();
    for(int i=0;i<TabCount;i++){
