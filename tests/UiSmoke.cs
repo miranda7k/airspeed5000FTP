@@ -5,6 +5,8 @@ using System.Reflection;
 using System.Windows.Forms;
 using AirSpeed;
 // Runs in a dedicated process. Uses synthetic localhost fixtures, never real servers.
+// Hides every window before ending the process: Environment.Exit still lets a visible window paint while the runtime is being torn down.
+static class Quit {public static void Now(int code){foreach(System.Windows.Forms.Form f in new System.Collections.ArrayList(System.Windows.Forms.Application.OpenForms))f.Hide();System.Environment.Exit(code);}}
 class UiSmoke {
  static void Publish(string tool,string path){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/",RefreshEnabled=false,ThumbnailDecoder=tool};
@@ -37,10 +39,10 @@ class UiSmoke {
   Timer timer=new Timer{Interval=250};DateTime deadline=DateTime.UtcNow.AddSeconds(90);
   timer.Tick+=delegate{
    string result=((Label)Field(view,"publishStatus")).Text;
-   if(DateTime.UtcNow>deadline){Console.Error.WriteLine("Timeout: "+result);Environment.Exit(1);}
+   if(DateTime.UtcNow>deadline){Console.Error.WriteLine("Timeout: "+result);Quit.Now(1);}
    if((bool)Field(view,"publishing"))return;
    Console.WriteLine(result);
-   Environment.Exit(confirmations==1&&result.Contains("0_9901")&&File.ReadAllText(PublishFiles.Local(profile,".log")).Contains("SYNTH01")?0:1);
+   Quit.Now(confirmations==1&&result.Contains("0_9901")&&File.ReadAllText(PublishFiles.Local(profile,".log")).Contains("SYNTH01")?0:1);
   };
   form.Shown+=delegate{Call(view,"BeginPublication");timer.Start();};Application.Run(form);
  }
@@ -63,7 +65,7 @@ class UiSmoke {
    if(ticks==45){
     System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
     using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
-    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Quit.Now(0);
    }
   };
   form.Shown+=delegate{timer.Start();};Application.Run(form);
@@ -74,7 +76,7 @@ class UiSmoke {
   if(integration)for(int i=0;i<2;i++){Profile profile=new Profile();profile.Name="Fixture "+i;profile.Host="127.0.0.1";profile.Port=21210;profile.ApiPort=59452;profile.User="anonymous";profile.FtpPath="/";Call(form,"Connect",profile);}if(integration)tabs.SelectedIndex=0;
   Timer timer=new Timer();timer.Interval=100;timer.Tick+=delegate{try{
    if(DateTime.UtcNow>deadline)throw new Exception("Timeout UI smoke");
-   if(!integration){Console.WriteLine("UI smoke: janela principal abriu");Environment.Exit(0);}
+   if(!integration){Console.WriteLine("UI smoke: janela principal abriu");Quit.Now(0);}
    if(tabs.TabCount!=2)throw new Exception("Esperadas duas abas");ServerView view=(ServerView)tabs.TabPages[0].Controls[0];if(view.Busy)return;
    if(job==null){ListView list=(ListView)Field(view,"files");bool metadata=false;foreach(ListViewItem item in list.Items)if(((ClipRow)item.Tag).Clip!=null){item.Selected=true;metadata=true;break;}if(!metadata)throw new Exception("Sem metadados da fixture");bool correctName=false;foreach(ListViewItem item in list.Items){ClipRow data=(ClipRow)item.Tag;if(data.File!=null&&data.File.Name=="0_88.mxf")correctName=item.SubItems[0].Text=="Jornal da noite 0_88"&&item.SubItems[1].Text=="VIDEO0_88"&&item.SubItems[4].Text=="MXF · IMX-50";}if(!correctName)throw new Exception("Nome/ID/tipo incorretos quando GetClipList falha");job=new TransferJob{Remote="/0_88.mxf",Local=Path.Combine(Path.GetTempPath(),"airspeed-ui-"+Guid.NewGuid()+".mxf"),Expected=500000};bad=new TransferJob{Remote="/missing.mxf",Local=Path.Combine(Path.GetTempPath(),"airspeed-ui-"+Guid.NewGuid()+".mxf")};after=new TransferJob{Remote="/0_88.mxf",Local=Path.Combine(Path.GetTempPath(),"airspeed-ui-"+Guid.NewGuid()+".mxf")};conflict=new TransferJob{Remote="/0_88.mxf",Local=Path.Combine(Path.GetTempPath(),"airspeed-ui-"+Guid.NewGuid()+".mxf")};File.WriteAllText(conflict.Local,"preservar");Call(view,"AddJob",job);Call(view,"AddJob",bad);Call(view,"AddJob",conflict);Call(view,"AddJob",after);Call(view,"NextJob");return;}
    if(job.Row.SubItems[2].Text!="Concluído"||job.Percent!=100||job.Bytes!=1048576||job.Seconds<=0)throw new Exception("Monitor de transferência não concluiu corretamente");
@@ -82,8 +84,8 @@ class UiSmoke {
    if(stage==1){if(view.Profile.AutomationHistory.Count==1)autoSavedPath=view.Profile.AutomationHistory[0].Local;if(view.Profile.AutomationHistory.Count!=1||view.Profile.AutomationHistory[0].State!="Concluído"||new FileInfo(autoSavedPath).Length!=1048576||Path.GetFileName(autoSavedPath)!="Jornal da noite 0_88.mxf")throw new Exception("Automação não concluiu download com nome da API");if(other.Profile.AutomationHistory.Count!=0||other.Profile.Rules.Count!=0)throw new Exception("Regras vazaram para outro servidor");Call(view,"CheckAutomation");stage=2;return;}
    if(stage==2){if(view.Profile.AutomationHistory.Count!=1||view.Profile.AutomationHistory[0].Attempts!=1)throw new Exception("Automação repetiu clipe concluído");((CheckBox)Field(view,"monitor")).Checked=false;other.Profile.Rules.Add(new DownloadRule{Pattern="VIDEO0_88",Destination=autoFolder,Enabled=true,IncludeExisting=true});((CheckBox)Field(other,"monitor")).Checked=true;Call(other,"CheckAutomation");stage=3;return;}
    if(stage==3){if(other.Profile.AutomationHistory.Count!=1||other.Profile.AutomationHistory[0].State!="Falhou"||new FileInfo(autoSavedPath).Length!=1048576)throw new Exception("Automação sobrescreveu destino ou ignorou conflito");((CheckBox)Field(other,"monitor")).Checked=false;view.RefreshFiles("/missing-folder",null);stage=4;return;}
-   if(stage==4){if((string)Field(view,"current")!="/"||!((ListView)Field(view,"files")).Items.ContainsKey("/0_88.mxf"))throw new Exception("Falha de atualização perdeu pasta/lista anterior");File.Delete(conflict.Local);File.Delete(job.Local);File.Delete(after.Local);Directory.Delete(autoFolder,true);Console.WriteLine("UI smoke: abas, metadados, transferências, automação, deduplicação, isolamento e conflito aprovados");stage=5;if(preview){timer.Stop();return;}Environment.Exit(0);}
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(stage==4){if((string)Field(view,"current")!="/"||!((ListView)Field(view,"files")).Items.ContainsKey("/0_88.mxf"))throw new Exception("Falha de atualização perdeu pasta/lista anterior");File.Delete(conflict.Local);File.Delete(job.Local);File.Delete(after.Local);Directory.Delete(autoFolder,true);Console.WriteLine("UI smoke: abas, metadados, transferências, automação, deduplicação, isolamento e conflito aprovados");stage=5;if(preview){timer.Stop();return;}Quit.Now(0);}
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
 // A slow data transfer must not freeze discovery of newly recorded clips.
@@ -107,7 +109,7 @@ class LiveSmoke {
    if(ticks==45){
     System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
     using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
-    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Quit.Now(0);
    }
   };
   form.Shown+=delegate{timer.Start();};Application.Run(form);
@@ -119,12 +121,12 @@ class LiveSmoke {
    if(job==null){if(view.Busy)return;foreach(ListViewItem item in list.Items)if(item.Name=="/0_88.mxf")item.Selected=true;File.WriteAllBytes(upload,new byte[]{1,2,3});new FtpClient(new Profile{Host="127.0.0.1",Port=21210,User="anonymous"}).Upload(upload,"/0_777.mxf",new TransferControl());job=new TransferJob{Remote="/0_88.mxf",Local=Path.Combine(Path.GetTempPath(),"airspeed-live-download-"+Guid.NewGuid()+".mxf")};Call(view,"AddJob",job);Call(view,"NextJob");view.GetType().GetField("nextInventory",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(view,DateTime.MinValue);return;}
    bool ftpNew=false,apiNew=false;foreach(ListViewItem item in list.Items){ClipRow row=(ClipRow)item.Tag;if(row.Clip!=null&&row.Clip.Id=="0_777")ftpNew=row.File!=null&&item.SubItems[5].Text=="Gravando";if(row.Clip!=null&&row.Clip.Id=="0_778")apiNew=row.File==null&&item.SubItems[5].Text.Contains("aguardando FTP");}
    if(ftpNew&&apiNew&&!discovered){if(job.Row.SubItems[2].Text!="Em andamento")throw new Exception("Novos clipes só apareceram depois do download");if(list.SelectedItems.Count!=1||list.SelectedItems[0].Name!="/0_88.mxf")throw new Exception("Atualização perdeu seleção");discovered=true;}
-   if(!view.Busy&&job.Row.SubItems[2].Text=="Concluído"){if(!discovered||job.Bytes!=1048576)throw new Exception("Atualização concorrente falhou");File.Delete(upload);File.Delete(job.Local);Console.WriteLine("UI live: clipes FTP/API em gravação apareceram durante download, seleção preservada");Environment.Exit(0);}
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(!view.Busy&&job.Row.SubItems[2].Text=="Concluído"){if(!discovered||job.Bytes!=1048576)throw new Exception("Atualização concorrente falhou");File.Delete(upload);File.Delete(job.Local);Console.WriteLine("UI live: clipes FTP/API em gravação apareceram durante download, seleção preservada");Quit.Now(0);}
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
 class AuthSmoke {
- public static void Run(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();Profile profile=new Profile{Host="127.0.0.1",Port=21217,User="anonymous",FtpPath="/",RefreshEnabled=true,AutomationEnabled=true};typeof(MainForm).GetMethod("Connect",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(form,new object[]{profile});TabControl tabs=(TabControl)typeof(MainForm).GetField("tabs",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);ServerView view=(ServerView)tabs.TabPages[0].Controls[0];DateTime deadline=DateTime.UtcNow.AddSeconds(10);Timer timer=new Timer{Interval=100};timer.Tick+=delegate{try{if(DateTime.UtcNow>deadline)throw new Exception("Timeout autenticação");if(view.Busy)return;if(profile.RefreshEnabled||profile.AutomationEnabled)throw new Exception("Login recusado não pausou consultas");TextBox log=(TextBox)typeof(ServerView).GetField("log",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(view);if(!log.Text.Contains("530")||!log.Text.Contains("Login recusado"))throw new Exception("Sem diagnóstico de autenticação");Console.WriteLine("UI auth: 530 identificado; consultas e fila pausadas sem repetir login");Environment.Exit(0);}catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);}
+ public static void Run(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();Profile profile=new Profile{Host="127.0.0.1",Port=21217,User="anonymous",FtpPath="/",RefreshEnabled=true,AutomationEnabled=true};typeof(MainForm).GetMethod("Connect",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(form,new object[]{profile});TabControl tabs=(TabControl)typeof(MainForm).GetField("tabs",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);ServerView view=(ServerView)tabs.TabPages[0].Controls[0];DateTime deadline=DateTime.UtcNow.AddSeconds(10);Timer timer=new Timer{Interval=100};timer.Tick+=delegate{try{if(DateTime.UtcNow>deadline)throw new Exception("Timeout autenticação");if(view.Busy)return;if(profile.RefreshEnabled||profile.AutomationEnabled)throw new Exception("Login recusado não pausou consultas");TextBox log=(TextBox)typeof(ServerView).GetField("log",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(view);if(!log.Text.Contains("530")||!log.Text.Contains("Login recusado"))throw new Exception("Sem diagnóstico de autenticação");Console.WriteLine("UI auth: 530 identificado; consultas e fila pausadas sem repetir login");Quit.Now(0);}catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);}
 }
 // Combined reproduction of the reported log: MLSD EOF and unrecognized GetClipList.
 class AutomationRecoverySmoke {
@@ -147,7 +149,7 @@ class AutomationRecoverySmoke {
    if(ticks==45){
     System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
     using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
-    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Quit.Now(0);
    }
   };
   form.Shown+=delegate{timer.Start();};Application.Run(form);
@@ -164,8 +166,8 @@ class AutomationRecoverySmoke {
    string expected=Path.Combine(folder,"Jornal da noite 0_88.mxf");if(profile.AutomationHistory.Count!=1||profile.AutomationHistory[0].State!="Concluído"||profile.AutomationHistory[0].Local!=expected||new FileInfo(expected).Length!=1048576)throw new Exception("Automação não baixou após falhas de MLSD/GetClipList");
    TextBox log=(TextBox)Field(view,"log");if(!log.Text.Contains("GetClipList indisponível")||!log.Text.Contains("UnexpectedList")||String.IsNullOrEmpty(profile.ListFallbackEndpoint))throw new Exception("Reprodução não exercitou os dois erros");
    if(stage==1){Call(view,"CheckAutomation");stage=2;return;}
-   if(profile.AutomationHistory[0].Attempts!=1)throw new Exception("Fallback duplicou download");((CheckBox)Field(view,"monitor")).Checked=false;Directory.Delete(folder,true);Console.WriteLine("UI automation recovery: MLSD EOF + XML GetClipList desconhecido; LIST/GetClipData baixaram pelo nome uma única vez");Environment.Exit(0);
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(profile.AutomationHistory[0].Attempts!=1)throw new Exception("Fallback duplicou download");((CheckBox)Field(view,"monitor")).Checked=false;Directory.Delete(folder,true);Console.WriteLine("UI automation recovery: MLSD EOF + XML GetClipList desconhecido; LIST/GetClipData baixaram pelo nome uma única vez");Quit.Now(0);
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
 // Matches the ClipInfo/NumClips/TotalClips shape observed in the operational log.
@@ -189,7 +191,7 @@ class ClipInfoAutomationSmoke {
    if(ticks==45){
     System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
     using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
-    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Quit.Now(0);
    }
   };
   form.Shown+=delegate{timer.Start();};Application.Run(form);
@@ -203,8 +205,8 @@ class ClipInfoAutomationSmoke {
    if(stage==0){ListView list=(ListView)Field(view,"files");bool found=false;foreach(ListViewItem item in list.Items){ClipRow row=(ClipRow)item.Tag;if(row.File!=null&&row.File.Name=="Programa de sabado.mxf")found=row.Clip!=null&&row.VideoId=="SH0010SWPRODBL03EXIB"&&row.Name=="Programa de sabado";}if(!found)throw new Exception("GetClipList/ClipInfo não completou associação do arquivo sem ID no nome FTP");Call(view,"DiagnoseAutomation");stage=1;return;}
    if(stage==1){if(rule.Initialized||profile.AutomationHistory.Count!=0||Directory.GetFiles(folder).Length!=0)throw new Exception("Diagnosticar modificou baseline/histórico ou baixou arquivo");ListView diagnostics=(ListView)Field(view,"diagnosticList");bool explained=false;foreach(ListViewItem item in diagnostics.Items){AutomationDecision d=(AutomationDecision)item.Tag;if(d.VideoId=="SH0010SWPRODBL03EXIB")explained=d.State=="Existente excluído";}if(!explained)throw new Exception("Diagnóstico não explicou exclusão do clipe existente");((TabControl)view.Controls[0]).SelectedIndex=1;ListView rules=(ListView)Field(view,"ruleList");IntPtr handle=rules.Handle;rules.Items[0].Selected=true;Call(view,"IncludeExistingForSelectedRule");if(!rule.IncludeExisting)throw new Exception("Incluir existentes não aplicou à regra selecionada");((CheckBox)Field(view,"monitor")).Checked=true;Call(view,"CheckAutomation");stage=2;return;}
    if(stage==2){string target=Path.Combine(folder,"Programa de sabado.mxf");if(profile.AutomationHistory.Count!=1||profile.AutomationHistory[0].State!="Concluído"||new FileInfo(target).Length!=4096)throw new Exception("Clipe existente não foi baixado após habilitar inclusão");Call(view,"CheckAutomation");stage=3;return;}
-   if(profile.AutomationHistory.Count!=1||profile.AutomationHistory[0].Attempts!=1)throw new Exception("Consulta repetiu clipe concluído");TextBox log=(TextBox)Field(view,"log");if(log.Text.Contains("GetClipList indisponível"))throw new Exception("Formato ClipInfo ainda recusado");((CheckBox)Field(view,"monitor")).Checked=false;Directory.Delete(folder,true);Console.WriteLine("UI ClipInfo: paginação curta, associação via lista, diagnóstico sem download, inclusão de existente e download pelo nome aprovados");Environment.Exit(0);
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(profile.AutomationHistory.Count!=1||profile.AutomationHistory[0].Attempts!=1)throw new Exception("Consulta repetiu clipe concluído");TextBox log=(TextBox)Field(view,"log");if(log.Text.Contains("GetClipList indisponível"))throw new Exception("Formato ClipInfo ainda recusado");((CheckBox)Field(view,"monitor")).Checked=false;Directory.Delete(folder,true);Console.WriteLine("UI ClipInfo: paginação curta, associação via lista, diagnóstico sem download, inclusão de existente e download pelo nome aprovados");Quit.Now(0);
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
 class QueueSmoke {
@@ -227,7 +229,7 @@ class QueueSmoke {
    if(ticks==45){
     System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
     using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
-    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Quit.Now(0);
    }
   };
   form.Shown+=delegate{timer.Start();};Application.Run(form);
@@ -247,20 +249,20 @@ class QueueSmoke {
    if(stage==3){if(view.Busy)return;if(a.State!=QueueState.Completed||f.State!=QueueState.Completed||new FileInfo(a.Local).Length!=1048576||new FileInfo(f.Local).Length!=1048576)throw new Exception("Retomada gerou arquivo incorreto");byte[] data=File.ReadAllBytes(a.Local);foreach(byte value in data)if(value!=(byte)'x')throw new Exception("Conteúdo da retomada difere da origem");Call(view,"ClearFinished");if(((ListView)Field(view,"jobs")).Items.Count!=0)throw new Exception("Limpeza não esvaziou finalizados");profile.ParallelTransfers=1;TransferJob low=Job(folder,"low"),high=Job(folder,"high");Call(view,"AddJob",low);Call(view,"AddJob",high);Call(view,"SetPriority",high,2);Call(view,"NextJob");if(high.State!=QueueState.Running||low.State!=QueueState.Pending)throw new Exception("Prioridade alta não passou à frente");Call(view,"Cancel");stage=4;return;}
    if(stage==4){if(view.Busy)return;profile.ParallelTransfers=4;for(int i=0;i<4;i++){TransferJob job=Job(folder,"global"+i);many.Add(job);Call(view,"AddJob",job);}Call(view,"NextJob");Profile p=new Profile{Name="Outro",Host="127.0.0.1",Port=21216,ApiPort=59451,User="anonymous",FtpPath="/",RefreshEnabled=false,ParallelTransfers=4};other=new ServerView(p,delegate{});form.Controls.Add(other);other.Visible=false;for(int i=4;i<6;i++){TransferJob job=Job(folder,"global"+i);many.Add(job);Call(other,"AddJob",job);}Call(other,"NextJob");int running=0;foreach(TransferJob job in many)if(job.State==QueueState.Running)running++;if(running!=4||many[4].State!=QueueState.Pending)throw new Exception("Limite global de quatro ignorado");Call(view,"Cancel");stage=5;return;}
    if(stage==5){if(view.Busy)return;Call(other,"NextJob");if(many[4].State!=QueueState.Running||many[5].State!=QueueState.Running)throw new Exception("Vagas canceladas não liberadas ao outro servidor");Call(other,"Cancel");stage=6;return;}
-   if(other.Busy)return;other.Dispose();Directory.Delete(folder,true);Console.WriteLine("UI queue: concorrência, prioridade, pausa/reinício byte a byte, cancelamento individual, remoção, limpeza e limite global aprovados");Environment.Exit(0);
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(other.Busy)return;other.Dispose();Directory.Delete(folder,true);Console.WriteLine("UI queue: concorrência, prioridade, pausa/reinício byte a byte, cancelamento individual, remoção, limpeza e limite global aprovados");Quit.Now(0);
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
 class ThumbnailSmoke {
  static object Field(object o,string n){return o.GetType().GetField(n,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(o);}static object Call(object o,string n,params object[] args){return o.GetType().GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(o,args);}
- public static void Run(string decoder,string source){Application.ThreadException+=delegate(object s,System.Threading.ThreadExceptionEventArgs e){Console.Error.WriteLine(e.Exception);Environment.Exit(1);};Application.EnableVisualStyles();MainForm form=new MainForm();Profile p=new Profile{Name="Prévia teste",Host="127.0.0.1",Port=21210,ApiPort=59451,User="anonymous",FtpPath="/",ThumbnailDecoder=decoder,RefreshEnabled=false};new FtpClient(p).Upload(source,"/0_901.mxf",new TransferControl());Call(form,"Connect",p);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];Timer timer=new Timer{Interval=100};DateTime deadline=DateTime.UtcNow.AddSeconds(40);int stage=0,ticks=0;ClipRow clip=null;string key=null;ServerView slow=null;
+ public static void Run(string decoder,string source){Application.ThreadException+=delegate(object s,System.Threading.ThreadExceptionEventArgs e){Console.Error.WriteLine(e.Exception);Quit.Now(1);};Application.EnableVisualStyles();MainForm form=new MainForm();Profile p=new Profile{Name="Prévia teste",Host="127.0.0.1",Port=21210,ApiPort=59451,User="anonymous",FtpPath="/",ThumbnailDecoder=decoder,RefreshEnabled=false};new FtpClient(p).Upload(source,"/0_901.mxf",new TransferControl());Call(form,"Connect",p);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];Timer timer=new Timer{Interval=100};DateTime deadline=DateTime.UtcNow.AddSeconds(40);int stage=0,ticks=0;ClipRow clip=null;string key=null;ServerView slow=null;
   timer.Tick+=delegate{try{if(DateTime.UtcNow>deadline)throw new Exception("Timeout thumbnail UI: "+stage);
    if(stage==0){if(view.Busy)return;ListView list=(ListView)Field(view,"files");ListViewItem item=list.Items["/0_901.mxf"];item.Selected=true;clip=(ClipRow)item.Tag;key=Thumbnails.Key(p,clip);Call(view,"ShowDetails");Call(view,"LoadThumbnail");stage=1;return;}
    if(stage==1){if(view.Busy)return;PictureBox image=(PictureBox)Field(view,"thumbnail");if(image.Image==null||image.Image.Width!=320||!File.Exists(Thumbnails.Cached(key)))throw new Exception("Prévia não apareceu no painel");ListView list=(ListView)Field(view,"files");if(list.Items["/0_901.mxf"].ImageKey!=key||((ListView)Field(view,"jobs")).Items.Count!=0)throw new Exception("Miniatura ausente ou prévia virou download completo");list.Items["/0_901.mxf"].Selected=false;list.Items["/0_88.mxf"].Selected=true;Call(view,"ShowDetails");if(image.Image!=null)throw new Exception("Seleção nova mostrou thumbnail do clipe anterior");list.Items["/0_88.mxf"].Selected=false;list.Items["/0_901.mxf"].Selected=true;Call(view,"ShowDetails");if(image.Image==null||view.Busy)throw new Exception("Cache não abriu imediatamente");
     Profile limited=new Profile{Name="Prévia lenta",Host="127.0.0.1",Port=21216,User="anonymous",FtpPath="/",ThumbnailDecoder=decoder,RefreshEnabled=false};slow=new ServerView(limited,delegate{});form.Controls.Add(slow);ListView slowList=(ListView)Field(slow,"files");IntPtr handle=slowList.Handle;ListViewItem remote=new ListViewItem(new string[]{"Clip","","","","",""}){Tag=clip};slowList.Items.Add(remote);remote.Selected=true;Call(slow,"ShowDetails");Call(slow,"LoadThumbnail");stage=2;return;
    }
    if(stage==2){if(++ticks<4)return;Call(slow,"Cancel");stage=3;return;}
-   if(slow.Busy)return;if(((PictureBox)Field(slow,"thumbnail")).Image!=null||Directory.GetFiles(Thumbnails.CacheDirectory,"*.part").Length!=0)throw new Exception("Cancelamento deixou imagem ou trecho parcial");slow.Dispose();File.Delete(Thumbnails.Cached(key));Console.WriteLine("UI thumbnail: prévia remota antes do download, miniatura por linha, cache, troca de seleção e cancelamento aprovados");Environment.Exit(0);
-  }catch(Exception ex){Console.Error.WriteLine(ex);Environment.Exit(1);}};timer.Start();Application.Run(form);
+   if(slow.Busy)return;if(((PictureBox)Field(slow,"thumbnail")).Image!=null||Directory.GetFiles(Thumbnails.CacheDirectory,"*.part").Length!=0)throw new Exception("Cancelamento deixou imagem ou trecho parcial");slow.Dispose();File.Delete(Thumbnails.Cached(key));Console.WriteLine("UI thumbnail: prévia remota antes do download, miniatura por linha, cache, troca de seleção e cancelamento aprovados");Quit.Now(0);
+  }catch(Exception ex){Console.Error.WriteLine(ex);Quit.Now(1);}};timer.Start();Application.Run(form);
  }
 }
