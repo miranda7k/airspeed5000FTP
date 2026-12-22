@@ -14,13 +14,14 @@ namespace AirSpeed {
   protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Slide();}
   protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);placed=false;Invalidate();}
   void Slide(){
-   if(SelectedIndex<0||SelectedIndex>=TabCount)return;
+   // Asking for a tab position creates the window again, which fails while the form is closing.
+   if(!IsHandleCreated||SelectedIndex<0||SelectedIndex>=TabCount)return;
    Rectangle r=GetTabRect(SelectedIndex);x.Target=r.Left;w.Target=r.Width;
    if(!placed){x.Value=x.Target;w.Value=w.Target;placed=true;Invalidate();return;}
    Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=x.Step(dt)|w.Step(dt);Invalidate();return more;});
   }
   protected override void OnPaint(PaintEventArgs e){
-   e.Graphics.Clear(Theme.Background);
+   e.Graphics.Clear(Theme.Background);if(!IsHandleCreated||Disposing||IsDisposed)return;
    if(!placed)Slide();
    for(int i=0;i<TabCount;i++){
     Rectangle bounds=GetTabRect(i);bool selected=i==SelectedIndex;
