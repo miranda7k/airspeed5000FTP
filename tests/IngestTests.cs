@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using AirSpeed;
-// Card copy engine, manifests, names and the MultiRez decision table. Everything runs in a temporary folder.
+// Card copy engine, manifests and names. Everything runs in a temporary folder.
 static class IngestTests {
  static Action<bool,string> Check;
  static bool Throws<T>(Action a) where T:Exception{try{a();return false;}catch(T){return true;}}
@@ -14,7 +14,7 @@ static class IngestTests {
  static CardScan Scan(string root){return CardScan.Read(root,new TransferControl());}
 
  public static void Run(Action<bool,string> check){
-  Check=check;Hash();Names();Lists();Planner();
+  Check=check;Hash();Names();Lists();
   string root=Path.Combine(Path.GetTempPath(),"ingest-"+Guid.NewGuid().ToString("N"));
   try{Engine(root);}finally{Directory.Delete(root,true);}
  }
@@ -29,9 +29,6 @@ static class IngestTests {
   Check(IngestNames.Folder("{data}\\{contador}_{cartao}_{operador}","A 001","João","",7,now)=="20261222\\007_A_001_Joao","modelo de pasta com subpasta e acentos");
   Check(IngestNames.Folder("{cartao}","..\\x","","",1,now)=="x","valor não cria subpasta");
   Check(Throws<FormatException>(delegate{IngestNames.Folder("{foo}","a","","",1,now);}),"campo desconhecido recusado");
-  List<string> taken=new List<string>();
-  string one=IngestNames.VideoId("CARD","X\\C0001.MP4",taken),two=IngestNames.VideoId("CARD","Y\\C0001.MP4",taken),big=IngestNames.VideoId(new string('A',40),new string('b',50)+".mov",taken);
-  Check(one=="CARD_C0001"&&two=="CARD_C0001_2"&&big.Length<=32,"Video ID único e até 32 caracteres");
  }
  static void Lists(){
   List<CardFile> files=new List<CardFile>{new CardFile{Relative="A\\ç & d.mxf",Size=3,Modified=DateTime.UtcNow,Hash="44bc2cf5ad770999"}};
@@ -39,18 +36,6 @@ static class IngestTests {
   CardFile back=Manifest.Parse(Manifest.Mhl(files,"Zé <x>",DateTime.UtcNow,DateTime.UtcNow,"t"),true)[0];
   Check(back.Relative=="A\\ç & d.mxf"&&back.Hash=="44bc2cf5ad770999"&&back.Size==3,"MHL ida e volta");
   foreach(string bad in new string[]{"../x","C:/x","/x","a/../../x"})Check(Throws<FormatException>(delegate{Manifest.Parse("44bc2cf5ad770999 *"+bad+"\n",false);}),"lista não sai da pasta: "+bad);
- }
- static InterplayStep Next(string proxy,string transfer,string state,double seconds,bool p,bool t){return InterplayPlanner.Next(new InterplayStatus{Proxy=proxy,Transfer=transfer,State=state},new InterplayOptions(),seconds,p,t);}
- static void Planner(){
-  Check(Next("No Proxy","Ready To Transfer","",5,false,false).Action==InterplayAction.Wait,"dá tempo à automação da pasta");
-  Check(Next("No Proxy","Ready To Transfer","",40,false,false).Action==InterplayAction.CreateProxy,"pede proxy");
-  Check(Next("No Proxy","Ready To Transfer","",40,true,false).Action==InterplayAction.Wait,"proxy pedido uma vez só");
-  Check(Next("Transcoding","Ready To Transfer","",40,true,false).Action==InterplayAction.Wait,"não transfere antes do proxy");
-  Check(Next("Completed","Ready To Transfer","",40,true,false).Action==InterplayAction.Transfer,"pede transferência");
-  Check(Next("Completed","Transferring Out","Running",40,true,false).Action==InterplayAction.Wait,"não repete transferência em curso");
-  Check(Next("Transcoding","Transfer Done","Completed",40,true,true).Action==InterplayAction.Wait,"só conclui com as duas resoluções");
-  Check(Next("Completed","Transfer Done","Completed",40,true,true).Action==InterplayAction.Done,"conclui MultiRez");
-  Check(Next("Failed","Ready To Transfer","",1,false,false).Action==InterplayAction.Fail&&Next("Completed","Transfer Error","Error",1,true,true).Action==InterplayAction.Fail,"falhas do AirSpeed aparecem");
  }
  static void Engine(string root){
   string card=P(root,"card"),a=P(root,"a"),b=P(root,"b");Directory.CreateDirectory(a);Directory.CreateDirectory(b);
@@ -104,22 +89,5 @@ static class IngestTests {
   }
   IngestJob fast=Job(scan,IngestMode.Fast,"rapido",a);new IngestEngine(new TransferControl()).Run(fast);
   Check(fast.Ok&&!fast.Verified&&fast.Outcome=="Copiado, sem verificação"&&!File.Exists(P(a,"rapido","rapido.mhl")),"modo rápido não diz verificado");
- }
-
- // Against tests/fixtures/server.py only: synthetic AirSpeed, never a real one.
- public static int Interplay(string ffmpeg,string clip){
-  Check=delegate(bool v,string m){if(!v)throw new Exception(m);Console.WriteLine("ok "+m);};
-  Profile server=new Profile{Name="Fixture",Host="127.0.0.1",Port=21210,ApiPort=59461,User="anonymous",FtpPath="/",InterplayFolder="/pasta/interplay"};
-  InterplayOptions options=new InterplayOptions{GraceSeconds=4};
-  Check(Throws<InvalidOperationException>(delegate{new InterplaySender(server,ffmpeg,options,new TransferControl()).Run(new List<InterplayItem>{new InterplayItem{Path=clip,VideoId="AUTO_1"}});}),"somente leitura bloqueia o envio");
-  server.ReadOnly=false;List<string> log=new List<string>();
-  List<InterplayItem> items=new List<InterplayItem>();foreach(string id in new string[]{"AUTO_1","MANUAL_1","FAIL_1"})items.Add(new InterplayItem{Path=clip,VideoId=id});
-  new InterplaySender(server,ffmpeg,options,new TransferControl()){Log=log.Add}.Run(items);
-  foreach(InterplayItem i in items)Console.WriteLine(i.VideoId+" "+i.Stage+" "+i.Text);
-  Check(items[0].Stage==InterplayStage.Done&&items[0].ProxyDone&&items[0].TransferDone&&!log.Exists(delegate(string l){return l.StartsWith("AUTO_1")&&l.Contains("pedido");}),"pasta com auto-ingest: nenhum comando extra");
-  Check(items[1].Stage==InterplayStage.Done&&log.FindAll(delegate(string l){return l.StartsWith("MANUAL_1")&&l.Contains("pedido");}).Count==2,"pasta sem automação: proxy e transferência pedidos uma vez");
-  Check(items[2].Stage==InterplayStage.Failed&&items[2].Text.Contains("Fixture transfer failure"),"motivo da falha aparece");
-  Check(Throws<InvalidOperationException>(delegate{new InterplaySender(server,ffmpeg,options,new TransferControl()).Run(new List<InterplayItem>{new InterplayItem{Path=clip,VideoId="AUTO_1"}});}),"não substitui clipe existente");
-  return 0;
  }
 }

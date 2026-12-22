@@ -77,43 +77,6 @@ direct_server=socketserver.ThreadingTCPServer(('127.0.0.1',59452),DirectOnlyApi)
 threading.Thread(target=direct_server.serve_forever,daemon=True).start()
 server=socketserver.ThreadingTCPServer(('127.0.0.1',59451),Api)
 threading.Thread(target=server.serve_forever,daemon=True).start()
-# Synthetic MultiRez flow, driven by the Video ID prefix. AUTO: the folder does everything alone.
-# MANUAL: waits for CreateProxy and Transfer. FAIL: the transfer ends in error.
-(root/'pasta'/'interplay').mkdir()
-class InterplayApi(socketserver.BaseRequestHandler):
- polls={};asked={}
- def handle(self):
-  buf=b''
-  while True:
-   part=self.request.recv(8192)
-   if not part:return
-   buf+=part
-   if b'</AMS>' not in buf:continue
-   command=ET.fromstring(buf.decode());buf=b'';find=lambda n:command.find('.//'+n)
-   files=sorted((root/'pasta'/'interplay').glob('*.mxf'));clips={'0_5'+str(i):f.stem for i,f in enumerate(sorted(files,key=lambda f:f.stat().st_ctime))}
-   def state(id):
-    name=clips[id];cls=type(self);n=cls.polls[id]=cls.polls.get(id,0)+1
-    proxy=n>2 if not name.startswith('MANUAL') else 'proxy' in cls.asked.get(id,())
-    move=(n>4) if not name.startswith('MANUAL') else 'transfer' in cls.asked.get(id,())
-    return name,proxy,move
-   payload='<Version>Fixture</Version>'
-   if find('GetConfigInfo') is not None:payload='<SystemMode>Interplay</SystemMode>'
-   elif find('GetClipList') is not None:payload='<ClipList NumClips="%d">%s</ClipList>'%(len(clips),''.join('<Clip ID="%s"/>'%c for c in clips))
-   elif find('GetClipData') is not None:payload='<ClipData ID="%s" Name="%s"/>'%((clips[find('GetClipData').attrib['ID']],)*2)
-   elif find('GetProxyStatus') is not None:
-    name,proxy,move=state(find('GetProxyStatus').attrib['ID'])
-    payload='<ProxyStatus>%s</ProxyStatus><PercentComplete>%s</PercentComplete>'%(('Completed','100%') if proxy else ('No Proxy','0%') if name.startswith('MANUAL') else ('Transcoding','40%'))
-   elif find('GetTransferStatus') is not None:
-    name,proxy,move=state(find('GetTransferStatus').attrib['ID'])
-    if not move:payload='<TransferStatus>Ready To Transfer</TransferStatus>'
-    elif name.startswith('FAIL'):payload='<TransferStatus>Transfer Error</TransferStatus><TransferInfo TransactionID="1" TransferType="Ingest" State="Error" PercentDone="10" ErrorMessage="Fixture transfer failure"/>'
-    else:payload='<TransferStatus>Transfer Done</TransferStatus><TransferInfo TransactionID="1" TransferType="Ingest" State="Completed" PercentDone="100" ErrorMessage=""/>'
-   elif find('CreateProxy') is not None:type(self).asked.setdefault(find('CreateProxy').attrib['ID'],set()).add('proxy')
-   elif find('Transfer') is not None:
-    id=find('Transfer').attrib['ID'];assert 'proxy' in type(self).asked.get(id,());type(self).asked[id].add('transfer')
-   self.request.sendall(('<AMS><Reply Status="OK"/>'+payload+'</AMS>').encode())
-interplay_server=socketserver.ThreadingTCPServer(('127.0.0.1',59461),InterplayApi)
-threading.Thread(target=interplay_server.serve_forever,daemon=True).start()
 a=DummyAuthorizer();a.add_anonymous(str(root),perm='elradfmwMT');FTPHandler.authorizer=a
 class ListOnly(FTPHandler):
  def ftp_MLSD(self,path): self.respond('502 MLSD not supported by fallback fixture')
@@ -189,4 +152,4 @@ fallback=FTPServer(('127.0.0.1',21211),ListOnly)
 try:
  FTPServer(('127.0.0.1',21210),FTPHandler).serve_forever()
 finally:
- interplay_server.shutdown();clip_info_server.shutdown();automation_ftp.close_all();unknown_server.shutdown();broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()
+ clip_info_server.shutdown();automation_ftp.close_all();unknown_server.shutdown();broken_mlsd.close_all();broken_welcome.close_all();compatible.close_all();no_metadata.close_all();slow.close_all();reject_login.close_all();final_failure.close_all();negative.close_all();fallback.close_all();server.shutdown();direct_server.shutdown();temporary.cleanup()

@@ -9,8 +9,6 @@ namespace AirSpeed {
   public string Id=Guid.NewGuid().ToString("N");public List<DownloadRule> Rules=new List<DownloadRule>();public List<AutomationRecord> AutomationHistory=new List<AutomationRecord>();public bool AutomationEnabled=false;public int PollSeconds=30;public int ParallelTransfers=1;public string ThumbnailDecoder="";public bool RefreshEnabled=true;public int RefreshSeconds=30;
   public string Name="Novo";public string Host="";public int Port=21;public string User="";public bool Passive=true;public int Timeout=30000;public string ProtectedPassword="";
   public string FtpPath="/active/clips";public int ApiPort=59451;public bool Gmt=false;public bool GetPaths=true;public bool AutoConnect=false;public bool ReadOnly=true;public string UploadFolder="";
-  // FTP folder of this AirSpeed set to auto-ingest into Interplay, and what the app may ask for if the folder does not do it alone.
-  public string InterplayFolder="";public bool InterplayProxy=true,InterplayTransfer=true;
   [XmlIgnore]public string ListFallbackEndpoint="";
   [XmlIgnore]public string Password {get{return String.IsNullOrEmpty(ProtectedPassword)?"":Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(ProtectedPassword),null,DataProtectionScope.CurrentUser));}set{ProtectedPassword=String.IsNullOrEmpty(value)?"":Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value),null,DataProtectionScope.CurrentUser));}}
   public override string ToString(){return Name;}

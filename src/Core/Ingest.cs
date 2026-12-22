@@ -145,16 +145,6 @@ namespace AirSpeed {
    if(levels.Count>4)throw new FormatException("Use até quatro níveis de pasta.");
    return String.Join("\\",levels.ToArray());
   }
-  // Video ID suggested for a clip: unique in the batch, up to 32 ASCII characters.
-  public static string VideoId(string card,string clip,ICollection<string> taken){
-   string stem=Safe(Path.GetFileNameWithoutExtension(clip.Substring(clip.LastIndexOf('\\')+1))),head=Safe(card);
-   string id=head==""||stem.StartsWith(head,StringComparison.OrdinalIgnoreCase)?stem:head+"_"+stem;
-   if(id=="")id="CLIPE";
-   if(id.Length>32)id=stem.Length>=32?stem.Substring(stem.Length-32):head.Substring(0,Math.Max(0,31-stem.Length))+"_"+stem;
-   id=id.Trim('_','-').ToUpperInvariant();string result=id;
-   for(int n=2;taken.Contains(result);n++){string end="_"+n;result=id.Substring(0,Math.Min(id.Length,32-end.Length))+end;}
-   taken.Add(result);return result;
-  }
  }
 
  // Checksum files other ingest tools can read: "hash *path" list and classic MHL.
@@ -169,7 +159,7 @@ namespace AirSpeed {
    const string iso="yyyy-MM-ddTHH:mm:ssZ";
    StringBuilder s=new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hashlist version=\"1.1\">\n  <creatorinfo>\n");
    s.Append("    <name>").Append(SecurityElement.Escape(operatorName??"")).Append("</name>\n    <username>").Append(SecurityElement.Escape(Environment.UserName)).Append("</username>\n    <hostname>").Append(SecurityElement.Escape(Environment.MachineName)).Append("</hostname>\n");
-   s.Append("    <tool>AirSpeed FTP ").Append(version).Append("</tool>\n    <startdate>").Append(started.ToString(iso)).Append("</startdate>\n    <finishdate>").Append(finished.ToString(iso)).Append("</finishdate>\n  </creatorinfo>\n");
+   s.Append("    <tool>MM Central ").Append(version).Append("</tool>\n    <startdate>").Append(started.ToString(iso)).Append("</startdate>\n    <finishdate>").Append(finished.ToString(iso)).Append("</finishdate>\n  </creatorinfo>\n");
    foreach(CardFile f in files)if(f.Hash!=null)
     s.Append("  <hash>\n    <file>").Append(SecurityElement.Escape(Slash(f.Relative))).Append("</file>\n    <size>").Append(f.Size).Append("</size>\n    <lastmodificationdate>").Append(f.Modified.ToString(iso)).Append("</lastmodificationdate>\n    <xxhash64be>").Append(f.Hash).Append("</xxhash64be>\n    <hashdate>").Append(finished.ToString(iso)).Append("</hashdate>\n  </hash>\n");
    return s.Append("</hashlist>\n").ToString();
@@ -210,39 +200,7 @@ namespace AirSpeed {
  }
  public class IngestSettings {
   public List<string> Destinations=new List<string>();
-  public string Operator="",Camera="",Template=IngestNames.Default,ProfileId="",Mode="Safe";
+  public string Operator="",Camera="",Template=IngestNames.Default,Mode="Safe";
   public int Counter=1;
- }
-
- // ---- MultiRez check-in through the AirSpeed ----------------------------------------------------
- // State names below are the ones the AirSpeed API guide lists for ProxyStatus, TransferStatus and TransferInfo.
- public class InterplayStatus {public string Proxy="",ProxyPercent="",Transfer="",State="",Error="";public int Percent=-1;}
- public enum InterplayAction {Wait,CreateProxy,Transfer,Done,Fail}
- public class InterplayStep {public InterplayAction Action;public string Text;public bool ProxyDone,TransferActive,TransferDone;public int Percent=-1;}
- public class InterplayOptions {public bool Proxy=true,Transfer=true;public int GraceSeconds=30;}
- public static class InterplayPlanner {
-  static bool Is(string value,string expected){return String.Equals((value??"").Trim(),expected,StringComparison.OrdinalIgnoreCase);}
-  // Decides the next step from what the AirSpeed reports. Commands are sent once, and only after giving
-  // the FTP folder's own automation (auto-ingest / generate proxy) time to act.
-  public static InterplayStep Next(InterplayStatus s,InterplayOptions o,double seconds,bool proxyAsked,bool transferAsked){
-   InterplayStep step=new InterplayStep{Action=InterplayAction.Wait};
-   bool late=seconds>=o.GraceSeconds;
-   bool proxyFailed=Is(s.Proxy,"Failed");
-   step.ProxyDone=Is(s.Proxy,"Completed");
-   bool failed=Is(s.Transfer,"Transfer Error")||Is(s.State,"Error")||Is(s.State,"Cancelled");
-   step.TransferDone=!failed&&(Is(s.Transfer,"Transfer Done")||Is(s.State,"Completed"));
-   step.TransferActive=!step.TransferDone&&!failed&&(Is(s.Transfer,"Transferring Out")||Is(s.Transfer,"Transfer Request")||Is(s.Transfer,"Transfer Paused")||Is(s.State,"Running")||Is(s.State,"Pending")||Is(s.State,"Paused"));
-   step.Percent=s.Percent;
-   if(failed){step.Action=InterplayAction.Fail;step.Text="Transferência ao Interplay falhou"+(String.IsNullOrEmpty(s.Error)?".":": "+s.Error);return step;}
-   if(o.Proxy&&proxyFailed){step.Action=InterplayAction.Fail;step.Text="O AirSpeed não gerou o proxy H.264. Sem ele o clipe fica só em alta.";return step;}
-   if(step.TransferDone&&(!o.Proxy||step.ProxyDone)){step.Action=InterplayAction.Done;step.Text=o.Proxy?"Alta e proxy prontos • transferência ao Interplay concluída":"Transferência ao Interplay concluída, sem proxy";return step;}
-   if(o.Proxy&&!step.ProxyDone){
-    if(late&&!proxyAsked&&(Is(s.Proxy,"No Proxy")||Is(s.Proxy,""))){step.Action=InterplayAction.CreateProxy;step.Text="Pedindo o proxy H.264 ao AirSpeed…";return step;}
-    step.Text=Is(s.Proxy,"Transcoding")?"Gerando proxy H.264"+(String.IsNullOrEmpty(s.ProxyPercent)?"…":" • "+s.ProxyPercent):"Aguardando o proxy H.264…";return step;
-   }
-   if(step.TransferActive){step.Text="Transferindo ao Interplay"+(s.Percent>=0?" • "+s.Percent+"%":"…");return step;}
-   if(o.Transfer&&late&&!transferAsked){step.Action=InterplayAction.Transfer;step.Text="Pedindo a transferência ao Interplay…";return step;}
-   step.Text="Aguardando a transferência ao Interplay…";return step;
-  }
  }
 }

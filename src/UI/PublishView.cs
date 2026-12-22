@@ -193,7 +193,7 @@ namespace AirSpeed {
    timeline.PlayToggle+=TogglePlay;
    timeline.Released+=delegate{if(resumeAfterDrag){resumeAfterDrag=false;StartPlayback(timeline.Playhead);}};
    timeline.RemoveRequested+=RemoveClip;
-   timeline.FilesDropped+=delegate(string[] files){if(publishing)return;try{AddSources(files);}catch(Exception ex){Theme.Message(ex.Message,"AirSpeed FTP",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
+   timeline.FilesDropped+=delegate(string[] files){if(publishing)return;try{AddSources(files);}catch(Exception ex){Theme.Message(ex.Message,"MM Central",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
    leftChannel.ValueChanged+=delegate{ProgramChanged();};rightChannel.ValueChanged+=delegate{ProgramChanged();};
    templates.SelectedIndexChanged+=delegate{ProgramChanged();};
    page.Enter+=delegate{if(!publishing)LoadTemplates(templates.Text);};

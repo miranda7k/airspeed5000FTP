@@ -1,10 +1,10 @@
-# SBT • AirSpeed FTP
+# SBT • MM Central
 
-Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node ou Python no computador do operador. O FTP não exige DLL adicional. O FFmpeg 4.4.1 e o ffprobe (build portátil Gyan, compatível com Windows 7) vão **dentro** do AirSpeedFTP.exe: na primeira abertura são extraídos uma única vez para `%LOCALAPPDATA%\AirSpeedFTP\tools` (ou %TEMP%, se não houver permissão) e reaproveitados depois. Por isso o exe tem cerca de 50 MB. Extraia o ZIP numa pasta gravável e execute AirSpeedFTP.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
+Aplicação portátil Windows Forms, C# 4 e .NET Framework 4.0. Sem instalador, IDE, Node ou Python no computador do operador. O FTP não exige DLL adicional. O FFmpeg 4.4.1 e o ffprobe (build portátil Gyan, compatível com Windows 7) vão **dentro** do MMCentral.exe: na primeira abertura são extraídos uma única vez para `%LOCALAPPDATA%\AirSpeedFTP\tools` (ou %TEMP%, se não houver permissão) e reaproveitados depois. Por isso o exe tem cerca de 50 MB. Extraia o ZIP numa pasta gravável e execute MMCentral.exe. Requer .NET 4.0 instalado. Perfis ficam em `%LOCALAPPDATA%\AirSpeedFTP\profiles.xml`; logs diários ficam ao lado do executável.
 
 ## Ingest de cartão
 
-Aba principal. Copia o cartão da câmera para um ou mais discos, confere a cópia e, se você quiser, manda os clipes para o Interplay. Funciona sem nenhum servidor conectado.
+Aba principal. Copia o cartão da câmera para um ou mais discos e confere a cópia. Não passa pelos AirSpeeds, que são caixas de gravação separadas, e funciona sem nenhum servidor conectado.
 
 1. **Insira o cartão.** Ele aparece sozinho em **Cartões**, com tamanho, número de clipes e tipo de câmera (Sony XAVC/XDCAM, Canon, P2, AVCHD, GoPro, DJI, iPhone, RED, Blackmagic). Também dá para escolher ou arrastar uma pasta. Se o mesmo conteúdo já foi copiado neste computador, aparece **Já copiado** com a data, e o programa pergunta antes de repetir.
 2. **Adicione os destinos.** Dois discos recebem a cópia ao mesmo tempo, com uma única leitura do cartão.
@@ -20,18 +20,11 @@ Proteções: o cartão nunca é gravado nem apagado; uma pasta que já tem outro
 
 O comportamento foi inspirado no [Ingesto](https://github.com/noar-justedit/ingesto), mas o código é próprio: o Ingesto exige Windows 10 ou mais novo e usa licença GPLv3. Não foram incluídos ejeção do cartão, ASC MHL, modo quiosque nem notificações.
 
-### Check-in MultiRez no Interplay
+### ISIS (a configurar)
 
-O check-in é feito **pelo AirSpeed**, como descreve o guia do administrador. Prepare uma vez:
+O destino dos cartões é o ISIS. O destino do ingest aceita disco, unidade de rede ou caminho `\\servidor\pasta`, mas a gravação no ISIS ainda não foi testada. Falta definir com a emissora: o workspace, a permissão de escrita, o formato da mídia e como ela é registrada no Interplay. Copiar os arquivos da câmera para uma pasta não faz, sozinho, o check-in no Interplay.
 
-1. No AirSpeed, em modo Interplay, abra **FTP Folders** e crie ou escolha uma pasta com **Auto-ingest to shared storage/Interplay**, um **Destination template for auto ingest** e **Generate proxy on import** (exige a opção H.264 ativada).
-2. Na aba Ingest, escolha o AirSpeed, clique na engrenagem e informe a pasta. O perfil precisa estar sem **Somente leitura**.
-
-Depois, marque os clipes, ajuste os **Video IDs** e clique em **Enviar ao Interplay**, ou marque **Depois, enviar marcados** antes de iniciar o ingest. Só clipes com cópia verificada são aceitos. Cada um é convertido para XDCAM HD422, enviado por FTP e acompanhado pela API (`GetProxyStatus`, `GetTransferStatus`). Se a pasta não começar sozinha em 30 segundos, o programa pede uma vez `CreateProxy` e `Transfer`. IDs que já existem no AirSpeed são recusados.
-
-"Concluído" quer dizer que o AirSpeed informou proxy e transferência prontos. O programa não consulta o Interplay diretamente: isso depende do WSDL do Interplay Web Services da emissora (a confirmar). Faça o primeiro envio com um clipe de teste e confira as duas resoluções no Interplay Access.
-
-![Aba Ingest v0.6.0 no Windows, com cartão sintético](docs/INGEST-v0.6.0.png)
+![Aba Ingest v0.7.0 no Windows, com cartão sintético](docs/INGEST-v0.7.0.png)
 
 ## Montar e Publicar
 
@@ -132,16 +125,16 @@ FTP tenta MLSD por um transporte BCL pequeno (FtpWebRequest não permite esse co
 A listagem aceita anúncio 120 seguido de 220, delimitador EPSV válido alternativo e término 226/250. A atualização não envia SIZE/MDTM para completar metadados ausentes. Tamanho/data ausentes podem aparecer como indisponíveis; isso não impede download. Respostas incompletas registram a etapa (boas-vindas, USER, PASS, EPSV, MLSD ou fim MLSD), sem incluir credenciais. O cliente MLSD envia QUIT ao encerrar uma sessão autenticada. Após uma falha, os temporizadores de inventário e automação compartilham um intervalo mínimo de 30 segundos antes de outra consulta automática, evitando duas tentativas consecutivas pelo mesmo problema. Cada operação FtpWebRequest usa um grupo de conexão exclusivo, liberado ao terminar. Apenas consultas de leitura com erro de protocolo reconhecido recebem uma repetição em conexão nova; uploads/downloads parciais não são reiniciados automaticamente por essa correção. O log enviado confirmou uma falha de protocolo na consulta MDTM e respostas incompletas de listagem, sem código 530. A etapa das respostas incompletas não constava no log antigo; a nova versão passa a registrá-la. Não se presume que toda desconexão seja erro de senha.
 
 ## Build e download
-`build.bat` usa MSBuild do .NET 4.0 instalado no Windows, compila Release e roda testes sem IDE. Actions usa referências oficiais net40. Na aba Actions do GitHub, abra um build bem-sucedido e baixe **Artifacts → AirSpeedFTP-net40**. Tags `vX.Y.Z` disparam a publicação do ZIP em Releases. Verifique o resultado do workflow; a existência da tag não comprova publicação.
+`build.bat` usa MSBuild do .NET 4.0 instalado no Windows, compila Release e roda testes sem IDE. Actions usa referências oficiais net40. Na aba Actions do GitHub, abra um build bem-sucedido e baixe **Artifacts → MMCentral-net40**. Tags `vX.Y.Z` disparam a publicação do ZIP em Releases. Verifique o resultado do workflow; a existência da tag não comprova publicação.
 
 Veja `docs/ANALISE.md` e `docs/VALIDACAO.md`. Compilação net40 e testes Linux/Mono não substituem validação em Windows 7 e AirSpeed real.
 
 ## Desenvolvimento e testes opcionais
-O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `AirSpeedFTP.Tests.exe api`, `AirSpeedFTP.Tests.exe <pasta-temporaria-vazia>`, `AirSpeedFTP.UiTests.exe integration`, `AirSpeedFTP.UiTests.exe live`, `AirSpeedFTP.UiTests.exe auth`, `AirSpeedFTP.UiTests.exe automation-recovery`, `AirSpeedFTP.UiTests.exe clip-info` `AirSpeedFTP.UiTests.exe queue`, `AirSpeedFTP.Tests.exe thumbnail <ffmpeg> <mxf-de-teste>` e `AirSpeedFTP.UiTests.exe thumbnail <ffmpeg> <mxf-de-teste>`. `AirSpeedFTP.Tests.exe render <ffmpeg> <video1> <video2> <fundo.png>` monta quatro trechos, com e sem fundo, e reproduz a prévia até o fim; `AirSpeedFTP.Tests.exe montar <ffmpeg> <saida.mxf> <video[@entrada:saida]>…` roda o conversor real e mostra o diagnóstico de cada fonte; `AirSpeedFTP.Tests.exe interplay <ffmpeg> <video>` e `AirSpeedFTP.UiTests.exe ingest <ffmpeg> <video> <pasta>` testam o envio ao Interplay e a aba Ingest contra a fixture; `AirSpeedFTP.UiTests.exe screenshot <ffmpeg> <saida.png> <videos…>` captura a aba Montar e Publicar. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
+O workflow roda testes de integração com Python apenas no runner de desenvolvimento, não no PC do operador. Para repetir, instale pyftpdlib 2.2.0 em ambiente de teste, execute `python tests/fixtures/server.py`, e rode `MMCentral.Tests.exe api`, `MMCentral.Tests.exe <pasta-temporaria-vazia>`, `MMCentral.UiTests.exe integration`, `MMCentral.UiTests.exe live`, `MMCentral.UiTests.exe auth`, `MMCentral.UiTests.exe automation-recovery`, `MMCentral.UiTests.exe clip-info` `MMCentral.UiTests.exe queue`, `MMCentral.Tests.exe thumbnail <ffmpeg> <mxf-de-teste>` e `MMCentral.UiTests.exe thumbnail <ffmpeg> <mxf-de-teste>`. `MMCentral.Tests.exe render <ffmpeg> <video1> <video2> <fundo.png>` monta quatro trechos, com e sem fundo, e reproduz a prévia até o fim; `MMCentral.Tests.exe montar <ffmpeg> <saida.mxf> <video[@entrada:saida]>…` roda o conversor real e mostra o diagnóstico de cada fonte; `MMCentral.UiTests.exe ingest <ffmpeg> <video> <pasta>` testam o envio ao Interplay e a aba Ingest contra a fixture; `MMCentral.UiTests.exe screenshot <ffmpeg> <saida.png> <videos…>` captura a aba Montar e Publicar. A fixture escuta somente loopback e fornece XML sintético. O smoke de UI precisa de desktop Windows ou Mono/Xvfb. Não exponha a fixture na rede operacional.
 
 ![Montar e Publicar v0.5.0 com clipes sintéticos, durante a prévia](docs/MONTAR-v0.5.0.png)
 
-![Servidores e fila v0.6.0 no Windows, com dados sintéticos](docs/UI-v0.6.0.png)
+![Servidores e fila v0.7.0 no Windows, com dados sintéticos](docs/UI-v0.7.0.png)
 
 ![Diagnóstico da automação v0.3.3 com dados sintéticos](docs/AUTOMACAO-v0.3.3.png)
 
@@ -149,7 +142,7 @@ O workflow roda testes de integração com Python apenas no runner de desenvolvi
 
 Selecione um arquivo e clique **Prévia FTP**. O app lê **até 8 MiB do início do arquivo** em uma conexão FTP separada e tenta extrair o primeiro quadro. O restante do clipe não é baixado. A imagem aparece na aba **Prévia** dos detalhes e como miniatura na linha da lista; **Dados** mantém os metadados completos. Não há varredura automática de todos os clipes.
 
-Em builds locais sem FFmpeg embutido, abra **Decodificador… → Baixar ZIP portátil** e extraia `bin/ffmpeg.exe` do pacote para a mesma pasta de `AirSpeedFTP.exe` (ou `tools/ffmpeg.exe`). Também é possível apontar um executável existente em **Escolher ffmpeg.exe**. Não precisa instalar FFmpeg. Os builds do CI já trazem o decodificador embutido; isto só é necessário em builds locais sem a pasta `tools`. Pacote do fornecedor: [FFmpeg 4.4.1 essentials](https://github.com/GyanD/codexffmpeg/releases/download/4.4.1/ffmpeg-4.4.1-essentials_build.zip). O FFmpeg é distribuído sob GPL v3: a licença acompanha o ZIP como `FFmpeg-LICENSE.txt`, e o código-fonte correspondente está em ffmpeg.org e no repositório GyanD/codexffmpeg. O decoder não recebe credenciais nem URL FTP: trabalha somente sobre o trecho local temporário.
+Em builds locais sem FFmpeg embutido, abra **Decodificador… → Baixar ZIP portátil** e extraia `bin/ffmpeg.exe` do pacote para a mesma pasta de `MMCentral.exe` (ou `tools/ffmpeg.exe`). Também é possível apontar um executável existente em **Escolher ffmpeg.exe**. Não precisa instalar FFmpeg. Os builds do CI já trazem o decodificador embutido; isto só é necessário em builds locais sem a pasta `tools`. Pacote do fornecedor: [FFmpeg 4.4.1 essentials](https://github.com/GyanD/codexffmpeg/releases/download/4.4.1/ffmpeg-4.4.1-essentials_build.zip). O FFmpeg é distribuído sob GPL v3: a licença acompanha o ZIP como `FFmpeg-LICENSE.txt`, e o código-fonte correspondente está em ffmpeg.org e no repositório GyanD/codexffmpeg. O decoder não recebe credenciais nem URL FTP: trabalha somente sobre o trecho local temporário.
 
 Alguns MXF precisam de índices/dados fora do trecho inicial e não produzem prévia; outros podem ter um primeiro quadro preto. O app informa indisponibilidade, sem iniciar o download completo como alternativa. A leitura tem limite de tempo de 20 segundos e a decodificação de 15 segundos. Trocar de clipe ou **Cancelar fila** cancela a tentativa. A prévia respeita o limite global de conexões de transferência e usa um decodificador por vez.
 

@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Threading;
 namespace AirSpeed {
- // FFmpeg and ffprobe travel inside AirSpeedFTP.exe as gzip resources, so the app stays one file.
+ // FFmpeg and ffprobe travel inside MMCentral.exe as gzip resources, so the app stays one file.
  // On first use they are unpacked once to the user's local data folder and reused afterwards.
  public static class Bundled {
   public const string FfmpegResource="AirSpeed.tools.ffmpeg.exe.gz",ProbeResource="AirSpeed.tools.ffprobe.exe.gz";

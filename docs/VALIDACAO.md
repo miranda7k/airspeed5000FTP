@@ -136,3 +136,9 @@ Tudo abaixo rodou no runner Windows do GitHub Actions, com dados sintéticos.
 Revisão do código, corrigido nesta versão: `profiles.xml` danificado impedia o programa de abrir (agora há cópia anterior e o arquivo ruim é guardado); erro inesperado numa tela fechava o programa; pastas temporárias de conversão ficavam para sempre após uma queda; listas piscavam; caixas de seleção não mostravam o estado com clareza; abas tentavam se redesenhar com a janela já fechando.
 
 Não validado: AirSpeed e Interplay reais, cartões e leitores físicos, Windows 7. A API simulada segue o guia da Avid, não uma captura do equipamento.
+
+## v0.7.0 • MM Central
+
+O programa passou a se chamar MM Central (`MMCentral.exe`). Os dados do operador continuam em `%LOCALAPPDATA%\AirSpeedFTP`, para não perder servidores e senhas já cadastrados.
+
+O check-in pelo AirSpeed da v0.6.0 foi removido: os AirSpeeds são caixas de gravação separadas e os cartões vão para o ISIS. O ingest copia e verifica em qualquer destino montado. ISIS real e registro no Interplay: ainda não configurados nem testados.

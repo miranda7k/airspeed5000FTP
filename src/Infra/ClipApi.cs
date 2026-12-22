@@ -118,26 +118,6 @@ namespace AirSpeed {
   public ClipPage List(bool reset,int count){return ClipXml.Page(Command("<DatabaseControl><GetClipList ResetList=\""+(reset?"true":"false")+"\" NumClips=\""+count+"\" /></DatabaseControl>"));}
   ClipData GetOnce(string id){return ClipXml.Data(Command(ClipXml.DataCommand(id,profile.GetPaths,profile.Gmt)),id);}
   public ClipData Get(string id){try{return GetOnce(id);}catch(ApiException){throw;}catch(IOException){Connect();return GetOnce(id);}}
-  // Status queries: unlike GetClipData, these do not clear the server's change list.
-  static string Id(string id){return System.Security.SecurityElement.Escape(id);}
-  static string Text(XmlDocument doc,string name){XmlNode n=doc.SelectSingleNode("//*[local-name()='"+name+"']");return n==null?"":n.InnerText.Trim();}
-  T Retry<T>(Func<T> ask){try{return ask();}catch(ApiException){throw;}catch(IOException){Connect();return ask();}}
-  public InterplayStatus Status(string id){return Retry(delegate{
-   InterplayStatus s=new InterplayStatus();
-   XmlDocument proxy=Command("<DatabaseControl><GetProxyStatus ID=\""+Id(id)+"\" /></DatabaseControl>");
-   s.Proxy=Text(proxy,"ProxyStatus");s.ProxyPercent=Text(proxy,"PercentComplete");
-   XmlDocument transfer=Command("<DatabaseControl><GetTransferStatus ID=\""+Id(id)+"\" /></DatabaseControl>");
-   s.Transfer=Text(transfer,"TransferStatus");
-   XmlElement info=transfer.SelectSingleNode("//*[local-name()='TransferInfo']") as XmlElement;
-   // A playback transfer (Interplay to AirSpeed) says nothing about the check-in.
-   if(info!=null&&!info.GetAttribute("TransferType").Equals("Playback",StringComparison.OrdinalIgnoreCase)){int n;s.State=info.GetAttribute("State");s.Error=info.GetAttribute("ErrorMessage");if(int.TryParse(info.GetAttribute("PercentDone").Trim().TrimEnd('%'),out n))s.Percent=n;}
-   return s;
-  });}
-  // Both commands change the server, so they are never repeated after a dropped connection.
-  public void CreateProxy(string id){Command("<DatabaseControl><CreateProxy ID=\""+Id(id)+"\" /></DatabaseControl>");}
-  public void TransferToInterplay(string id){Command("<DatabaseControl><Transfer ID=\""+Id(id)+"\" /></DatabaseControl>");}
-  // "Standalone", "Team" or "Interplay"; empty when the server does not say.
-  public string SystemMode(){return Retry(delegate{return Text(Command("<Configuration><GetConfigInfo/></Configuration>"),"SystemMode");});}
   void Close(){if(stream!=null)stream.Dispose();if(client!=null)client.Close();stream=null;client=null;}
   public void Dispose(){Close();}
  }

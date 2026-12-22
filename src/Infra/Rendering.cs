@@ -10,7 +10,6 @@ using System.Xml;
 using System.Xml.Serialization;
 
 namespace AirSpeed {
- public class RenderBusyException:InvalidOperationException {public RenderBusyException():base("Já existe uma montagem em andamento."){}}
  public class PublishFiles:ITemplateCatalog {
   public static string DirectoryPath {get{return Path.GetDirectoryName(Settings.Location);}}
   public static string Local(Profile p,string extension){
@@ -309,7 +308,7 @@ namespace AirSpeed {
    JoinPlanner planner=new JoinPlanner();
    List<Segment> plan=planner.Plan(job);
    string dir=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));
-   if(!Slot.WaitOne(0))throw new RenderBusyException();
+   if(!Slot.WaitOne(0))throw new InvalidOperationException("Já existe uma montagem em andamento.");
    try{
     Directory.CreateDirectory(dir);
     string output=Path.Combine(dir,name);

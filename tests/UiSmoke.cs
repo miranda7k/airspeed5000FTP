@@ -47,7 +47,7 @@ class UiSmoke {
  // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
  static void Screenshot(string tool,string output,string[] paths){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
-  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • AirSpeed FTP",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
@@ -91,7 +91,7 @@ class LiveSmoke {
  // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
  static void Screenshot(string tool,string output,string[] paths){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
-  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • AirSpeed FTP",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
@@ -131,7 +131,7 @@ class AutomationRecoverySmoke {
  // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
  static void Screenshot(string tool,string output,string[] paths){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
-  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • AirSpeed FTP",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
@@ -173,7 +173,7 @@ class ClipInfoAutomationSmoke {
  // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
  static void Screenshot(string tool,string output,string[] paths){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
-  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • AirSpeed FTP",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
@@ -211,7 +211,7 @@ class QueueSmoke {
  // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
  static void Screenshot(string tool,string output,string[] paths){
   Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
-  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • AirSpeed FTP",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;

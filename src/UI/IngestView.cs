@@ -9,44 +9,42 @@ using System.Threading;
 using System.Windows.Forms;
 
 namespace AirSpeed {
- // Main tab: copies cards with verification and sends the chosen clips to Interplay through an AirSpeed.
+ // Main tab: copies cards to any mounted disk or network share, with verification.
  // Works with no server connected. Everything here runs on the UI thread except the worker bodies.
  class IngestView:UserControl {
-  class Clip {public CardRow Card;public string Relative;public long Size;public string VideoId;public bool Checked;public InterplayItem Sent;public ListViewItem Row;}
+  class Clip {public CardRow Card;public string Relative;public long Size;}
   class CardRow {
    public VolumeInfo Volume;public string Root;public CardScan Scan;public string Error;public bool Gone,Waiting;
    public IngestJob Job;public IngestRecord Before;public TransferControl ScanToken=new TransferControl();
    public readonly RowEntry Row=new RowEntry{HasCheck=true};public readonly List<Clip> Clips=new List<Clip>();
   }
-  readonly Settings settings;readonly Action save;readonly IngestSettings options=IngestStore.Options();
+  readonly IngestSettings options=IngestStore.Options();
   readonly RowList cards=new RowList{Dock=DockStyle.Fill,Empty="Insira um cartão no leitor.\nEle aparece aqui sozinho."},targets=new RowList{Dock=DockStyle.Fill,Empty="Adicione um ou mais destinos.\nUse dois discos para ter backup."};
   readonly ListView clips=Ui.List(),history=Ui.List();
   readonly Label headline=new Label(),detail=new Label(),preview=new Label(),clipStatus=new Label();
-  readonly DarkProgress progress=new DarkProgress{Dock=DockStyle.Fill};readonly StepTrack steps=new StepTrack("Copiar","Verificar","Relatório","Converter","Enviar","Interplay"){Dock=DockStyle.Fill};
-  readonly TextBox operatorName=new TextBox(),camera=new TextBox(),notes=new TextBox(),template=new TextBox();readonly NumericUpDown counter=new NumericUpDown{Minimum=1,Maximum=9999};readonly ComboBox mode=new FlatCombo{DropDownStyle=ComboBoxStyle.DropDownList},server=new FlatCombo{DropDownStyle=ComboBoxStyle.DropDownList,Width=190};
-  readonly CheckBox after=new FlatCheck{Text="Depois, enviar marcados",AutoSize=true};
-  FlatButton start,pause,cancel,send,stopSend;readonly List<Control> locked=new List<Control>();
+  readonly DarkProgress progress=new DarkProgress{Dock=DockStyle.Fill};readonly StepTrack steps=new StepTrack("Copiar","Verificar","Relatório"){Dock=DockStyle.Fill};
+  readonly TextBox operatorName=new TextBox(),camera=new TextBox(),notes=new TextBox(),template=new TextBox();readonly NumericUpDown counter=new NumericUpDown{Minimum=1,Maximum=9999};readonly ComboBox mode=new FlatCombo{DropDownStyle=ComboBoxStyle.DropDownList};
+  FlatButton start,pause,cancel;readonly List<Control> locked=new List<Control>();
   readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};
   // Replaced in tests so no dialog blocks them.
   public Func<string,bool> Confirm=delegate(string text){return Theme.Message(text,"Ingest",MessageBoxButtons.YesNo)==DialogResult.Yes;};
-  BackgroundWorker worker,sender,volumes;TransferControl token,sendToken;IngestEngine engine;IngestJob current;CardRow currentCard;IngestEngine.FolderCheck check;
+  BackgroundWorker worker,volumes;TransferControl token;IngestEngine engine;IngestJob current;CardRow currentCard;IngestEngine.FolderCheck check;
   readonly Dictionary<string,long> free=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
   readonly Queue<KeyValuePair<double,long>> samples=new Queue<KeyValuePair<double,long>>();readonly Stopwatch watch=Stopwatch.StartNew();DateTime nextVolumes=DateTime.MinValue;string volumeWarning="";
   List<IngestRecord> records=new List<IngestRecord>();
   public bool AutoDetect=true;
-  public bool Busy {get{return worker!=null||sender!=null;}}
+  public bool Busy {get{return worker!=null;}}
 
-  public IngestView(Settings all,Action persist){
-   settings=all;save=persist;
+  public IngestView(){
    TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Padding=new Padding(10)};
    page.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,256));page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));page.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,280));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    Controls.Add(page);page.Controls.Add(BuildCards(),0,0);page.Controls.Add(BuildCenter(),1,0);page.Controls.Add(BuildTargets(),2,0);
    operatorName.Text=options.Operator;camera.Text=options.Camera;template.Text=options.Template;counter.Value=Math.Max(1,Math.Min(9999,options.Counter));mode.SelectedIndex=options.Mode=="Fast"?0:options.Mode=="Double"?2:1;
    foreach(string path in options.Destinations)AddTarget(path);
    foreach(Control c in new Control[]{operatorName,camera,template})c.TextChanged+=delegate{ShowPreview();};counter.ValueChanged+=delegate{ShowPreview();};
-   LoadHistory();ReloadServers();
+   LoadHistory();
    clock.Tick+=delegate{Tick();};clock.Start();
-   Disposed+=delegate{clock.Dispose();foreach(RowEntry r in cards.Rows)((CardRow)r.Tag).ScanToken.Cancelled=true;if(token!=null)token.Cancelled=true;if(sendToken!=null)sendToken.Cancelled=true;};
+   Disposed+=delegate{clock.Dispose();foreach(RowEntry r in cards.Rows)((CardRow)r.Tag).ScanToken.Cancelled=true;if(token!=null)token.Cancelled=true;};
    Refresh2();
   }
   static TableLayoutPanel Stack(params float[] rows){TableLayoutPanel t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=rows.Length,Margin=new Padding(0)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));foreach(float h in rows)t.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,100));return t;}
@@ -71,7 +69,7 @@ namespace AirSpeed {
    mode.Items.AddRange(new object[]{"Rápida (sem verificar)","Segura (relê destino)","Dupla (relê cartão também)"});
    string[] names={"Verificação","Operador","Câmera","Observações","Modelo","Contador"};Control[] fields={mode,operatorName,camera,notes,template,counter};
    for(int i=0;i<names.Length;i++){f.Controls.Add(Hint(names[i]),0,i);fields[i].Dock=DockStyle.Fill;fields[i].Margin=new Padding(0,3,0,3);f.Controls.Add(fields[i],1,i);locked.Add(fields[i]);}
-   Ui.Tips.SetToolTip(after,"Os clipes marcados seguem para o Interplay assim que a cópia for verificada.");Ui.Tips.SetToolTip(template,"Campos: {data} {hora} {contador} {cartao} {operador} {camera}. Use \\ para criar subpasta.");Ui.Tips.SetToolTip(mode,"Segura: lê cada arquivo de volta do disco e compara com o cartão (xxHash64).");
+   Ui.Tips.SetToolTip(template,"Campos: {data} {hora} {contador} {cartao} {operador} {camera}. Use \\ para criar subpasta.");Ui.Tips.SetToolTip(mode,"Segura: lê cada arquivo de volta do disco e compara com o cartão (xxHash64).");
    Label title=Hint("O próximo cartão vai para");f.Controls.Add(title,0,6);f.SetColumnSpan(title,2);
    preview.Dock=DockStyle.Fill;preview.Margin=new Padding(0);preview.ForeColor=Theme.GoText;preview.BackColor=Color.Transparent;Theme.Keep(preview);f.Controls.Add(preview,0,7);f.SetColumnSpan(preview,2);
    mode.SelectedIndexChanged+=delegate{Refresh2();};return side;
@@ -86,19 +84,11 @@ namespace AirSpeed {
    start=Ui.Button(bar,"Iniciar ingest",Start,Tone.Success,Glyph.Play);start.Solid=true;
    pause=Ui.Button(bar,"Pausar",TogglePause,Tone.Warning,Glyph.Pause);
    cancel=Ui.Button(bar,"Cancelar ingest",delegate{if(token!=null&&Confirm("Cancelar a cópia?\nO que já foi copiado fica no destino e pode ser retomado.")){if(engine!=null)engine.Paused=false;if(token!=null)token.Cancelled=true;}},Tone.Danger,Glyph.Stop);
-   after.Margin=new Padding(8,11,0,0);bar.Controls.Add(after);
 
-   DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes para o Interplay"),b=new TabPage("Histórico");lower.TabPages.Add(a);lower.TabPages.Add(b);
-   TableLayoutPanel c=Stack(0,28,42);a.Controls.Add(c);c.Controls.Add(clips,0,0);clips.Margin=new Padding(0,6,0,0);
-   foreach(KeyValuePair<string,int> k in new KeyValuePair<string,int>[]{new KeyValuePair<string,int>("",30),new KeyValuePair<string,int>("Clipe",170),new KeyValuePair<string,int>("Tamanho",74),new KeyValuePair<string,int>("Video ID (clique para editar)",180),new KeyValuePair<string,int>("Interplay",200)})clips.Columns.Add(k.Key,k.Value);
-   clips.Tag="progress";clips.ShowItemToolTips=true;clips.DrawSubItem+=DrawClip;Ui.FillLast(clips,140);clips.SmallImageList=new ImageList{ImageSize=new Size(1,24)};
-   clips.MouseClick+=delegate(object x,MouseEventArgs e){ListViewHitTestInfo hit=clips.HitTest(e.Location);if(hit.Item==null||e.Button!=MouseButtons.Left||hit.SubItem==null)return;int column=hit.Item.SubItems.IndexOf(hit.SubItem);if(column==0)Toggle((Clip)hit.Item.Tag);else if(column==3)EditId((Clip)hit.Item.Tag);};
-   clips.KeyDown+=delegate(object x,KeyEventArgs e){if(e.KeyCode==Keys.Space){foreach(ListViewItem i in clips.SelectedItems)Toggle((Clip)i.Tag);e.Handled=true;}else if(e.KeyCode==Keys.F2&&clips.SelectedItems.Count>0)EditId((Clip)clips.SelectedItems[0].Tag);else if(e.Control&&e.KeyCode==Keys.A)foreach(ListViewItem i in clips.Items)i.Selected=true;};
-   clips.ColumnClick+=delegate(object x,ColumnClickEventArgs e){if(e.Column!=0)return;bool any=false;foreach(ListViewItem i in clips.Items)if(!((Clip)i.Tag).Checked)any=true;foreach(ListViewItem i in clips.Items)Set((Clip)i.Tag,any);clips.Invalidate();Refresh2();};
-   clipStatus.Dock=DockStyle.Fill;clipStatus.Margin=new Padding(0);clipStatus.ForeColor=Theme.Muted;clipStatus.AutoEllipsis=true;clipStatus.TextAlign=ContentAlignment.MiddleLeft;clipStatus.UseMnemonic=false;Theme.Keep(clipStatus);clipStatus.BackColor=Theme.Background;c.Controls.Add(clipStatus,0,1);
-   FlowLayoutPanel d=Bar();c.Controls.Add(d,0,2);server.Margin=new Padding(0,8,4,0);d.Controls.Add(server);Ui.Tool(d,Glyph.Gear,"Configurar a entrada no Interplay",delegate{Configure();});
-   send=Ui.Button(d,"Enviar ao Interplay",delegate{Send(CheckedClips(),false);},Tone.Primary,Glyph.Send);stopSend=Ui.Button(d,"Parar envio",delegate{if(sendToken!=null)sendToken.Cancelled=true;},Tone.Danger,Glyph.Stop);
-   server.SelectedIndexChanged+=delegate{Refresh2();};
+   DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes do cartão"),b=new TabPage("Histórico");lower.TabPages.Add(a);lower.TabPages.Add(b);
+   TableLayoutPanel c=Stack(0);a.Controls.Add(c);c.Controls.Add(clips,0,0);clips.Margin=new Padding(0,6,0,0);
+   foreach(KeyValuePair<string,int> k in new KeyValuePair<string,int>[]{new KeyValuePair<string,int>("Clipe",200),new KeyValuePair<string,int>("Tamanho",80),new KeyValuePair<string,int>("Cópia",150),new KeyValuePair<string,int>("Pasta no cartão",200)})clips.Columns.Add(k.Key,k.Value);
+   clips.ShowItemToolTips=true;Ui.FillLast(clips,140);clips.SmallImageList=new ImageList{ImageSize=new Size(1,24)};
    TableLayoutPanel h=Stack(0,42);b.Controls.Add(h);h.Controls.Add(history,0,0);history.Margin=new Padding(0,6,0,0);
    foreach(KeyValuePair<string,int> k in new KeyValuePair<string,int>[]{new KeyValuePair<string,int>("Data",112),new KeyValuePair<string,int>("Cartão",110),new KeyValuePair<string,int>("Resultado",140),new KeyValuePair<string,int>("Arquivos",62),new KeyValuePair<string,int>("Tamanho",74),new KeyValuePair<string,int>("Destinos",220)})history.Columns.Add(k.Key,k.Value);Ui.FillLast(history,160);
    FlowLayoutPanel hb=Bar();hb.Padding=new Padding(0,4,0,0);h.Controls.Add(hb,0,1);Ui.Button(hb,"Abrir pasta",OpenRecord,Tone.Secondary,Glyph.Folder);Ui.Button(hb,"Conferir uma cópia…",CheckFolder,Tone.Info,Glyph.Check);Ui.Button(hb,"Exportar CSV",ExportCsv,Tone.Secondary,Glyph.Download);
@@ -115,7 +105,7 @@ namespace AirSpeed {
   // ---- Cards -------------------------------------------------------------------------------------
   void Tick(){
    if(AutoDetect&&volumes==null&&DateTime.UtcNow>=nextVolumes)PollVolumes();
-   if(worker!=null||sender!=null)Progress();
+   if(worker!=null)Progress();
   }
   void PollVolumes(){
    List<VolumeInfo> found=null;Dictionary<string,long> room=new Dictionary<string,long>();List<string> roots=new List<string>();foreach(RowEntry r in targets.Rows)roots.Add((string)r.Tag);
@@ -130,7 +120,7 @@ namespace AirSpeed {
     CardRow c=(CardRow)r.Tag;if(c.Volume==null||c.Gone||c==currentCard)continue;
     if(found.Exists(delegate(VolumeInfo v){return v.Key==c.Volume.Key;}))continue;
     c.Gone=true;c.ScanToken.Cancelled=true;c.Waiting=false;
-    // A copied card stays listed after it is removed: its clips are sent from the destination.
+    // A copied card stays listed after it is removed: its result can still be read.
     if(c.Job==null)cards.Rows.Remove(r);else r.Checked=false;
    }
    foreach(VolumeInfo v in found){
@@ -154,9 +144,8 @@ namespace AirSpeed {
      c.Scan=scan;c.Before=Find(scan.Fingerprint);
      // Cards are ticked when they hold camera media that this computer has not copied yet.
      c.Row.Checked=c.Before==null&&scan.Files.Count>0&&(c.Volume==null||scan.Camera!=""||scan.Clips.Count>0);
-     List<string> ids=new List<string>();foreach(RowEntry r in cards.Rows)foreach(Clip x in ((CardRow)r.Tag).Clips)ids.Add(x.VideoId);
      Dictionary<string,long> sizes=new Dictionary<string,long>();foreach(CardFile f in scan.Files)sizes[f.Relative]=f.Size;
-     foreach(string name in scan.Clips)c.Clips.Add(new Clip{Card=c,Relative=name,Size=sizes[name],VideoId=IngestNames.VideoId(scan.Name,name,ids)});
+     foreach(string name in scan.Clips)c.Clips.Add(new Clip{Card=c,Relative=name,Size=sizes[name]});
     }
     if(cards.Selected==c.Row)ShowClips();ShowPreview();Refresh2();
    });Refresh2();
@@ -164,14 +153,14 @@ namespace AirSpeed {
   IngestRecord Find(string fingerprint){if(fingerprint=="")return null;for(int i=records.Count-1;i>=0;i--)if(records[i].Complete&&records[i].Fingerprint==fingerprint)return records[i];return null;}
   void Rescan(){if(worker!=null)throw new InvalidOperationException("Aguarde o ingest terminar.");foreach(RowEntry r in new List<RowEntry>(cards.Rows)){CardRow c=(CardRow)r.Tag;if((c.Job==null||!c.Job.Ok)&&!c.Gone)ReadCard(c);}nextVolumes=DateTime.MinValue;}
   void RemoveCard(RowEntry r){
-   CardRow c=(CardRow)r.Tag;if(c==currentCard||c.Waiting)return;foreach(Clip x in c.Clips)if(x.Sent!=null&&!x.Sent.Finished)return;
+   CardRow c=(CardRow)r.Tag;if(c==currentCard||c.Waiting)return;
    c.ScanToken.Cancelled=true;
    // A mounted card would come straight back, so it only leaves the list unticked.
    if(c.Volume!=null&&!c.Gone&&c.Job==null){r.Checked=false;Refresh2();return;}
    cards.Rows.Remove(r);cards.Sync();ShowClips();Refresh2();
   }
   void AddTarget(string path){foreach(RowEntry r in targets.Rows)if(String.Equals(((string)r.Tag).TrimEnd('\\'),path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))return;string name=Path.GetFileName(path.TrimEnd('\\','/'));targets.Rows.Add(new RowEntry{Title=name==""?path:name,Sub=path,Tag=path});targets.Sync();nextVolumes=DateTime.MinValue;}
-  void SaveOptions(){options.Destinations.Clear();foreach(RowEntry r in targets.Rows)options.Destinations.Add((string)r.Tag);options.Operator=operatorName.Text.Trim();options.Camera=camera.Text.Trim();options.Template=template.Text.Trim();options.Counter=(int)counter.Value;options.Mode=Mode.ToString();options.ProfileId=Server==null?options.ProfileId:Server.Id;IngestStore.Save(options);}
+  void SaveOptions(){options.Destinations.Clear();foreach(RowEntry r in targets.Rows)options.Destinations.Add((string)r.Tag);options.Operator=operatorName.Text.Trim();options.Camera=camera.Text.Trim();options.Template=template.Text.Trim();options.Counter=(int)counter.Value;options.Mode=Mode.ToString();IngestStore.Save(options);}
   IngestMode Mode {get{return mode.SelectedIndex==0?IngestMode.Fast:mode.SelectedIndex==2?IngestMode.Double:IngestMode.Safe;}}
   string CameraOf(CardScan scan){return camera.Text.Trim()!=""?camera.Text.Trim():scan==null?"":scan.Camera;}
   static bool Resumes(CardRow c){return c!=null&&c.Job!=null&&!c.Job.Ok&&c.Job.Folder!=""&&c.Scan!=null&&c.Job.Card.Fingerprint==c.Scan.Fingerprint;}
@@ -188,14 +177,9 @@ namespace AirSpeed {
    List<CardRow> todo=new List<CardRow>();foreach(RowEntry r in cards.Rows){CardRow c=(CardRow)r.Tag;if(r.Checked&&!c.Gone&&c.Scan!=null)todo.Add(c);}
    if(todo.Count==0)throw new InvalidOperationException("Marque ao menos um cartão já lido.");
    if(targets.Rows.Count==0)throw new InvalidOperationException("Adicione ao menos um destino.");
-   bool auto=after.Checked&&Mode!=IngestMode.Fast;List<Clip> later=new List<Clip>();
-   if(after.Checked&&Mode==IngestMode.Fast)throw new InvalidOperationException("O envio ao Interplay depende da cópia verificada. Use Segura ou Dupla.");
-   foreach(CardRow c in todo)foreach(Clip x in c.Clips)if(x.Checked)later.Add(x);
-   if(auto&&later.Count>0)CheckServer();
    StringBuilder ask=new StringBuilder();
    foreach(CardRow c in todo)if(c.Before!=null)ask.AppendLine(c.Scan.Name+" já foi copiado em "+c.Before.When.ToString("dd/MM/yyyy HH:mm")+" para "+(c.Before.Destinations.Count>0?c.Before.Destinations[0].Path:c.Before.Folder)+".");
    if(ask.Length>0)ask.AppendLine("Copiar de novo?");
-   if(auto&&later.Count>0)ask.AppendLine(later.Count+" clipe(s) seguirão para o Interplay por "+Server.Name+" depois da verificação, sem perguntar de novo.");
    if(ask.Length>0&&!Confirm(ask.ToString()))return;
    List<IngestJob> jobs=new List<IngestJob>();int number=(int)counter.Value;
    foreach(CardRow c in todo){
@@ -205,14 +189,13 @@ namespace AirSpeed {
    }
    SaveOptions();for(int i=0;i<todo.Count;i++){todo[i].Job=jobs[i];todo[i].Waiting=true;}
    token=new TransferControl();engine=new IngestEngine(token);steps.Reset();
-   RunNext(todo,0,auto?later:null);
+   RunNext(todo,0);
   }
   // One card at a time: two cards on the same disk would only fight for it.
-  void RunNext(List<CardRow> todo,int index,List<Clip> later){
+  void RunNext(List<CardRow> todo,int index){
    if(index>=todo.Count||token.Cancelled){
     foreach(CardRow c in todo)if(c.Waiting){c.Waiting=false;c.Job=null;}
     bool stopped=token.Cancelled;token=null;engine=null;current=null;currentCard=null;progress.Value=stopped?0:100;
-    if(later!=null&&!stopped){later.RemoveAll(delegate(Clip x){return x.Card.Job==null||!x.Card.Job.Verified;});if(later.Count>0)try{Send(later,true);}catch(Exception e){clipStatus.Text="Envio não iniciado: "+e.Message;Theme.Message(e.Message,"Interplay");}}
     ShowPreview();Refresh2();return;
    }
    CardRow card=todo[index];IngestJob job=card.Job;current=job;currentCard=card;card.Waiting=false;samples.Clear();IngestEngine run=engine;TransferControl t=token;
@@ -230,7 +213,7 @@ namespace AirSpeed {
     try{SaveOptions();}catch(IOException x){Log.Write("Opções do ingest não salvas: "+x.Message);}
     if(job.Ok){card.Row.Checked=false;card.Before=Find(job.Card.Fingerprint);}
     Log.Write("Ingest "+job.Card.Name+": "+job.Outcome+(job.Message!=""?" • "+job.Message:""));
-    Refresh2();RunNext(todo,index+1,later);
+    Refresh2();RunNext(todo,index+1);
    });
    Refresh2();
   }
@@ -250,12 +233,8 @@ namespace AirSpeed {
     headline.Text=phase+" "+j.Card.Name+" • "+Math.Min(100,done*100/total)+"%";
     detail.Text=(speed>0&&!engine.Paused?Ui.Size((long)speed)+"/s • faltam "+TimeSpan.FromSeconds(Math.Min(359999,(total-done)/speed)).ToString(@"hh\:mm\:ss")+" • ":"")+j.Current;
     int at=j.Phase==IngestPhase.Verifying||j.Phase==IngestPhase.Rereading?1:j.Phase==IngestPhase.Writing?2:0;if(steps.State(at)!=StepState.Active)steps.Set(at,StepState.Active);
-    ShowRows();
-   }else if(sender!=null){
-    int n=0,doneItems=0,sum=0;InterplayItem live=null;foreach(Clip x in Everyone())if(x.Sent!=null){n++;if(x.Sent.Finished){doneItems++;sum+=100;}else{sum+=x.Sent.Stage==InterplayStage.Converting?x.Sent.Percent*4/10:x.Sent.Stage==InterplayStage.Sending?40+x.Sent.Percent*3/10:x.Sent.Stage==InterplayStage.Tracking?80:x.Sent.Stage==InterplayStage.Registering?72:0;if(live==null||x.Sent.Stage<InterplayStage.Tracking&&x.Sent.Stage>live.Stage)live=x.Sent;}}
-    progress.Value=n==0?0:sum/n;headline.Text="Interplay • "+doneItems+" de "+n+" clipes";if(live!=null){detail.Text=live.VideoId+" • "+live.Text;int at=live.Stage<=InterplayStage.Converting?3:live.Stage<InterplayStage.Tracking?4:5;if(steps.State(at)!=StepState.Active)steps.Set(at,StepState.Active);}
+    ShowRows();ShowClipStates();
    }
-   ShowClipStates();
   }
   // ---- Everything the rows and buttons show ------------------------------------------------------
   void ShowRows(){
@@ -280,13 +259,12 @@ namespace AirSpeed {
    cards.Sync();targets.Sync();
   }
   void Refresh2(){
-   if(start==null||send==null)return;ShowRows();
+   if(start==null)return;ShowRows();
    int ready=0;foreach(RowEntry r in cards.Rows){CardRow c=(CardRow)r.Tag;if(r.Checked&&!c.Gone&&c.Scan!=null)ready++;}
    bool running=worker!=null&&check==null;
    start.Enabled=worker==null&&ready>0&&targets.Rows.Count>0;pause.Enabled=cancel.Enabled=worker!=null;pause.Text=engine!=null&&engine.Paused?"Continuar":"Pausar";pause.Icon=engine!=null&&engine.Paused?Glyph.Play:Glyph.Pause;pause.Tone=engine!=null&&engine.Paused?Tone.Success:Tone.Warning;
    foreach(Control c in locked)c.Enabled=worker==null;
-   int picked=CheckedClips().Count;send.Enabled=sender==null&&worker==null&&picked>0;stopSend.Enabled=sender!=null;send.Text=picked>0?"Enviar "+picked+" ao Interplay":"Enviar ao Interplay";
-   if(worker==null&&sender==null)Idle(ready);
+   if(worker==null)Idle(ready);
    ShowClipStates();
   }
   void Idle(int ready){
@@ -300,77 +278,22 @@ namespace AirSpeed {
    progress.Value=0;headline.Text=ready>0?ready+(ready==1?" cartão pronto":" cartões prontos")+" para copiar":"Nenhum cartão marcado";
    detail.Text=targets.Rows.Count==0?"Adicione um destino para começar.":ready>0?"Verificação "+mode.Text.ToLowerInvariant()+" • "+targets.Rows.Count+" destino(s). O cartão nunca é alterado.":"Insira um cartão ou escolha uma pasta.";
   }
-  IEnumerable<Clip> Everyone(){foreach(RowEntry r in cards.Rows)foreach(Clip x in ((CardRow)r.Tag).Clips)yield return x;}
-  List<Clip> CheckedClips(){List<Clip> list=new List<Clip>();foreach(Clip x in Everyone())if(x.Checked)list.Add(x);return list;}
-
   // ---- Clips -------------------------------------------------------------------------------------
   void ShowClips(){
    clips.BeginUpdate();clips.Items.Clear();CardRow c=cards.Selected==null?null:(CardRow)cards.Selected.Tag;
-   if(c!=null)foreach(Clip x in c.Clips){x.Row=new ListViewItem(new string[]{"",x.Relative.Substring(x.Relative.LastIndexOf('\\')+1),Ui.Size(x.Size),x.VideoId,""}){Tag=x,ToolTipText=x.Relative};clips.Items.Add(x.Row);}
+   if(c!=null)foreach(Clip x in c.Clips){int cut=x.Relative.LastIndexOf('\\');clips.Items.Add(new ListViewItem(new string[]{x.Relative.Substring(cut+1),Ui.Size(x.Size),"",cut<0?"":x.Relative.Substring(0,cut)}){Tag=x,ToolTipText=x.Relative});}
    clips.EndUpdate();ShowClipStates();
   }
-  string StateOf(Clip x){return x.Sent!=null?x.Sent.Text:x.Card.Job!=null&&x.Card.Job.Verified?"Verificado, pronto para enviar":"Aguarda a cópia verificada";}
   void ShowClipStates(){
-   foreach(ListViewItem i in clips.Items){Clip x=(Clip)i.Tag;string text=StateOf(x);if(i.SubItems[4].Text!=text){i.SubItems[4].Text=text;i.ToolTipText=x.Relative+"\n"+text;}if(x.Sent!=null&&!x.Sent.Finished)clips.Invalidate(i.Bounds);}
-   if(sender==null&&worker==null){Profile p=Server;clipStatus.Text=p==null?"Cadastre um AirSpeed em Servidores AirSpeed para enviar ao Interplay.":p.InterplayFolder==""?"Configure na engrenagem a pasta de auto-ingest de "+p.Name+".":p.Name+": gera o proxy e faz o check-in em alta e baixa.";}
-   else if(sender!=null)clipStatus.Text="Enviando por "+(Server==null?"":Server.Name)+". Parar não desfaz o que o AirSpeed já recebeu.";
-  }
-  bool Sending(Clip x){return x.Sent!=null&&(x.Sent.Stage==InterplayStage.Done||!x.Sent.Finished);}
-  void Set(Clip x,bool value){if(!Sending(x))x.Checked=value;}
-  void Toggle(Clip x){Set(x,!x.Checked);clips.Invalidate(x.Row.Bounds);Refresh2();}
-  void EditId(Clip x){
-   if(Sending(x))return;TextBox box=new TextBox{Text=x.VideoId,MaxLength=32,CharacterCasing=CharacterCasing.Upper,BackColor=Theme.Raised,ForeColor=Theme.Text,BorderStyle=BorderStyle.FixedSingle};Rectangle r=x.Row.SubItems[3].Bounds;box.Bounds=new Rectangle(r.X+2,r.Y,r.Width-4,r.Height);
-   bool closed=false;Action<bool> close=delegate(bool keep){if(closed)return;closed=true;string id=box.Text.Trim();if(keep&&id!=""){x.VideoId=id;x.Row.SubItems[3].Text=id;}clips.Controls.Remove(box);box.Dispose();};
-   box.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;close(e.KeyCode==Keys.Enter);clips.Focus();}};
-   box.KeyPress+=delegate(object s,KeyPressEventArgs e){char c=e.KeyChar;if(!Char.IsControl(c)&&!(c<128&&(Char.IsLetterOrDigit(c)||c=='_'||c=='-')))e.Handled=true;};
-   box.LostFocus+=delegate{close(true);};clips.Controls.Add(box);box.Focus();box.SelectAll();
-  }
-  void DrawClip(object s,DrawListViewSubItemEventArgs e){
-   Clip x=(Clip)e.Item.Tag;
-   if(e.ColumnIndex!=0&&e.ColumnIndex!=4){Color back=e.Item.Selected?Color.FromArgb(37,67,94):Theme.Surface;using(Brush b=new SolidBrush(back))e.Graphics.FillRectangle(b,e.Bounds);TextRenderer.DrawText(e.Graphics,e.SubItem.Text,clips.Font,Rectangle.Inflate(e.Bounds,-5,0),e.ColumnIndex==2?Theme.Muted:Theme.Text,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);return;}
-   using(Brush b=new SolidBrush(e.Item.Selected?Color.FromArgb(37,67,94):Theme.Surface))e.Graphics.FillRectangle(b,e.Bounds);
-   if(e.ColumnIndex==0){RowList.DrawCheck(e.Graphics,new Rectangle(e.Bounds.X+8,e.Bounds.Y+(e.Bounds.Height-15)/2,15,15),x.Checked);return;}
-   InterplayItem i=x.Sent;Color ink=i==null?(x.Card.Job!=null&&x.Card.Job.Verified?Theme.GoText:Theme.Muted):i.Stage==InterplayStage.Done?Theme.GoText:i.Stage==InterplayStage.Failed?Theme.DangerText:i.Stage==InterplayStage.Cancelled?Theme.WarningText:Theme.AccentText;
-   TextRenderer.DrawText(e.Graphics,e.SubItem.Text,clips.Font,Rectangle.Inflate(e.Bounds,-5,0),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
-   if(i!=null&&!i.Finished&&i.Percent>0)using(Brush b=new SolidBrush(Theme.Accent))e.Graphics.FillRectangle(b,e.Bounds.X+5,e.Bounds.Bottom-3,(e.Bounds.Width-10)*Math.Min(100,i.Percent)/100,2);
-  }
-
-  // ---- Interplay ---------------------------------------------------------------------------------
-  Profile Server {get{return server.SelectedItem as Profile;}}
-  public void ReloadServers(){Profile old=Server;string id=old!=null?old.Id:options.ProfileId;server.Items.Clear();foreach(Profile p in settings.Profiles){server.Items.Add(p);if(p.Id==id)server.SelectedItem=p;}if(server.SelectedIndex<0&&server.Items.Count>0)server.SelectedIndex=0;Refresh2();}
-  void CheckServer(){
-   if(Server==null)throw new InvalidOperationException("Cadastre um AirSpeed na aba Servidores AirSpeed.");
-   if(Server.InterplayFolder==""&&!Configure())throw new InvalidOperationException("Informe a pasta de auto-ingest do Interplay.");
-   if(Server.ReadOnly)throw new InvalidOperationException("O perfil "+Server.Name+" está em Somente leitura. Desmarque em Editar AirSpeed ou na aba do servidor.");
-   if(Thumbnails.Decoder(Server)==null)throw new InvalidOperationException("FFmpeg indisponível neste computador.");
-  }
-  void Send(List<Clip> picked,bool confirmed){
-   if(sender!=null)throw new InvalidOperationException("Já existe um envio em andamento.");
-   foreach(Clip x in picked)if(x.Card.Job==null||!x.Card.Job.Verified)throw new InvalidOperationException(x.VideoId+" ainda não tem cópia verificada. Faça o ingest do cartão antes.");
-   CheckServer();Profile target=Server;
-   if(!confirmed){StringBuilder ask=new StringBuilder("Enviar "+picked.Count+" clipe(s) ao Interplay por "+target.Name+" ("+target.Host+target.InterplayFolder+")?\r\n\r\n");foreach(Clip x in picked)ask.Append(x.VideoId).Append("  •  ").Append(x.Relative).Append("\r\n");ask.Append("\r\nCada clipe é convertido para XDCAM HD422. IDs que já existem no AirSpeed são recusados.");if(!Confirm(ask.ToString()))return;}
-   List<InterplayItem> items=new List<InterplayItem>();
-   foreach(Clip x in picked){IngestTarget from=x.Card.Job.Targets[0];foreach(IngestTarget t in x.Card.Job.Targets)if(Directory.Exists(t.Folder)){from=t;break;}x.Sent=new InterplayItem{Path=IngestEngine.Disk(from.Folder,x.Relative),VideoId=x.VideoId,Text="Na fila"};x.Checked=false;items.Add(x.Sent);}
-   options.ProfileId=target.Id;server.Enabled=false;sendToken=new TransferControl();if(!confirmed)steps.Reset();
-   InterplaySender run=new InterplaySender(target,Thumbnails.Decoder(target),new InterplayOptions{Proxy=target.InterplayProxy,Transfer=target.InterplayTransfer},sendToken){Log=delegate(string m){Log.Write("["+target.Name+"] Interplay "+m);}};
-   sender=Work(delegate{run.Run(items);},delegate(Exception e){
-    sender=null;sendToken=null;if(IsDisposed)return;server.Enabled=true;int ok=items.FindAll(delegate(InterplayItem i){return i.Stage==InterplayStage.Done;}).Count;
-    steps.Set(5,ok==items.Count?StepState.Done:StepState.Failed);progress.Value=ok*100/items.Count;Refresh2();
-    headline.Text="Interplay • "+ok+" de "+items.Count+" clipes concluídos";detail.Text=e is OperationCanceledException?"Envio parado.":e!=null?e.Message:ok==items.Count?"O AirSpeed informou proxy e transferência concluídos.":"Veja o motivo em cada clipe.";clips.Invalidate();
-    if(e!=null&&!(e is OperationCanceledException)&&!confirmed)Theme.Message(e.Message,"Interplay");
-   });Refresh2();
-  }
-  bool Configure(){
-   Profile p=Server;if(p==null)throw new InvalidOperationException("Cadastre um AirSpeed na aba Servidores AirSpeed.");bool ok=false;
-   using(Form f=new Form{Text="Entrada no Interplay • "+p.Name,ClientSize=new Size(560,330),MinimumSize=new Size(520,340),StartPosition=FormStartPosition.CenterParent,Font=new Font("Segoe UI",9)}){
-    TableLayoutPanel t=Stack(24,34,28,28,0,46);t.Padding=new Padding(16);f.Controls.Add(t);
-    t.Controls.Add(Hint("Pasta FTP do AirSpeed com auto-ingest ligado"),0,0);TextBox folder=new TextBox{Text=p.InterplayFolder,Dock=DockStyle.Fill};t.Controls.Add(folder,0,1);
-    CheckBox proxy=new FlatCheck{Text="Exigir proxy H.264 e pedir se a pasta não gerar",Checked=p.InterplayProxy,AutoSize=true},move=new FlatCheck{Text="Pedir a transferência se a pasta não iniciar sozinha",Checked=p.InterplayTransfer,AutoSize=true};t.Controls.Add(proxy,0,2);t.Controls.Add(move,0,3);
-    t.Controls.Add(Theme.Keep(new Label{Dock=DockStyle.Fill,ForeColor=Theme.Muted,BackColor=Theme.Background,Text="No AirSpeed, em FTP Folders, a pasta precisa de:\n•  Auto-ingest to shared storage/Interplay\n•  Destination template for auto ingest\n•  Generate proxy on import (requer a opção H.264 ativada)\n\nO AirSpeed precisa estar em modo Interplay."}),0,4);
-    FlowLayoutPanel bar=Bar();t.Controls.Add(bar,0,5);
-    Ui.Button(bar,"Salvar",delegate{string v=folder.Text.Trim();if(!v.StartsWith("/")||v.IndexOfAny(new char[]{'\r','\n','\0'})>=0||v.Trim('/')=="")throw new FormatException("Use um caminho FTP absoluto, como /active/interplay.");p.InterplayFolder=v.TrimEnd('/');p.InterplayProxy=proxy.Checked;p.InterplayTransfer=move.Checked;save();ok=true;f.Close();});Ui.Button(bar,"Cancelar",delegate{f.Close();});
-    Theme.Apply(f);f.ShowDialog(this);
-   }Refresh2();return ok;
+   foreach(ListViewItem i in clips.Items){
+    Clip x=(Clip)i.Tag;IngestJob j=x.Card.Job;string text="Ainda não copiado";Color ink=Theme.Muted;
+    if(j!=null&&x.Card.Waiting)text="Na fila";
+    else if(j!=null&&x.Card==currentCard&&worker!=null){text="Em andamento";ink=Theme.AccentText;}
+    else if(j!=null&&j.Targets.Exists(delegate(IngestTarget t){return t.Bad(x.Relative);})){text="Falhou";ink=Theme.DangerText;}
+    else if(j!=null&&j.Ok){text=j.Verified?"Verificado":"Só copiado";ink=j.Verified?Theme.GoText:Theme.WarningText;}
+    else if(j!=null){text="Incompleto";ink=Theme.WarningText;}
+    if(i.SubItems[2].Text!=text)i.SubItems[2].Text=text;if(i.ForeColor!=ink)i.ForeColor=ink;
+   }
   }
 
   // ---- History -----------------------------------------------------------------------------------
