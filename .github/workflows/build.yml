@@ -69,6 +69,10 @@ jobs:
           & $env:THUMB_DECODER -v error -f lavfi -i 'color=red:s=1920x1080' -frames:v 1 "$d\bg.png"
           & .\bin\Release\AirSpeedFTP.Tests.exe render $env:THUMB_DECODER "$d\a video.mp4" "$d\b.mp4" "$d\bg.png"
           if ($LASTEXITCODE -ne 0) { throw 'Render/preview integration failed' }
+      - name: Larger desktop for screenshots
+        continue-on-error: true
+        shell: powershell
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Screenshot of the publish tab on Windows
         continue-on-error: true
         shell: pwsh
@@ -113,13 +117,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Queue controls smoke failed' }
             & .\bin\Release\AirSpeedFTP.Tests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail integration failed' }
-            & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
-            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
             $clip = Join-Path $env:RUNNER_TEMP 'render\a video.mp4'
             & .\bin\Release\AirSpeedFTP.Tests.exe interplay $env:THUMB_DECODER $clip
             if ($LASTEXITCODE -ne 0) { throw 'Interplay integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe ingest $env:THUMB_DECODER $clip (Join-Path $PWD 'ingest-windows')
             if ($LASTEXITCODE -ne 0) { throw 'Ingest UI smoke failed' }
+            1..4 | ForEach-Object { & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE; "TEMP exit $LASTEXITCODE" }
+            Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','.NET Runtime'} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { "TEMP " + ($_.Message -replace "[\r\n]+",' | ') }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
+            if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }
