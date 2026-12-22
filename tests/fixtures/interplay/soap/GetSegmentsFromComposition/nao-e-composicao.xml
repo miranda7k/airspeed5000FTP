@@ -1,0 +1,7 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetSegmentsFromCompositionResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Errors><Error Code="INVALID_PARAMETER"><Message>Asset is not a composition</Message><Details>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000001-060e2b347f7f-2a80 is a masterclip</Details></Error></Errors>
+  </GetSegmentsFromCompositionResponse>
+  </soap:Body>
+</soap:Envelope>

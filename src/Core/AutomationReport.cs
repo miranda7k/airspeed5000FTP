@@ -4,7 +4,7 @@ using System.IO;
 namespace AirSpeed {
  public class AutomationDecision {
   public string Rule,Name,VideoId,Remote,State,Reason;public bool Matches;
-  public string LogLine {get{return "Regra '"+OneLine(Rule)+"', clipe '"+OneLine(Name)+"', Video ID '"+OneLine(VideoId)+"': "+State+" — "+OneLine(Reason);}}
+  public string LogLine {get{return "Regra '"+OneLine(Rule)+"', clipe '"+OneLine(Name)+"', MOS '"+OneLine(VideoId)+"': "+State+" — "+OneLine(Reason);}}
   static string OneLine(string text){text=(text??"").Replace('\r',' ').Replace('\n',' ');return text.Length>300?text.Substring(0,300)+"…":text;}
  }
  public class AutomationReport {
@@ -14,8 +14,8 @@ namespace AirSpeed {
   static AutomationDecision Explain(DownloadRule rule,ClipRow row,AutomationRecord record,DateTime now,HashSet<string> baseline){
    AutomationDecision d=new AutomationDecision{Rule=rule.Label,Name=row.Clip==null?row.File.Name:row.Name,VideoId=row.VideoId,Remote=row.File==null?"":row.File.Path,Matches=rule.Matches(row)};
    if(!rule.Enabled){d.State="Regra desativada";d.Reason="Marque Regra ativa para executar.";}
-   else if(row.Clip==null){d.State="Sem API";d.Reason="Não há associação API confiável. Regras por Nome/Video ID não podem avaliar este arquivo. "+row.Association;}
-   else if(!d.Matches){d.State="Fora do padrão";d.Reason="Campo "+(rule.Field=="ID"?"Video ID":"Nome")+"='"+row.Clip.Get(rule.Field)+"' não corresponde a '"+rule.Pattern+"'.";}
+   else if(row.Clip==null){d.State="Sem API";d.Reason="Não há associação API confiável. Regras por Nome/MOS não podem avaliar este arquivo. "+row.Association;}
+   else if(!d.Matches){d.State="Fora do padrão";d.Reason="Campo "+(rule.Field=="ID"?"MOS":"Nome")+"='"+row.Clip.Get(rule.Field)+"' não corresponde a '"+rule.Pattern+"'.";}
    else if(row.File==null){d.State="Sem FTP";d.Reason="Clipe encontrado na API, mas sem arquivo associado na pasta FTP configurada.";}
    else if(record!=null&&(record.State=="Concluído"||record.State=="Na fila"||record.State=="Pausado")){d.State=record.State=="Concluído"?"Já baixado":record.State;d.Reason="O histórico deste AirSpeed evita repetir a transferência. Destino: "+record.Local;}
    else if(!rule.IncludeExisting&&(baseline.Contains(AutomationPlanner.Key(row))||baseline.Contains(AutomationPlanner.FileKey(row))||(!rule.Initialized&&!AutomationPlanner.Busy(row)))){d.State="Existente excluído";d.Reason="A regra acompanha apenas novos clipes. Use Incluir existentes nesta regra para baixar o acervo atual.";}

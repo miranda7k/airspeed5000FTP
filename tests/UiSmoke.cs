@@ -53,13 +53,13 @@ class UiSmoke {
   ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
   form.Controls.Add(view);Theme.Apply(form);
   TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
-  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  ((TextBox)Field(view,"videoId")).Text="787879";((TextBox)Field(view,"clipName")).Text="VENDAS DE DROGAS";((TabControl)Field(view,"panels")).SelectedIndex=Environment.GetEnvironmentVariable("SHOT_PANEL")=="frame"?1:0;
   TimelineView timeline=(TimelineView)Field(view,"timeline");
   Timer timer=new Timer{Interval=200};int ticks=0;
   timer.Tick+=delegate{
    ticks++;
    if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
-    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;if(Environment.GetEnvironmentVariable("SHOT_PANEL")=="frame"){((Slider)Field(view,"zoom")).Value=140;((Slider)Field(view,"panX")).Value=35;Call(view,"ReadFrame");}}
    if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
    if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
    if(ticks==45){
@@ -72,7 +72,7 @@ class UiSmoke {
  }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
- [STAThread]static void Main(string[] args){if(args.Length==4&&args[0]=="ingest"){IngestSmoke.Run(args[1],args[2],args[3]);return;}if(args.Length==3&&args[0]=="publish"){Publish(args[1],args[2]);return;}if(args.Length>3&&args[0]=="screenshot"){string[] files=new string[args.Length-3];Array.Copy(args,3,files,0,files.Length);Screenshot(args[1],args[2],files);return;}if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
+ [STAThread]static void Main(string[] args){if(args.Length==3&&args[0]=="interplay"){InterplaySmoke.Run(args[1],args[2]);return;}if(args.Length==4&&args[0]=="ingest"){IngestSmoke.Run(args[1],args[2],args[3]);return;}if(args.Length==3&&args[0]=="publish"){Publish(args[1],args[2]);return;}if(args.Length>3&&args[0]=="screenshot"){string[] files=new string[args.Length-3];Array.Copy(args,3,files,0,files.Length);Screenshot(args[1],args[2],files);return;}if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
   if(integration)for(int i=0;i<2;i++){Profile profile=new Profile();profile.Name="Fixture "+i;profile.Host="127.0.0.1";profile.Port=21210;profile.ApiPort=59452;profile.User="anonymous";profile.FtpPath="/";Call(form,"Connect",profile);}if(integration)tabs.SelectedIndex=0;
   Timer timer=new Timer();timer.Interval=100;timer.Tick+=delegate{try{
    if(DateTime.UtcNow>deadline)throw new Exception("Timeout UI smoke");

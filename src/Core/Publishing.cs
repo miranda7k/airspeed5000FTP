@@ -16,24 +16,28 @@ namespace AirSpeed {
 
  public class OutputProfile {
   public int Width,Height,Frames,Scale,Bitrate,Buffer,Gop,BFrames,Rate,Channels,TimeoutSeconds,RetrySeconds;
-  // Parallel clip conversions. 0 = automatic from CPU cores and free RAM.
+  // Conversions running at the same time. 0 = automatic from CPU cores and free RAM.
   public int Workers;
+  // Material already in this exact format goes in as it is when the whole clip is used.
+  public bool CopyNative=true;
   public string Container,Video,Pixel,FieldOrder,Audio,Pattern,TestPrefix;
   public void Validate(){
    if(Container!="mxf" || Video!="mpeg2video" || Pixel!="yuv422p" || FieldOrder!="tt" ||
       Audio!="pcm_s24le" || Channels!=2 || Rate!=48000 || Width!=1920 || Height!=1080 ||
       Frames!=30000 || Scale!=1001 || Bitrate!=50000000 || Buffer<=0 || Gop<1 || Gop>60 ||
-      BFrames<0 || BFrames>3 || Workers<0 || Workers>4 || RetrySeconds<1 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
+      BFrames<0 || BFrames>3 || Workers<0 || Workers>8 || RetrySeconds<1 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
       String.IsNullOrEmpty(Pattern) || !Pattern.Contains("{id}") || String.IsNullOrEmpty(TestPrefix))
      throw new InvalidDataException("Perfil inválido ou fora do padrão XDCAM HD422 1080i59.94.");
   }
+  // What the AirSpeed can show as MOS: the code typed, or the file name when a prefix is used.
+  public string[] Codes(string id,bool test){string stem=Path.GetFileNameWithoutExtension(FileName(id,test));return stem==id?new string[]{id}:new string[]{stem,id};}
   public string FileName(string id,bool test){
    Validate();
    string name=(test?TestPrefix:"")+Pattern.Replace("{id}",id);
    const string safe=@"\A[A-Za-z0-9_-]{1,32}\z";
    if(!Regex.IsMatch(id??"",safe)||!Regex.IsMatch(name,safe)||
       Regex.IsMatch(name,"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$",RegexOptions.IgnoreCase))
-    throw new ArgumentException("Video ID e nome final obrigatórios, até 32 letras ASCII, números, _ ou - . Evite nomes reservados.");
+    throw new ArgumentException("MOS e nome final obrigatórios, até 32 letras ASCII, números, _ ou - . Evite nomes reservados.");
    return name+".mxf";
   }
  }
@@ -48,8 +52,26 @@ namespace AirSpeed {
     if(image.Width!=p.Width||image.Height!=p.Height)throw new ArgumentException("Imagem deve ter 1920 × 1080.");
   }
  }
+ // Audio kept in its own file, as Avid stores it: one MXF for the picture and one for each track.
+ public class SoundFile {
+  public string Path;
+  // Seconds to add to the picture's time to find the same moment in this file.
+  public double Shift;
+  public List<int> Tracks=new List<int>();
+  public int Channels {get{int n=0;foreach(int t in Tracks)n+=t;return n;}}
+ }
+ public enum Framing {Fit,Fill,Stretch,Blur}
  public class SourceMedia {
   public string Path;
+  // Name shown to the user; empty means the file name.
+  public string Title="";
+  public string Name {get{return String.IsNullOrEmpty(Title)?System.IO.Path.GetFileName(Path):Title;}}
+  // Empty when the audio is inside Path.
+  public List<SoundFile> Sounds=new List<SoundFile>();
+  // Position of the picture in the frame. Zoom multiplies the size given by Mode; Pan goes from -1 to 1.
+  public Framing Mode=Framing.Fit;
+  public double Zoom=1,PanX,PanY;
+  public bool Reframed {get{return Mode!=Framing.Fit||Math.Abs(Zoom-1)>0.0005||Math.Abs(PanX)>0.0005||Math.Abs(PanY)>0.0005;}}
   public double Seconds;
   public int Width,Height,Channels;
   public List<int> Tracks=new List<int>();
@@ -57,13 +79,13 @@ namespace AirSpeed {
   public double Rate,AverageRate,AudioDelay;
   public int Rotation;
   public bool Variable,Interlaced,TopFirst,Hdr;
-  public string Codec="",Transfer="";
+  public string Codec="",Transfer="",Pixel="",CodecProfile="";public long Bitrate;
   // Trim chosen on the timeline, in seconds of the source.
   public double In;
   public double Out=-1;
   public double End {get{return Out<0||Out>Seconds?Seconds:Out;}}
   public double Duration {get{return Math.Max(0,End-In);}}
-  public SourceMedia Copy(){SourceMedia copy=(SourceMedia)MemberwiseClone();copy.Tracks=new List<int>(Tracks);return copy;}
+  public SourceMedia Copy(){SourceMedia copy=(SourceMedia)MemberwiseClone();copy.Tracks=new List<int>(Tracks);copy.Sounds=new List<SoundFile>(Sounds);return copy;}
   public bool Portrait {get{return Math.Abs(Rotation)%180==90;}}
   public string RateLabel {get{
    if(!(Rate>0))return "?";
@@ -86,6 +108,7 @@ namespace AirSpeed {
    if(Hdr)notes.Add("HDR ("+(Transfer=="arib-std-b67"?"HLG":"PQ")+"): convertido para SDR Rec.709.");
    if(Math.Abs(AudioDelay)>=0.010)notes.Add("Áudio começa "+Math.Round(Math.Abs(AudioDelay)*1000)+" ms "+(AudioDelay>0?"depois":"antes")+" do vídeo: offset preservado.");
    if(Width>0&&Math.Max(Width,Height)<1920&&Math.Min(Width,Height)<1080)notes.Add("Resolução abaixo de Full HD ("+Width+" × "+Height+").");
+   if(Sounds.Count>0)notes.Add("Vídeo e áudio em arquivos separados ("+(Sounds.Count+1)+" MXF), lidos direto da rede.");
    if(Channels==0)notes.Add("Sem áudio: será usado silêncio.");
    return notes;
   }

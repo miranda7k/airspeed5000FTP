@@ -26,11 +26,10 @@ namespace AirSpeed {
    using(XmlReader reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null}))
     return (T)new XmlSerializer(typeof(T)).Deserialize(reader);
   }
-  public static OutputProfile LoadProfile(Profile p){
-   string path=Local(p,".xml");
-   OutputProfile result=Read<OutputProfile>(File.Exists(path)?path:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"xdcam.xml"));
-   result.Validate();return result;
-  }
+  public static OutputProfile LoadProfile(Profile p){string path=Local(p,".xml");return File.Exists(path)?Checked(path):DefaultProfile();}
+  // The station's format, for work that does not belong to one AirSpeed.
+  public static OutputProfile DefaultProfile(){return Checked(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"xdcam.xml"));}
+  static OutputProfile Checked(string path){OutputProfile result=Read<OutputProfile>(path);result.Validate();return result;}
   readonly string catalog=Path.Combine(DirectoryPath,"templates.xml");
   public List<Backdrop> Load(){return File.Exists(catalog)?Read<List<Backdrop>>(catalog):new List<Backdrop>();}
   public void Save(List<Backdrop> items){
@@ -43,12 +42,14 @@ namespace AirSpeed {
   }
  }
 
- // One clip of the program, converted on its own so memory stays flat whatever the number of clips.
+ // One clip of the program, or a stretch of a long one, converted on its own: memory stays flat and the processor is used in full.
  public class Segment {
   public int Index;
-  public long StartFrame,Frames,Samples;
+  // Offset counts frames from the clip's In point; StartFrame counts from the start of the program.
+  public long StartFrame,Offset,Frames,Samples;
  }
 
+ public struct SizeD {public double Width,Height;}
  public class JoinPlanner:IJoinPlanner {
   public const string FieldRate="60000/1001",FrameRate="30000/1001";
   public static string Quote(string path){
@@ -61,14 +62,28 @@ namespace AirSpeed {
   public static long FramesOf(double seconds){return (long)Math.Round(seconds*30000/1001);}
   public static long SamplesAt(long frames){return (frames*16016+5)/10;}
   public static double SecondsAt(long frames){return frames*1001/30000.0;}
-  static string Channel(SourceMedia media,int input,int channel){
+  // Which file and stream hold a channel, counting channels from 1 across all tracks. file is -1 when it is the picture's own file.
+  static void Locate(SourceMedia media,int channel,out int file,out int track,out int position){
    if(media.Channels==1)channel=1;
-   if(channel<1||channel>media.Channels)throw new InvalidDataException("Canal indisponível em "+media.Path);
-   for(int track=0;track<media.Tracks.Count;track++){
-    if(channel<=media.Tracks[track])return "["+input+":a:"+track+"]pan=mono|c0=c"+(channel-1);
-    channel-=media.Tracks[track];
+   if(channel<1||channel>media.Channels)throw new InvalidDataException("Canal "+channel+" indisponível em "+media.Name);
+   for(int f=media.Sounds.Count==0?-1:0;f<media.Sounds.Count;f++){
+    List<int> tracks=f<0?media.Tracks:media.Sounds[f].Tracks;
+    for(track=0;track<tracks.Count;track++){
+     if(channel<=tracks[track]){file=f;position=channel-1;return;}
+     channel-=tracks[track];
+    }
    }
    throw new InvalidDataException("Faixa de áudio ausente.");
+  }
+  // Separate audio files needed for the two channels, in input order.
+  static List<int> SoundInputs(SourceMedia m,int left,int right){
+   List<int> files=new List<int>();if(m.Channels==0||m.Sounds.Count==0)return files;
+   foreach(int channel in new int[]{left,right}){int file,track,position;Locate(m,channel,out file,out track,out position);if(!files.Contains(file))files.Add(file);}
+   return files;
+  }
+  static string Channel(SourceMedia media,int firstSound,List<int> files,int channel){
+   int file,track,position;Locate(media,channel,out file,out track,out position);
+   return "["+(file<0?0:firstSound+files.IndexOf(file))+":a:"+track+"]pan=mono|c0=c"+position;
   }
   public List<Segment> Plan(RenderJob job){
    job.Profile.Validate();
@@ -85,39 +100,93 @@ namespace AirSpeed {
    }
    return plan;
   }
-  // Inputs for one clip, starting `offset` seconds after its In point.
-  static string Inputs(SourceMedia m,Backdrop b,double offset,double length,string rate){
-   double start=m.In+offset;
-   string args=(start>0?"-ss "+Number(start)+" ":"")+"-t "+Number(length+1)+" -i "+Quote(m.Path)+" ";
-   if(b!=null)args+="-loop 1 -framerate "+rate+" -i "+Quote(b.ImagePath)+" ";
-   return args;
+  // Splits long clips so one clip can use every core. Cuts fall on whole GOPs of the output, so joining the pieces gives the same stream.
+  // Transport streams have no reliable index to start from the middle, and stay whole.
+  public static bool Splittable(SourceMedia m){
+   string x=(Path.GetExtension(m.Path)??"").ToLowerInvariant();return x==".mov"||x==".mp4"||x==".m4v"||x==".mxf"||x==".mkv"||x==".3gp";
+  }
+  public static List<Segment> Split(RenderJob job,List<Segment> plan,int workers){
+   // Multiples of 5 frames last a whole number of audio samples and of microseconds.
+   long unit=job.Profile.Gop;while(unit%5!=0)unit+=job.Profile.Gop;
+   long total=0;foreach(Segment s in plan)total+=s.Frames;
+   long size=Math.Max(300,Math.Min(1800,total/Math.Max(1,workers*3)));size=(size+unit-1)/unit*unit;
+   List<Segment> result=new List<Segment>();
+   foreach(Segment s in plan){
+    long parts=workers<2||!Splittable(job.Inputs[s.Index])||Copyable(job.Inputs[s.Index],job.Template,job.Profile)?1:Math.Max(1,s.Frames/size),step=(s.Frames/parts+unit-1)/unit*unit;
+    for(long at=0;at<s.Frames;){
+     long n=Math.Min(step,s.Frames-at);
+     // A very short tail costs more to start than to convert.
+     if(s.Frames-at-n<step/4)n=s.Frames-at;
+     result.Add(new Segment{Index=s.Index,StartFrame=s.StartFrame+at,Offset=at,Frames=n});at+=n;
+    }
+   }
+   return result;
+  }
+  static string Time(double start,string path,double length,string options){
+   // A negative start happens when the picture begins before the separate audio: the file is delayed instead.
+   return options+(start>0?"-ss "+Number(start)+" ":start<0?"-itsoffset "+Number(-start)+" ":"")+"-t "+Number(length+1)+" -i "+Quote(path)+" ";
+  }
+  // Picture of one clip, starting `offset` seconds after its In point, and the backdrop when there is one.
+  static string PictureInputs(SourceMedia m,Backdrop b,double offset,double length,string rate,string options){
+   return Time(m.In+offset,m.Path,length,options)+(b!=null?"-loop 1 -framerate "+rate+" -i "+Quote(b.ImagePath)+" ":"");
+  }
+  static string SoundInputs(SourceMedia m,List<int> files,double offset,double length){
+   string args="";foreach(int f in files)args+=Time(m.In+offset+m.Sounds[f].Shift,m.Sounds[f].Path,length,"");return args;
   }
   static bool Native(SourceMedia m,Backdrop b,OutputProfile p,bool field){
-   return field&&b==null&&!m.Hdr&&!m.Portrait&&m.Interlaced&&m.TopFirst&&!m.Variable&&Math.Abs(m.Rate-29.97)<0.02&&m.Width==p.Width&&m.Height==p.Height;
+   return field&&b==null&&!m.Reframed&&!m.Hdr&&!m.Portrait&&m.Interlaced&&m.TopFirst&&!m.Variable&&Math.Abs(m.Rate-29.97)<0.02&&m.Width==p.Width&&m.Height==p.Height;
+  }
+  // The whole clip already is what the station plays: nothing to gain from decoding and encoding it again.
+  public static bool Copyable(SourceMedia m,Backdrop b,OutputProfile p){
+   return p.CopyNative&&Native(m,b,p,true)&&m.In<=0&&m.End>=m.Seconds-0.0005&&m.Codec==p.Video&&m.CodecProfile=="4:2:2"&&m.Pixel==p.Pixel&&m.Bitrate==p.Bitrate;
+  }
+  public static string Copy(SourceMedia m,long frames,string output,OutputProfile p){
+   return "-nostdin -n -v error -progress pipe:1 -i "+Quote(m.Path)+" -map 0:v:0 -c copy -frames:v "+frames+" -map_metadata -1 -f "+p.Container+" "+Quote(output);
   }
   static string ToneMap(SourceMedia m){
    string trc=m.Transfer=="smpte2084"?"smpte2084":"arib-std-b67";
    return ",zscale=tin="+trc+":min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
   }
+  // Size of the picture inside a w × h window, and what is cut or left empty around it.
+  static string Fit(SourceMedia m,int w,int h){
+   bool plain=!m.Reframed;Framing mode=m.Mode==Framing.Blur?Framing.Fit:m.Mode;
+   if(plain||mode==Framing.Fit&&m.Zoom<=1)
+    return "scale=w='max(2,trunc(min("+w+","+h+"*dar)*"+Number(plain?1:m.Zoom)+"/2)*2)':h='max(2,trunc(min("+h+","+w+"/dar)*"+Number(plain?1:m.Zoom)+"/2)*2)':flags=bicubic,setsar=1";
+   string z=Number(Math.Max(0.1,Math.Min(8,m.Zoom)));
+   string sw=mode==Framing.Stretch?w.ToString():(mode==Framing.Fill?"max(":"min(")+w+","+h+"*dar)",sh=mode==Framing.Stretch?h.ToString():(mode==Framing.Fill?"max(":"min(")+h+","+w+"/dar)";
+   return "scale=w='max(2,trunc("+sw+"*"+z+"/2)*2)':h='max(2,trunc("+sh+"*"+z+"/2)*2)':flags=bicubic,setsar=1"+
+    ",crop=w='min(iw,"+w+")':h='min(ih,"+h+")':x='(iw-ow)*"+Number(0.5-m.PanX/2)+"':y='(ih-oh)*"+Number(0.5-m.PanY/2)+"'";
+  }
+  static string Place(double pan,string room){return "trunc(("+room+")*"+Number(0.5+pan/2)+"/2)*2";}
+  // Size of the picture in a w × h window, to move it with the mouse.
+  public static SizeD PictureSize(SourceMedia m,double w,double h){
+   double dar=m.Height==0?16.0/9:(double)m.Width/m.Height;if(m.Portrait)dar=1/dar;
+   double fw=Math.Min(w,h*dar),fh=Math.Min(h,w/dar);
+   if(m.Mode==Framing.Fill){fw=Math.Max(w,h*dar);fh=Math.Max(h,w/dar);}else if(m.Mode==Framing.Stretch){fw=w;fh=h;}
+   return new SizeD{Width=fw*m.Zoom,Height=fh*m.Zoom};
+  }
   // Video for one clip at a canvas of cw × ch. field=true builds the 1080i59.94 signal; false builds a progressive preview.
-  public static string Video(SourceMedia m,Backdrop b,OutputProfile p,int cw,int ch,bool field,bool toneMap,string pixel,long frames){
+  // lead = seconds decoded before the first frame, for pieces that start in the middle of a clip.
+  public static string Video(SourceMedia m,Backdrop b,OutputProfile p,int cw,int ch,bool field,bool toneMap,string pixel,long frames,double lead){
    StringBuilder g=new StringBuilder("[0:v:0]");
    bool twice=field&&m.DoubleRate;
-   string rate=twice?FieldRate:FrameRate;
-   if(Native(m,b,p,field))g.Append("fps="+FrameRate+":start_time=0,setsar=1,format="+pixel);
+   string rate=twice?FieldRate:FrameRate,start=":start_time="+Number(lead);
+   if(Native(m,b,p,field))g.Append("fps="+FrameRate+start+",setsar=1,format="+pixel);
    else{
     if(m.Interlaced)g.Append("yadif=mode="+(twice?"send_field":"send_frame")+":parity=auto:deint=all,");
     double k=(double)cw/p.Width;
     int w=b==null?cw:Even(b.W*k),h=b==null?ch:Even(b.H*k);
     // Scale at the source rate, before any frame duplication, keeping the display aspect.
-    g.Append("scale=w='max(2,trunc(min("+w+","+h+"*dar)/2)*2)':h='max(2,trunc(min("+h+","+w+"/dar)/2)*2)':flags=bicubic,setsar=1");
+    bool blur=b==null&&m.Mode==Framing.Blur;
+    if(blur)g.Append("split[front][back];[back]scale=w='max(2,trunc(max(480,270*dar)/2)*2)':h='max(2,trunc(max(270,480/dar)/2)*2)':flags=fast_bilinear,setsar=1,crop=480:270,boxblur=12:2,eq=brightness=-0.08:saturation=0.8,scale="+cw+":"+ch+":flags=bilinear,setsar=1[soft];[front]");
+    g.Append(Fit(m,w,h));
+    if(blur)g.Append("[sharp];[soft][sharp]overlay=x='"+Place(m.PanX,"W-w")+"':y='"+Place(m.PanY,"H-h")+"'");
     if(m.Hdr&&toneMap)g.Append(ToneMap(m));
-    g.Append(",fps="+rate+":start_time=0");
-    if(b==null)g.Append(",pad="+cw+":"+ch+":(ow-iw)/2:(oh-ih)/2:black");
-    else{
+    g.Append(",fps="+rate+start);
+    if(b!=null){
      int x=(int)Math.Round(b.X*k/2)*2,y=(int)Math.Round(b.Y*k/2)*2;
-     g.Append("[fit];[1:v]"+(cw!=p.Width?"scale="+cw+":"+ch+",":"")+"setsar=1[bg];[bg][fit]overlay="+x+"+("+w+"-w)/2:"+y+"+("+h+"-h)/2:shortest=1");
-    }
+     g.Append("[fit];[1:v]"+(cw!=p.Width?"scale="+cw+":"+ch+",":"")+"setsar=1[bg];[bg][fit]overlay=x='"+x+"+"+Place(m.PanX,w+"-w")+"':y='"+y+"+"+Place(m.PanY,h+"-h")+"':shortest=1");
+    }else if(!blur)g.Append(",pad="+cw+":"+ch+":x='"+Place(m.PanX,"ow-iw")+"':y='"+Place(m.PanY,"oh-ih")+"':color=black");
     g.Append(",format="+pixel);
     if(twice)g.Append(",tinterlace=mode=interleave_top");
    }
@@ -125,23 +194,43 @@ namespace AirSpeed {
    g.Append(",tpad=stop_mode=clone:stop=-1,trim=end_frame="+frames+",setpts=N/("+FrameRate+")/TB[v]");
    return g.ToString();
   }
-  public static string Audio(SourceMedia m,int left,int right,int rate,long samples){
+  static string Audio(SourceMedia m,int firstSound,List<int> files,int left,int right,int rate,long samples){
    if(m.Channels==0)return "anullsrc=r="+rate+":cl=stereo,atrim=end_sample="+samples+"[a]";
-   return Channel(m,0,left)+",aresample="+rate+"[l];"+Channel(m,0,right)+",aresample="+rate+"[r];"+
+   return Channel(m,firstSound,files,left)+",aresample="+rate+"[l];"+Channel(m,firstSound,files,right)+",aresample="+rate+"[r];"+
     "[l][r]join=inputs=2:channel_layout=stereo:map=0.0-FL|1.0-FR,aresample="+rate+":async=1:first_pts=0,apad,atrim=end_sample="+samples+",asetpts=N/SR/TB[a]";
   }
+  // Frames decoded before a piece that starts in the middle of a clip: long enough to reach a key frame of XDCAM and to settle the deinterlacer.
+  const long LeadFrames=30;
+  static string Encoder(OutputProfile p){
+   return " -map_metadata -1 -c:v "+p.Video+" -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -top 1 -r "+p.Frames+"/"+p.Scale+
+    " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
+    " -g "+p.Gop+" -bf "+p.BFrames+" -sc_threshold 1000000000";
+  }
+  // The picture of one piece, without sound.
+  public string Picture(RenderJob job,Segment piece,string output,bool toneMap,int threads){
+   OutputProfile p=job.Profile;SourceMedia m=job.Inputs[piece.Index];Backdrop b=job.Template;
+   string rate=Native(m,b,p,true)||!m.DoubleRate?FrameRate:FieldRate,limit=threads>0?"-threads "+threads+" ":"";
+   double offset=SecondsAt(piece.Offset),lead=piece.Offset==0?0:Math.Min(SecondsAt(LeadFrames),m.In+offset);
+   return "-nostdin -n -v error -progress pipe:1 "+(threads>0?"-filter_complex_threads "+threads+" ":"")+PictureInputs(m,b,offset-lead,SecondsAt(piece.Frames)+lead,rate,limit)+
+    "-filter_complex "+Quote(Video(m,b,p,p.Width,p.Height,true,toneMap,p.Pixel,piece.Frames,lead))+" -map [v] -an"+Encoder(p)+(threads>0?" -threads "+threads:"")+" -f "+p.Container+" "+Quote(output);
+  }
+  // The sound of one whole clip.
+  public string Sound(RenderJob job,Segment segment,string output){
+   SourceMedia m=job.Inputs[segment.Index];List<int> files=SoundInputs(m,job.Left,job.Right);
+   return "-nostdin -n -v error -progress pipe:1 "+(m.Channels==0?"":files.Count>0?SoundInputs(m,files,0,m.Duration):Time(m.In,m.Path,m.Duration,"-vn "))+
+    "-filter_complex "+Quote(Audio(m,0,files,job.Left,job.Right,job.Profile.Rate,segment.Samples))+" -map [a] -map_metadata -1 -c:a "+job.Profile.Audio+" -ar "+job.Profile.Rate+" -ac "+job.Profile.Channels+" -rf64 auto -f wav "+Quote(output);
+  }
+  // Picture and sound of a short clip in a single step.
   public string Segment(RenderJob job,Segment segment,string output,bool toneMap){
    OutputProfile p=job.Profile;SourceMedia m=job.Inputs[segment.Index];Backdrop b=job.Template;
-   string rate=Native(m,b,p,true)||!m.DoubleRate?FrameRate:FieldRate;
-   return "-nostdin -n -v error -progress pipe:1 "+Inputs(m,b,0,m.Duration,rate)+
-    "-filter_complex "+Quote(Video(m,b,p,p.Width,p.Height,true,toneMap,p.Pixel,segment.Frames)+";"+Audio(m,job.Left,job.Right,p.Rate,segment.Samples))+
-    " -map [v] -map [a] -map_metadata -1 -c:v "+p.Video+" -pix_fmt "+p.Pixel+" -flags +ildct+ilme+cgop -top 1 -r "+p.Frames+"/"+p.Scale+
-    " -b:v "+p.Bitrate+" -minrate "+p.Bitrate+" -maxrate "+p.Bitrate+" -bufsize "+p.Buffer+
-    " -g "+p.Gop+" -bf "+p.BFrames+" -sc_threshold 1000000000 -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -f "+p.Container+" "+Quote(output);
+   string rate=Native(m,b,p,true)||!m.DoubleRate?FrameRate:FieldRate;List<int> files=SoundInputs(m,job.Left,job.Right);
+   return "-nostdin -n -v error -progress pipe:1 "+PictureInputs(m,b,0,m.Duration,rate,"")+SoundInputs(m,files,0,m.Duration)+
+    "-filter_complex "+Quote(Video(m,b,p,p.Width,p.Height,true,toneMap,p.Pixel,segment.Frames,0)+";"+Audio(m,b==null?1:2,files,job.Left,job.Right,p.Rate,segment.Samples))+
+    " -map [v] -map [a]"+Encoder(p)+" -c:a "+p.Audio+" -ar "+p.Rate+" -ac "+p.Channels+" -f "+p.Container+" "+Quote(output);
   }
-  // Segments share codec settings and closed GOPs, so they are joined without re-encoding.
-  public string Join(string list,string output,OutputProfile p){
-   return "-nostdin -n -v error -f concat -safe 0 -i "+Quote(list)+" -map 0:v -map 0:a -c copy -map_metadata -1 -f "+p.Container+" "+Quote(output);
+  // Pieces share codec settings and closed GOPs, so they are joined without re-encoding.
+  public string Join(string pictures,string sounds,string output,OutputProfile p){
+   return "-nostdin -n -v error -progress pipe:1 -f concat -safe 0 -i "+Quote(pictures)+" -f concat -safe 0 -i "+Quote(sounds)+" -map 0:v -map 1:a -c copy -map_metadata -1 -f "+p.Container+" "+Quote(output);
   }
   public static string List(IEnumerable<string> files){
    StringBuilder text=new StringBuilder();
@@ -152,21 +241,28 @@ namespace AirSpeed {
   public static string PreviewVideo(RenderJob job,int index,double offset,int width,int height,bool toneMap){
    SourceMedia m=job.Inputs[index];
    long frames=Math.Max(1,FramesOf(m.Duration)-FramesOf(offset));
-   return "-nostdin -v error "+Inputs(m,job.Template,offset,m.Duration-offset,FrameRate)+"-filter_complex "+
-    Quote(Video(m,job.Template,job.Profile,width,height,false,toneMap,"bgr24",frames))+" -map [v] -f rawvideo -pix_fmt bgr24 pipe:1";
+   return "-nostdin -v error "+PictureInputs(m,job.Template,offset,m.Duration-offset,FrameRate,"")+"-filter_complex "+
+    Quote(Video(m,job.Template,job.Profile,width,height,false,toneMap,"bgr24",frames,0))+" -map [v] -f rawvideo -pix_fmt bgr24 pipe:1";
   }
   public static string PreviewAudio(RenderJob job,int index,double offset){
-   SourceMedia m=job.Inputs[index];
+   SourceMedia m=job.Inputs[index];List<int> files=SoundInputs(m,job.Left,job.Right);
    long frames=Math.Max(1,FramesOf(m.Duration)-FramesOf(offset));
-   return "-nostdin -v error "+Inputs(m,null,offset,m.Duration-offset,FrameRate)+"-filter_complex "+
-    Quote(Audio(m,job.Left,job.Right,48000,(long)Math.Round(SecondsAt(frames)*48000)))+" -map [a] -f s16le -ac 2 -ar 48000 pipe:1";
+   return "-nostdin -v error "+(m.Channels==0?"":files.Count>0?SoundInputs(m,files,offset,m.Duration-offset):Time(m.In+offset,m.Path,m.Duration-offset,"-vn "))+"-filter_complex "+
+    Quote(Audio(m,0,files,job.Left,job.Right,48000,(long)Math.Round(SecondsAt(frames)*48000)))+" -map [a] -f s16le -ac 2 -ar 48000 pipe:1";
   }
   public static string Still(SourceMedia m,double at,int width,int height){
    return "-nostdin -v error -ss "+Number(Math.Max(0,at))+" -i "+Quote(m.Path)+" -frames:v 1 -vf "+
     Quote("scale="+width+":"+height+":force_original_aspect_ratio=decrease,pad="+width+":"+height+":(ow-iw)/2:(oh-ih)/2")+" -f rawvideo -pix_fmt bgr24 pipe:1";
   }
+  // Peaks follow the picture's time, also when the sound comes from another file.
   public static string Waveform(SourceMedia m){
-   return "-nostdin -v error -i "+Quote(m.Path)+" -map 0:a:0 -ac 1 -ar 8000 -f s16le pipe:1";
+   if(m.Sounds.Count==0)return "-nostdin -v error -i "+Quote(m.Path)+" -map 0:a:0 -ac 1 -ar 8000 -f s16le pipe:1";
+   double shift=m.Sounds[0].Shift;int delay=(int)Math.Round(-shift*1000);
+   return "-nostdin -v error "+(shift>0?"-ss "+Number(shift)+" ":"")+"-i "+Quote(m.Sounds[0].Path)+" -map 0:a:0 "+(delay>0?"-af adelay="+delay+":all=1 ":"")+"-ac 1 -ar 8000 -t "+Number(m.Seconds)+" -f s16le pipe:1";
+  }
+  // A light copy for the web or messaging, made from a finished MXF.
+  public static string Light(string source,string output){
+   return "-nostdin -n -v error -progress pipe:1 -i "+Quote(source)+" -vf yadif=mode=send_field:parity=tff,scale=1280:720:flags=bicubic,format=yuv420p -c:v libx264 -preset veryfast -crf 21 -c:a aac -b:a 192k -movflags +faststart -map_metadata -1 -f mp4 "+Quote(output);
   }
   public string Arguments(RenderJob job,string output){
    List<Segment> plan=Plan(job);
@@ -192,8 +288,6 @@ namespace AirSpeed {
  public class FfmpegRenderer:IXdcamRenderer {
   static readonly Semaphore Slot=new Semaphore(1,1);
   static readonly Dictionary<string,bool> ZScale=new Dictionary<string,bool>();
-  // A 4K HEVC clip uses about 550 MiB while converting; keep headroom for the system.
-  public const long MemoryPerWorker=1200;
   readonly string encoder,probe;
   public string Encoder {get{return encoder;}}
   public FfmpegRenderer(string path){
@@ -218,7 +312,7 @@ namespace AirSpeed {
     try{
      try{process.PriorityClass=ProcessPriorityClass.BelowNormal;}catch(Exception){}
      process.BeginErrorReadLine();process.BeginOutputReadLine();
-     while(!process.WaitForExit(150))token.Check();
+     while(!process.WaitForExit(50))token.Check();
      process.WaitForExit();token.Check();
      if(process.ExitCode!=0)throw new IOException(Path.GetFileNameWithoutExtension(tool)+" • "+errors);
     }finally{if(!process.HasExited){process.Kill();process.WaitForExit();}}
@@ -248,7 +342,7 @@ namespace AirSpeed {
    if(Double.IsNaN(seconds))seconds=Seconds(doc["ffprobe"]["format"],"duration");
    if(!(seconds>0)||Double.IsInfinity(seconds))throw new InvalidDataException("Duração inválida");
    SourceMedia media=new SourceMedia{Path=path,Seconds=seconds,Width=Int32.Parse(v.GetAttribute("width")),Height=Int32.Parse(v.GetAttribute("height"))};
-   media.Codec=v.GetAttribute("codec_name");media.Transfer=v.GetAttribute("color_transfer");
+   media.Codec=v.GetAttribute("codec_name");media.Transfer=v.GetAttribute("color_transfer");media.Pixel=v.GetAttribute("pix_fmt");media.CodecProfile=v.GetAttribute("profile");Int64.TryParse(v.GetAttribute("bit_rate"),out media.Bitrate);
    media.Hdr=media.Transfer=="arib-std-b67"||media.Transfer=="smpte2084";
    double real=Ratio(v.GetAttribute("r_frame_rate")),average=Ratio(v.GetAttribute("avg_frame_rate"));
    media.AverageRate=average;
@@ -273,6 +367,9 @@ namespace AirSpeed {
    return media;
   }
   public SourceMedia Source(string path,TransferControl token){return Describe(Inspect(path,token),path);}
+  // Channels of each audio stream of a file that has no picture.
+  public List<int> SoundTracks(string path,TransferControl token){List<int> list=new List<int>();foreach(XmlNode track in Inspect(path,token).SelectNodes("//stream[@codec_type='audio']"))list.Add(Int32.Parse(track.Attributes["channels"].Value));return list;}
+  public void Light(string source,string output,double seconds,TransferControl token){long total=(long)(seconds*1000000);Run(encoder,JoinPlanner.Light(source,output),token,Math.Max(1,total),delegate(long time){if(token.Progress!=null)token.Progress(time,total);});}
   public bool CanToneMap(TransferControl token){
    lock(ZScale){
     bool known;if(ZScale.TryGetValue(encoder,out known))return known;
@@ -294,12 +391,26 @@ namespace AirSpeed {
    Require(v,"avg_frame_rate",p.Frames+"/"+p.Scale);
    Require(a,"codec_name",p.Audio);Require(a,"sample_rate",p.Rate);Require(a,"channels",p.Channels);
   }
-  public static int Workers(OutputProfile p,int clips){
-   int cores=Environment.ProcessorCount;
-   int wanted=p.Workers>0?p.Workers:cores>=12?3:cores>=4?2:1;
+  // A copied clip must start on a closed GOP and bring every frame; otherwise it is converted like any other.
+  bool Intact(string file,long frames,TransferControl token){
+   byte[] head=new byte[1<<20];int n;using(FileStream s=File.OpenRead(file))n=Pipes.Fill(s,head,head.Length);
+   bool closed=false;
+   for(int i=0;i+7<n;i++)if(head[i]==0&&head[i+1]==0&&head[i+2]==1&&head[i+3]==0xB8){closed=(head[i+7]&0x40)!=0;break;}
+   if(!closed)return false;
+   string count=Run(probe,"-v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 "+JoinPlanner.Quote(file),token,0,null).Trim().TrimEnd(',');
+   return count==frames.ToString();
+  }
+  // Free memory one conversion may need, by the size of what it decodes.
+  public static long MemoryFor(RenderJob job){
+   long pixels=0;foreach(SourceMedia m in job.Inputs)pixels=Math.Max(pixels,(long)m.Width*m.Height);
+   return pixels>3000000?1200:600;
+  }
+  // Three conversions for every four logical processors, while memory allows.
+  public static int Workers(OutputProfile p,long memory){
+   int wanted=p.Workers>0?p.Workers:Math.Max(1,Math.Min(8,(Environment.ProcessorCount*3+3)/4));
    long free=Native.FreeMemory();
-   if(free>0)wanted=(int)Math.Min(wanted,Math.Max(1,free/MemoryPerWorker));
-   return Math.Max(1,Math.Min(wanted,clips));
+   if(free>0)wanted=(int)Math.Min(wanted,Math.Max(1,(free-512)/memory));
+   return Math.Max(1,wanted);
   }
   // Called with (done, total) while converting; Stage tells which step is running.
   public Action<string> Stage;
@@ -314,51 +425,73 @@ namespace AirSpeed {
     string output=Path.Combine(dir,name);
     bool toneMap=false;
     foreach(SourceMedia m in job.Inputs)if(m.Hdr){toneMap=CanToneMap(token);break;}
-    long total=0;foreach(Segment s in plan)total+=(long)(JoinPlanner.SecondsAt(s.Frames)*1000000);
-    long[] done=new long[plan.Count];
+    int workers=Workers(job.Profile,MemoryFor(job));List<Segment> pieces=JoinPlanner.Split(job,plan,workers);
+    workers=Math.Min(workers,pieces.Count);
+    // Each entry is one ffmpeg: a short single clip in one step, or pictures and sounds that are joined at the end.
+    bool single=pieces.Count==1&&!JoinPlanner.Copyable(job.Inputs[0],job.Template,job.Profile);Dictionary<int,int> copies=new Dictionary<int,int>();List<string> commands=new List<string>(),pictures=new List<string>(),sounds=new List<string>();List<long> lengths=new List<long>();
+    // Every process may use the whole processor: the last one running is not left with a share of it.
+    int threads=workers<2?0:Math.Min(8,Environment.ProcessorCount);
+    for(int i=0;i<pieces.Count;i++){
+     string file=Path.Combine(dir,"part"+i.ToString("0000")+".mxf");pictures.Add(file);
+     if(single)pieces[i].Samples=plan[0].Samples;
+     bool copy=JoinPlanner.Copyable(job.Inputs[pieces[i].Index],job.Template,job.Profile);
+     if(copy)copies[plan.Count+i]=i;
+     commands.Add(copy?JoinPlanner.Copy(job.Inputs[pieces[i].Index],pieces[i].Frames,file,job.Profile):single?planner.Segment(job,pieces[i],file,toneMap):planner.Picture(job,pieces[i],file,toneMap,threads));lengths.Add((long)(JoinPlanner.SecondsAt(pieces[i].Frames)*1000000));
+    }
+    long total=0;foreach(long n in lengths)total+=n;
+    if(!single)for(int i=0;i<plan.Count;i++){
+     string file=Path.Combine(dir,"sound"+i.ToString("0000")+".wav");sounds.Add(file);
+     // Sound is quick to convert: it runs along with the pictures and does not count for the progress bar.
+     commands.Insert(i,planner.Sound(job,plan[i],file));lengths.Insert(i,0);
+    }
+    long[] done=new long[commands.Count];
     Action report=delegate{
      if(token.Progress==null)return;
      long sum=0;lock(done)foreach(long d in done)sum+=d;
-     token.Progress(sum*95/100,total);
+     token.Progress(sum*93/100,total);
     };
-    string[] files=new string[plan.Count];
-    for(int i=0;i<plan.Count;i++)files[i]=Path.Combine(dir,"part"+i.ToString("000")+".mxf");
-    int workers=Workers(job.Profile,plan.Count),next=0,finished=0;
+    // Longest first, so the end does not wait for one late conversion. Sounds go before everything.
+    int[] order=new int[commands.Count];for(int i=0;i<order.Length;i++)order[i]=i;
+    Array.Sort(order,delegate(int a,int b){long x=lengths[a]==0?Int64.MaxValue:lengths[a],y=lengths[b]==0?Int64.MaxValue:lengths[b];return x==y?a.CompareTo(b):y.CompareTo(x);});
+    int next=0,finished=0;
     TransferControl local=new TransferControl();Exception failure=null;object gate=new object();
-    List<Thread> threads=new List<Thread>();
+    List<Thread> threadList=new List<Thread>();
     for(int w=0;w<workers;w++){
      Thread thread=new Thread(delegate(){
       while(true){
        int index;
-       lock(gate){if(failure!=null||next>=plan.Count)return;index=next++;}
-       Segment s=plan[index];
+       lock(gate){if(failure!=null||next>=commands.Count)return;index=order[next++];}
        try{
-        Run(encoder,planner.Segment(job,s,files[index],toneMap),local,(long)(JoinPlanner.SecondsAt(s.Frames)*1000000),
-         delegate(long time){lock(done)done[index]=time;report();});
-        lock(done)done[index]=(long)(JoinPlanner.SecondsAt(s.Frames)*1000000);report();
-        lock(gate){finished++;if(Stage!=null)Stage("Convertendo clipes • "+finished+" de "+plan.Count);}
+        long length=lengths[index];
+        Run(encoder,commands[index],local,Math.Max(1,length),delegate(long time){if(length==0)return;lock(done)done[index]=time;report();});
+        int copied;
+        if(copies.TryGetValue(index,out copied)&&!Intact(pictures[copied],pieces[copied].Frames,local)){
+         File.Delete(pictures[copied]);Run(encoder,planner.Picture(job,pieces[copied],pictures[copied],toneMap,threads),local,length,delegate(long time){lock(done)done[index]=time;report();});
+        }
+        lock(done)done[index]=length;report();
+        lock(gate){if(length>0)finished++;if(Stage!=null&&finished>0)Stage("Convertendo • "+finished+" de "+pieces.Count+(single?"":" trechos"));}
        }catch(Exception ex){lock(gate){if(failure==null)failure=ex;}local.Cancelled=true;return;}
       }
      }){IsBackground=true,Name="render-"+w};
-     threads.Add(thread);
+     threadList.Add(thread);
     }
-    if(Stage!=null)Stage("Convertendo clipes • 0 de "+plan.Count+(workers>1?" • "+workers+" em paralelo":""));
-    foreach(Thread t in threads)t.Start();
+    if(Stage!=null)Stage("Convertendo • "+(single?"1 clipe":"0 de "+pieces.Count+" trechos • "+workers+" em paralelo"));
+    foreach(Thread t in threadList)t.Start();
     while(true){
-     bool alive=false;foreach(Thread t in threads)if(t.IsAlive)alive=true;
+     bool alive=false;foreach(Thread t in threadList)if(t.IsAlive)alive=true;
      if(!alive)break;
      if(token.Cancelled)local.Cancelled=true;
-     Thread.Sleep(100);
+     Thread.Sleep(50);
     }
     token.Check();
     if(failure!=null)throw failure;
-    if(Stage!=null)Stage("Juntando "+plan.Count+" clipes sem recompressão…");
-    if(plan.Count==1)File.Move(files[0],output);
+    if(single)File.Move(pictures[0],output);
     else{
-     string list=Path.Combine(dir,"join.txt");
-     File.WriteAllText(list,JoinPlanner.List(files),new UTF8Encoding(false));
-     Run(encoder,planner.Join(list,output,job.Profile),token,0,null);
-     foreach(string f in files)File.Delete(f);File.Delete(list);
+     if(Stage!=null)Stage("Juntando "+(plan.Count==1?"os trechos":plan.Count+" clipes")+" sem recompressão…");
+     string first=Path.Combine(dir,"pictures.txt"),second=Path.Combine(dir,"sounds.txt");
+     File.WriteAllText(first,JoinPlanner.List(pictures),new UTF8Encoding(false));File.WriteAllText(second,JoinPlanner.List(sounds),new UTF8Encoding(false));
+     Run(encoder,planner.Join(first,second,output,job.Profile),token,total,delegate(long time){if(token.Progress!=null)token.Progress(total*93/100+time*5/100,total);});
+     foreach(string f in pictures)File.Delete(f);foreach(string f in sounds)File.Delete(f);File.Delete(first);File.Delete(second);
     }
     if(token.Progress!=null)token.Progress(total*98/100,total);
     if(Stage!=null)Stage("Validando MXF com ffprobe…");

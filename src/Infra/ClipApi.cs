@@ -8,7 +8,8 @@ using System.Threading;
 using System.Xml;
 namespace AirSpeed {
  public static class PublicationCheck {
-  public static HashSet<string> Find(Profile server,string videoId,TransferControl token,DateTime deadline){
+  public static HashSet<string> Find(Profile server,string videoId,TransferControl token,DateTime deadline){return Find(server,new string[]{videoId},token,deadline);}
+  public static HashSet<string> Find(Profile server,string[] codes,TransferControl token,DateTime deadline){
    HashSet<string> matches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
    using(ClipApi api=new ClipApi(server)){
     api.Deadline=deadline;
@@ -17,26 +18,48 @@ namespace AirSpeed {
     foreach(string id in ids){
      token.Check();
      ClipData data=api.Get(id);
-     if(String.Equals(data.Get("ID"),videoId,StringComparison.OrdinalIgnoreCase))matches.Add(id);
+     foreach(string code in codes)if(String.Equals(data.Get("ID"),code,StringComparison.OrdinalIgnoreCase))matches.Add(id);
     }
    }
    return matches;
   }
-  public static string Wait(Profile server,RenderJob job,HashSet<string> before,TransferControl token){
+  // Internal IDs of the clips that appeared with this MOS after the upload.
+  public static HashSet<string> Wait(Profile server,RenderJob job,HashSet<string> before,TransferControl token){
    DateTime end=DateTime.UtcNow.AddSeconds(job.Profile.TimeoutSeconds);
    string detail="";
    while(DateTime.UtcNow<end){
     try{
-     HashSet<string> ids=Find(server,job.VideoId,token,end);
+     HashSet<string> ids=Find(server,job.Profile.Codes(job.VideoId,job.Test),token,end);
      ids.ExceptWith(before);
-     if(ids.Count>0)return "Novo Video ID localizado: "+job.VideoId+" • "+String.Join(", ",ids);
+     if(ids.Count>0)return ids;
      detail="";
     }catch(OperationCanceledException){throw;}
     catch(Exception ex){detail=ex.Message;}
     DateTime retry=DateTime.UtcNow.AddSeconds(job.Profile.RetrySeconds);
     while(DateTime.UtcNow<retry&&DateTime.UtcNow<end){token.Check();System.Threading.Thread.Sleep(100);}
    }
-   throw new TimeoutException("FTP concluído. Novo clipe com Video ID "+job.VideoId+" não confirmado. Confira no AirSpeed antes de repetir. "+detail);
+   throw new TimeoutException("FTP concluído. Novo clipe com MOS "+job.VideoId+" não confirmado. Confira no AirSpeed antes de repetir. "+detail);
+  }
+ }
+ // Clip name shown by the AirSpeed. SetClipData is in the AirSpeed 5000 API Guide and changes only the fields that are sent.
+ public static class ClipNaming {
+  public static string Clean(string name){
+   name=(name??"").Trim();
+   if(name=="")throw new ArgumentException("Digite o nome do clipe.");
+   foreach(char c in name)if(Char.IsControl(c))throw new ArgumentException("O nome tem um caractere inválido.");
+   return name;
+  }
+  // Changes the name of one clip, found by its internal ID, and reads it back. The command is never repeated after a lost connection.
+  public static ClipData Apply(Profile server,string id,string name,TransferControl token){
+   if(server.ReadOnly)throw new InvalidOperationException("Perfil somente leitura: o nome não foi alterado.");
+   name=Clean(name);
+   using(ClipApi api=new ClipApi(server)){
+    token.Check();api.Connect();ClipData before=api.Get(id);if(before.Get("Name")==name)return before;
+    token.Check();api.SetName(id,name);ClipData after=api.Get(id);
+    if(after.Get("Name")!=name)throw new IOException("O AirSpeed aceitou o comando, mas o nome continua “"+after.Get("Name")+"”.");
+    if(after.Get("ID")!=before.Get("ID"))throw new IOException("O MOS mudou de "+before.Get("ID")+" para "+after.Get("ID")+" ao alterar o nome. Confira no AirSpeed.");
+    return after;
+   }
   }
  }
  public class ClipPage { public int Count; public int? Total; public List<string> Ids=new List<string>(); }
@@ -45,6 +68,7 @@ namespace AirSpeed {
  public static class ClipXml {
   public static string Envelope(string command){return "<?xml version=\"1.0\" encoding=\"utf-8\"?><AMS>"+command+"</AMS>";}
   public static string DataCommand(string id,bool paths,bool gmt){return "<DatabaseControl><GetClipData ID=\""+System.Security.SecurityElement.Escape(id)+"\" GetPaths=\""+(paths?"true":"false")+"\" GMT=\""+(gmt?"true":"false")+"\" /></DatabaseControl>";}
+  public static string NameCommand(string id,string name){return "<DatabaseControl><SetClipData ID=\""+System.Security.SecurityElement.Escape(id)+"\" Name=\""+System.Security.SecurityElement.Escape(name)+"\" /></DatabaseControl>";}
   public static XmlDocument Parse(string xml){
    xml=Regex.Replace(xml,"<\\?xml[^>]*\\?>","").Trim('\0',' ','\r','\n');XmlReaderSettings settings=new XmlReaderSettings();settings.DtdProcessing=DtdProcessing.Prohibit;settings.XmlResolver=null;
    XmlDocument doc=new XmlDocument();doc.XmlResolver=null;using(XmlReader reader=XmlReader.Create(new StringReader("<Envelope>"+xml+"</Envelope>"),settings))doc.Load(reader);
@@ -116,6 +140,7 @@ namespace AirSpeed {
    using(MemoryStream buffer=new MemoryStream()){byte[] block=new byte[8192];while(buffer.Length<4*1024*1024){stream.ReadTimeout=Remaining();int n=stream.Read(block,0,block.Length);if(n==0)throw new IOException("API fechou a conexão");buffer.Write(block,0,n);string text=Encoding.UTF8.GetString(buffer.ToArray());if(text.IndexOf("</AMS>",StringComparison.Ordinal)>=0)return ClipXml.Parse(text);}throw new IOException("Resposta API excede 4 MiB");}
   }catch(ApiException ex){if(ex.Number!=4||retry>=3)throw;Thread.Sleep(200*(retry+1));}}}
   public ClipPage List(bool reset,int count){return ClipXml.Page(Command("<DatabaseControl><GetClipList ResetList=\""+(reset?"true":"false")+"\" NumClips=\""+count+"\" /></DatabaseControl>"));}
+  public void SetName(string id,string name){Command(ClipXml.NameCommand(id,name));}
   ClipData GetOnce(string id){return ClipXml.Data(Command(ClipXml.DataCommand(id,profile.GetPaths,profile.Gmt)),id);}
   public ClipData Get(string id){try{return GetOnce(id);}catch(ApiException){throw;}catch(IOException){Connect();return GetOnce(id);}}
   void Close(){if(stream!=null)stream.Dispose();if(client!=null)client.Close();stream=null;client=null;}

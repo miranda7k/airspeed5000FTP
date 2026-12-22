@@ -244,6 +244,68 @@ namespace AirSpeed {
 
  // ListView without flicker while rows update.
  class SmoothList:ListView {public SmoothList(){DoubleBuffered=true;}}
+ // One value along a line. Drag, arrows and wheel change it; a double click goes back to Default.
+ class Slider:Control {
+  double value,minimum,maximum,normal;bool held;readonly Ease hover=new Ease(.06);
+  public event Action Changed,Released;
+  public double Step=1;
+  public Slider(double minimum,double maximum,double normal){
+   this.minimum=minimum;this.maximum=maximum;this.normal=normal;value=normal;Height=26;TabStop=true;Cursor=Cursors.Hand;
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
+  }
+  public double Value {get{return value;}set{Set(value,false);}}
+  void Set(double v,bool user){v=Math.Max(minimum,Math.Min(maximum,v));if(v==value)return;value=v;Invalidate();if(user&&Changed!=null)Changed();}
+  void User(double v){Set(v,true);if(Released!=null)Released();}
+  float X(double v){return 8+(float)((v-minimum)/(maximum-minimum)*(Width-16));}
+  void At(int x){
+   double v=minimum+(x-8)*(maximum-minimum)/Math.Max(1,Width-16);
+   // The usual value is easy to land on.
+   if(Math.Abs(X(normal)-x)<5)v=normal;
+   Set(Math.Round(v/Step)*Step,true);
+  }
+  void Animate(){Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=hover.Step(dt);Invalidate();return more;});}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover.Target=1;Animate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);if(!held){hover.Target=0;Animate();}}
+  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Button!=MouseButtons.Left)return;Focus();held=true;if(e.Clicks>1){User(normal);return;}At(e.X);}
+  protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);if(held&&e.Button==MouseButtons.Left)At(e.X);}
+  protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);if(!held)return;held=false;if(!ClientRectangle.Contains(e.Location)){hover.Target=0;Animate();}if(Released!=null)Released();}
+  protected override void OnMouseWheel(MouseEventArgs e){base.OnMouseWheel(e);User(value+Math.Sign(e.Delta)*Step*2);}
+  protected override bool IsInputKey(Keys key){return key==Keys.Left||key==Keys.Right||base.IsInputKey(key);}
+  protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Left)User(value-Step);else if(e.KeyCode==Keys.Right)User(value+Step);else if(e.KeyCode==Keys.Home)User(normal);}
+  protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+  protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+  protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);Invalidate();}
+  protected override void OnPaint(PaintEventArgs e){
+   Graphics g=e.Graphics;Color back=Ink.BackOf(this);g.Clear(back);g.SmoothingMode=SmoothingMode.AntiAlias;
+   float y=Height/2f,x=X(value),zero=X(normal);Color ink=Enabled?Theme.Accent:Theme.Border;
+   Ink.Fill(g,new RectangleF(8,y-2,Width-16,4),2,Theme.Well);
+   if(Math.Abs(x-zero)>1)Ink.Fill(g,new RectangleF(Math.Min(x,zero),y-2,Math.Abs(x-zero),4),2,ink);
+   using(Brush mark=new SolidBrush(Theme.BorderHover))g.FillRectangle(mark,zero-.5f,y-6,1,12);
+   float r=(float)(5.5+1.5*hover.Value);
+   using(Brush knob=new SolidBrush(Enabled?Ink.Mix(Theme.Text,Color.White,hover.Value):Theme.BorderHover))g.FillEllipse(knob,x-r,y-r,r*2,r*2);
+   if(Focused)using(Pen ring=new Pen(Theme.Accent,1.5f))g.DrawEllipse(ring,x-r-2,y-r-2,r*2+4,r*2+4);
+  }
+ }
+ // Timecodes readable from a distance: a small caption over a large value, in a grid.
+ class TimeGrid:Control {
+  readonly string[] captions;readonly string[] values;readonly int columns;
+  readonly Font small=new Font("Segoe UI",8),large;
+  public TimeGrid(int columns,float size,params string[] captions){
+   this.captions=captions;this.columns=columns;values=new string[captions.Length];for(int i=0;i<values.Length;i++)values[i]="";large=new Font("Consolas",size,FontStyle.Bold);
+   int rows=(captions.Length+columns-1)/columns;Height=rows*((int)(size*1.75)+24)+4;
+   SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
+  }
+  public string this[int i]{get{return values[i];}set{if(values[i]==value)return;values[i]=value;Invalidate();}}
+  protected override void OnPaint(PaintEventArgs e){
+   Graphics g=e.Graphics;Color back=Ink.BackOf(this);g.Clear(back);int rows=(captions.Length+columns-1)/columns,w=Width/columns,h=(Height-4)/rows;
+   for(int i=0;i<captions.Length;i++){
+    Rectangle r=new Rectangle(i%columns*w,i/columns*h,w,h);
+    TextRenderer.DrawText(g,captions[i],small,new Rectangle(r.X,r.Y+2,r.Width,16),Theme.Muted,back,TextFormatFlags.Left|TextFormatFlags.NoPadding);
+    TextRenderer.DrawText(g,values[i]==""?"--:--:--;--":values[i],large,new Rectangle(r.X,r.Y+16,r.Width,h-16),values[i]==""?Theme.BorderHover:Theme.Text,back,TextFormatFlags.Left|TextFormatFlags.Top|TextFormatFlags.NoPadding);
+   }
+  }
+  protected override void Dispose(bool disposing){if(disposing){small.Dispose();large.Dispose();}base.Dispose(disposing);}
+ }
 
  // Rounded surface that groups related fields, with an optional small heading.
  class Card:Panel {

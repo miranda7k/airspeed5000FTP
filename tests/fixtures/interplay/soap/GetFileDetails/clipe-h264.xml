@@ -1,0 +1,46 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetFileDetailsResponse xmlns="http://avid.com/interplay/ws/assets/types">
+      <Results>
+        <FileLocationDetails>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000003-060e2b347f7f-2a80</InterplayURI>
+          <FileLocations>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000031-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>V1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/CLIPE H264 BAIXAV01.7D3CC001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>H.264 800Kbps Proxy</Format>
+              <Size>3000000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000032-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/CLIPE H264 BAIXAA01.7D3CC001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>4320000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000033-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A2</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/CLIPE H264 BAIXAA02.7D3CC001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>4320000</Size>
+            </FileLocation>
+          </FileLocations>
+        </FileLocationDetails>
+      </Results>
+    </GetFileDetailsResponse>
+  </soap:Body>
+</soap:Envelope>

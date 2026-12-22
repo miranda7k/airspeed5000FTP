@@ -1,5 +1,6 @@
 import socketserver, threading, xml.etree.ElementTree as ET
 from pathlib import Path
+from xml.sax.saxutils import escape
 import tempfile
 from pyftpdlib.authorizers import DummyAuthorizer
 from pyftpdlib.handlers import FTPHandler, DTPHandler, ThrottledDTPHandler
@@ -15,6 +16,7 @@ temporary=tempfile.TemporaryDirectory(prefix='airspeed-fixture-');root=Path(temp
 # Synthetic XML: NOT captured from an AirSpeed. Never run on a production host.
 # A busy response and one disconnect exercise retry/reconnect.
 failed_once=False
+names={}
 failure_lock=threading.Lock()
 class Api(socketserver.BaseRequestHandler):
  def handle(self):
@@ -40,6 +42,12 @@ class Api(socketserver.BaseRequestHandler):
      if data_command.attrib['ID']=='0_89' and not failed_once:
       failed_once=True
       return
+   rename=command.find('.//SetClipData')
+   if rename is not None:
+    assert set(rename.attrib)=={'ID','Name'}
+    names[rename.attrib['ID']]=rename.attrib['Name']
+    self.request.sendall(b'<AMS><Reply Status="OK"/></AMS>')
+    continue
    if command.find('.//GetClipList') is not None:
     if getattr(self,'unknown_list',False):
      self.request.sendall(b'<AMS><Reply Status="OK"/><UnexpectedList Kind="fixture"/></AMS>')
@@ -60,6 +68,7 @@ class Api(socketserver.BaseRequestHandler):
     if getattr(self,'clip_info',False):payload='<TotalClips>'+str(len(ids))+'</TotalClips><NumClips>'+str(len(page))+'</NumClips><ClipInfo>'+''.join('<Clip ID="'+id+'" In="00:00:00:00" iIn="0" Out="00:01:00:00" iOut="1800" Name="Synthetic"/>' for id in page)+'</ClipInfo>'
    elif command.find('.//GetClipData') is not None:
     id=command.find('.//GetClipData').attrib['ID'];payload='<ClipData ID="VIDEO'+id+'" Name="Jornal da noite '+id+'" Codec="IMX-50" CreationDate="26/11/03 12:10:00" Len="00:02:30:00" TransferStatus="Idle" IngestStatus="Complete" Memo="Fixture sintética de teste" /><Paths Video="UNC-fixture-video" />'
+    if id in names:payload=payload.replace('Jornal da noite '+id,escape(names[id]))
     if id=='0_9901':payload=payload.replace('VIDEO0_9901','SYNTH01')
     if id=='0_150':payload=payload.replace('VIDEO0_150','SH0010SWPRODBL03EXIB').replace('Jornal da noite 0_150','Programa de sabado').replace('IngestStatus="Complete"','IngestStatus="Done"').replace('TransferStatus="Idle"','TransferStatus="Transferring"')
    else:payload='<Version>Fixture</Version>'

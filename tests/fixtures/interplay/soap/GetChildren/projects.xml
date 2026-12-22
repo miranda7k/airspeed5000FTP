@@ -1,0 +1,40 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetChildrenResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Results>
+      <AssetDescription>
+        <InterplayURI>interplay://Exemplo/Projects/Jornalismo</InterplayURI>
+        <Attributes>
+          <Attribute Name="Moniker" Group="SYSTEM">1|02361023-3685-47F8-91A1-739795248673|*|4330|*</Attribute>
+          <Attribute Name="Created By" Group="SYSTEM">admin</Attribute>
+          <Attribute Name="DbPath" Group="SYSTEM">/Projects/Jornalismo/</Attribute>
+          <Attribute Name="Path" Group="SYSTEM">/Projects/Jornalismo/</Attribute>
+          <Attribute Name="Creation Date" Group="SYSTEM">2024-03-12T11:42:47.343-0300</Attribute>
+          <Attribute Name="Asset Type" Group="SYSTEM">folder</Attribute>
+          <Attribute Name="Type" Group="SYSTEM">folder</Attribute>
+          <Attribute Name="Modification Date" Group="SYSTEM">2026-11-10T09:15:00.000-0300</Attribute>
+          <Attribute Name="Modified Date" Group="SYSTEM">2026-11-10T09:15:00.000-0300</Attribute>
+          <Attribute Name="Modified By" Group="SYSTEM">admin</Attribute>
+          <Attribute Name="Display Name" Group="USER">Jornalismo</Attribute>
+        </Attributes>
+      </AssetDescription>
+      <AssetDescription>
+        <InterplayURI>interplay://Exemplo/Projects/Exemplo</InterplayURI>
+        <Attributes>
+          <Attribute Name="Moniker" Group="SYSTEM">1|02361023-3685-47F8-91A1-739795248673|*|9490|*</Attribute>
+          <Attribute Name="Created By" Group="SYSTEM">admin</Attribute>
+          <Attribute Name="DbPath" Group="SYSTEM">/Projects/Exemplo/</Attribute>
+          <Attribute Name="Path" Group="SYSTEM">/Projects/Exemplo/</Attribute>
+          <Attribute Name="Creation Date" Group="SYSTEM">2024-03-12T11:42:47.343-0300</Attribute>
+          <Attribute Name="Asset Type" Group="SYSTEM">folder</Attribute>
+          <Attribute Name="Type" Group="SYSTEM">folder</Attribute>
+          <Attribute Name="Modification Date" Group="SYSTEM">2026-11-10T09:15:00.000-0300</Attribute>
+          <Attribute Name="Modified Date" Group="SYSTEM">2026-11-10T09:15:00.000-0300</Attribute>
+          <Attribute Name="Modified By" Group="SYSTEM">admin</Attribute>
+          <Attribute Name="Display Name" Group="USER">Exemplo</Attribute>
+        </Attributes>
+      </AssetDescription>
+    </Results>
+  </GetChildrenResponse>
+  </soap:Body>
+</soap:Envelope>

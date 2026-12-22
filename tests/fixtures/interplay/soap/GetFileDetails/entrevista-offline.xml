@@ -1,0 +1,46 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetFileDetailsResponse xmlns="http://avid.com/interplay/ws/assets/types">
+      <Results>
+        <FileLocationDetails>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000002-060e2b347f7f-2a80</InterplayURI>
+          <FileLocations>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000021-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>V1</Track>
+              <Status>Offline</Status>
+              <FilePath></FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>XDCAM HD 50</Format>
+              <Size>0</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000022-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A1</Track>
+              <Status>Offline</Status>
+              <FilePath></FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>0</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000023-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A2</Track>
+              <Status>Offline</Status>
+              <FilePath></FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>0</Size>
+            </FileLocation>
+          </FileLocations>
+        </FileLocationDetails>
+      </Results>
+    </GetFileDetailsResponse>
+  </soap:Body>
+</soap:Envelope>

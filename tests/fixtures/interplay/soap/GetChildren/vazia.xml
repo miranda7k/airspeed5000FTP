@@ -1,0 +1,7 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetChildrenResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Results/>
+  </GetChildrenResponse>
+  </soap:Body>
+</soap:Envelope>

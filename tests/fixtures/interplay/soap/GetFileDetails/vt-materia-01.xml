@@ -1,0 +1,68 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetFileDetailsResponse xmlns="http://avid.com/interplay/ws/assets/types">
+      <Results>
+        <FileLocationDetails>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000001-060e2b347f7f-2a80</InterplayURI>
+          <FileLocations>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000001-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>V1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/VT MATERIA 01V01.5B1FE018.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>XDCAM HD 50</Format>
+              <Size>562500000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000002-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/VT MATERIA 01A01.5B1FE018.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>12960000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000003-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A2</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/VT MATERIA 01A02.5B1FE018.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>12960000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000004-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A3</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/VT MATERIA 01A03.5B1FE018.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>12960000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a01000000000005-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A4</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Jornalismo/Avid MediaFiles/MXF/ing01.1/VT MATERIA 01A04.5B1FE018.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>12960000</Size>
+            </FileLocation>
+          </FileLocations>
+        </FileLocationDetails>
+      </Results>
+    </GetFileDetailsResponse>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,16 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetVersionInformationResponse xmlns="http://avid.com/interplay/ws/infrastructure/types" xmlns:ns2="http://avid.com/interplay/ws/assets/types">
+      <InterplayWebServicesVersion>3.1.3</InterplayWebServicesVersion>
+      <Workgroups>
+        <Workgroup>
+          <WorkgroupName>Exemplo</WorkgroupName>
+          <InterplayEngineHost>engine-teste</InterplayEngineHost>
+          <InterplayEngineVersion>3.4.0.4890</InterplayEngineVersion>
+          <ArchiveEngineHost></ArchiveEngineHost>
+          <ArchiveVersion></ArchiveVersion>
+        </Workgroup>
+      </Workgroups>
+    </GetVersionInformationResponse>
+  </soap:Body>
+</soap:Envelope>
