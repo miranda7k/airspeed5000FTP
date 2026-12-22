@@ -45,9 +45,9 @@ class IngestSmoke {
      List<TransferJob> jobs=(List<TransferJob>)Field(sv,"pending");Call(sv,"TogglePause",jobs[0]);Call(sv,"TogglePause",jobs[1]);Call(sv,"Hover",((TransferJob)jobs[0]).Row,9);
      Raise((Control)Field(sv,"send"),"OnMouseEnter",null);wait=10;stage++;break;}
     case 12:Shot(form,Path.Combine(output,"5-servidores.png"));{ServerView sv=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];foreach(TransferJob j in new List<TransferJob>((List<TransferJob>)Field(sv,"pending")))Call(sv,"RemoveJob",j);}
-     Directory.Delete(root,true);Console.WriteLine("UI ingest: aprovado");Environment.Exit(0);break;
+     Directory.Delete(root,true);Console.WriteLine("UI ingest: aprovado");Quit.Now(0);break;
    }
-  }catch(Exception e){timer.Stop();Console.Error.WriteLine(e);try{Shot(form,Path.Combine(output,"erro.png"));}catch(Exception){}Environment.Exit(1);}};
+  }catch(Exception e){timer.Stop();Console.Error.WriteLine(e);try{Shot(form,Path.Combine(output,"erro.png"));}catch(Exception){}Quit.Now(1);}};
   form.Shown+=delegate{timer.Start();};Application.Run(form);
  }
 }

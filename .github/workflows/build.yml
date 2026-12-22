@@ -120,8 +120,8 @@ jobs:
             $clip = Join-Path $env:RUNNER_TEMP 'render\a video.mp4'
             & .\bin\Release\MMCentral.UiTests.exe ingest $env:THUMB_DECODER $clip (Join-Path $PWD 'ingest-windows')
             if ($LASTEXITCODE -ne 0) { throw 'Ingest UI smoke failed' }
-            # Five times: closing while tabs repaint used to fail now and then.
-            1..5 | ForEach-Object {
+            # Repeated: ending the process while the window repaints used to fail now and then.
+            1..15 | ForEach-Object {
               & .\bin\Release\MMCentral.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
               if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
             }
