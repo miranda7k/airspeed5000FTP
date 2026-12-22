@@ -122,8 +122,6 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Interplay integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe ingest $env:THUMB_DECODER $clip (Join-Path $PWD 'ingest-windows')
             if ($LASTEXITCODE -ne 0) { throw 'Ingest UI smoke failed' }
-            1..4 | ForEach-Object { & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE; "TEMP exit $LASTEXITCODE" }
-            Get-WinEvent -FilterHashtable @{LogName='Application';ProviderName='Application Error','.NET Runtime'} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { "TEMP " + ($_.Message -replace "[\r\n]+",' | ') }
             & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
           } finally {
@@ -138,17 +136,6 @@ jobs:
             montar-windows.png
             ingest-windows/*.png
           if-no-files-found: ignore
-      - name: TEMP shots in log
-        if: always()
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $files = @(Get-ChildItem ingest-windows\*.png -ErrorAction SilentlyContinue) + @(Get-ChildItem montar-windows.png -ErrorAction SilentlyContinue)
-          foreach ($f in $files) {
-            $img = [Drawing.Image]::FromFile($f.FullName); $ms = [IO.MemoryStream]::new(); $img.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $img.Dispose()
-            $b = [Convert]::ToBase64String($ms.ToArray())
-            for ($i = 0; $i -lt $b.Length; $i += 3000) { "SHOT $($f.BaseName) " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) }
-          }
       - uses: actions/upload-artifact@v4
         with:
           name: AirSpeedFTP-net40

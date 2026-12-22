@@ -123,3 +123,16 @@ Novos casos: plano por trecho (escala antes da cadência, GOP fechado, áudio an
 Medições com FFmpeg 6.1 em 4 núcleos: três fontes 4K HEVC 10 bits (30 s) passaram de 20,6 s e 1,36 GB de pico para cerca de 15,7 s e 523 MB por processo, constante; seis fontes mistas (47,5 s de programa) levaram 18,4 s com 2 processos. Fonte com áudio 278 ms atrasado: desvio entre flash e bipe de 281 ms no plano antigo e 3 ms no novo.
 
 Não verificado nesta sessão: FFmpeg 4.4.1 portátil (o passo novo do workflow Windows cobre render, junção e prévia com ele), saída de som winmm real (o Linux usa o relógio do sistema), Windows 7, fontes de iPhone reais e aceitação do MXF juntado pelo AirSpeed.
+
+
+## v0.6.0 • Ingest de cartão, check-in MultiRez e botões por função
+
+Tudo abaixo rodou no runner Windows do GitHub Actions, com dados sintéticos.
+
+- 213 verificações unitárias. As novas cobrem: vetores de referência do xxHash64; cópia dupla para dois destinos com conteúdo, data e pastas vazias preservados; releitura fora do cache do Windows; um único bit alterado reprova só o destino afetado; repetir copia só o que faltou; cancelar nunca vira "Verificado"; recusa de pasta com outro conteúdo e de destino no próprio cartão; conferência posterior; `.xxh` e MHL lidos de volta; caminhos que sairiam da pasta recusados.
+- Check-in contra um AirSpeed simulado: pasta que faz tudo sozinha, pasta que precisa de `CreateProxy` e `Transfer` (pedidos uma única vez), falha de transferência, perfil em Somente leitura e ID já existente.
+- Janela real: cartão, pausa, verificação, envio de dois clipes, histórico e servidores, com captura de cada etapa.
+
+Revisão do código, corrigido nesta versão: `profiles.xml` danificado impedia o programa de abrir (agora há cópia anterior e o arquivo ruim é guardado); erro inesperado numa tela fechava o programa; pastas temporárias de conversão ficavam para sempre após uma queda; listas piscavam; caixas de seleção não mostravam o estado com clareza; abas tentavam se redesenhar com a janela já fechando.
+
+Não validado: AirSpeed e Interplay reais, cartões e leitores físicos, Windows 7. A API simulada segue o guia da Avid, não uma captura do equipamento.

@@ -31,6 +31,8 @@ Depois, marque os clipes, ajuste os **Video IDs** e clique em **Enviar ao Interp
 
 "Concluído" quer dizer que o AirSpeed informou proxy e transferência prontos. O programa não consulta o Interplay diretamente: isso depende do WSDL do Interplay Web Services da emissora (a confirmar). Faça o primeiro envio com um clipe de teste e confira as duas resoluções no Interplay Access.
 
+![Aba Ingest v0.6.0 no Windows, com cartão sintético](docs/INGEST-v0.6.0.png)
+
 ## Montar e Publicar
 
 1. Conecte a aba do AirSpeed de destino e confira a pasta FTP **do perfil**. Desmarque **Somente leitura** se autorizado. O FFmpeg e o ffprobe embutidos são usados automaticamente. Um FFmpeg escolhido em **Decodificador…** só substitui o embutido se tiver o ffprobe.exe na mesma pasta. Reserve espaço em %TEMP% para o MXF.
@@ -139,7 +141,7 @@ O workflow roda testes de integração com Python apenas no runner de desenvolvi
 
 ![Montar e Publicar v0.5.0 com clipes sintéticos, durante a prévia](docs/MONTAR-v0.5.0.png)
 
-![Fila v0.4.0 com dados sintéticos](docs/UI-v0.4.0.png)
+![Servidores e fila v0.6.0 no Windows, com dados sintéticos](docs/UI-v0.6.0.png)
 
 ![Diagnóstico da automação v0.3.3 com dados sintéticos](docs/AUTOMACAO-v0.3.3.png)
 
