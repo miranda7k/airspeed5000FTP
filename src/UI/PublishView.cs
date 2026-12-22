@@ -135,8 +135,8 @@ namespace AirSpeed {
    inspector=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};
    Card clip=new Card{Title="Clipe selecionado",Dock=DockStyle.Fill};
    FlowLayoutPanel trims=new FlowLayoutPanel{Dock=DockStyle.Top,Height=44,WrapContents=false};
-   markIn=Ui.Button(trims,"Entrada",delegate{timeline.MarkIn();},Tone.Secondary,Glyph.MarkIn);
-   markOut=Ui.Button(trims,"Saída",delegate{timeline.MarkOut();},Tone.Secondary,Glyph.MarkOut);
+   markIn=Ui.Button(trims,"Entrada",delegate{timeline.MarkIn();},Tone.Info,Glyph.MarkIn);
+   markOut=Ui.Button(trims,"Saída",delegate{timeline.MarkOut();},Tone.Info,Glyph.MarkOut);
    resetTrim=Ui.Button(trims,"Inteiro",ResetTrim,Tone.Ghost,Glyph.Refresh);
    Ui.Tips.SetToolTip(markIn,"Marcar entrada no quadro atual (I)");Ui.Tips.SetToolTip(markOut,"Marcar saída no quadro atual (O)");Ui.Tips.SetToolTip(resetTrim,"Usar o clipe inteiro");
    clipNotes.Padding=new Padding(0,6,0,0);
@@ -156,7 +156,7 @@ namespace AirSpeed {
    Card edit=new Card{Title="Timeline",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8),Padding=new Padding(12,12,12,8)};
    TableLayoutPanel bar=Grid(2,1);bar.Dock=DockStyle.Top;bar.Height=40;bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
    FlowLayoutPanel tools=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Dock=DockStyle.Fill};
-   editors.Add(Ui.Button(tools,"Adicionar vídeos",AddVideos,Tone.Secondary,Glyph.Plus));
+   editors.Add(Ui.Button(tools,"Adicionar vídeos",AddVideos,Tone.Success,Glyph.Plus));
    editors.Add(Ui.Tool(tools,Glyph.Up,"Mover para a esquerda",delegate{MoveClip(-1);}));
    editors.Add(Ui.Tool(tools,Glyph.Down,"Mover para a direita",delegate{MoveClip(1);}));
    editors.Add(Ui.Tool(tools,Glyph.Remove,"Tirar da timeline (Delete)",delegate{RemoveClip(timeline.Selected);}));
@@ -179,7 +179,7 @@ namespace AirSpeed {
     publishToken.Cancelled=true;
     if(upload!=null&&!Terminal(upload.State))CancelJob(upload);
    },Tone.Danger,Glyph.Close);
-   startPublish=Ui.Button(actions,"Gerar e enviar ao playout",BeginPublication,Tone.Primary,Glyph.Send);
+   startPublish=Ui.Button(actions,"Gerar e enviar ao playout",BeginPublication,Tone.Success,Glyph.Send);((FlatButton)startPublish).Solid=true;
    startPublish.Height=36;stopPublish.Enabled=false;
    foot.Controls.Add(actions,2,0);foot.SetRowSpan(actions,2);
    root.Controls.Add(foot,0,3);
@@ -281,7 +281,7 @@ namespace AirSpeed {
    foreach(Control c in new Control[]{markIn,markOut,resetTrim})c.Enabled=has&&!publishing;
    if(!has){
     clipTitle.Text=timeline.Clips.Count==0?"Nenhum vídeo":"Selecione um clipe";clipTimes.Text="";
-    clipNotes.Text="Coloque o FFmpeg portátil com o ffprobe em Decodificador…, na aba Arquivos. A cadência, a rotação e o áudio de cada vídeo são conferidos ao adicionar.";
+    clipNotes.Text="Adicione os vídeos da matéria. A cadência, a rotação e o áudio de cada vídeo são conferidos ao adicionar.";
     return;
    }
    SourceMedia m=timeline.Clips[i].Media;

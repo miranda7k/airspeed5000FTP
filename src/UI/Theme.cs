@@ -50,10 +50,11 @@ namespace AirSpeed {
  }
  static class Theme {
   public static readonly Color Background=Color.FromArgb(17,22,30), Surface=Color.FromArgb(25,33,45), Text=Color.FromArgb(228,235,245), Muted=Color.FromArgb(155,171,193), Accent=Color.FromArgb(66,155,220);
-  // Neutral graphite steps and a single accent. Status colours are reserved for state, never decoration.
+  // Neutral graphite steps, one accent, and one hue per kind of action or state.
   public static readonly Color Raised=Color.FromArgb(34,44,58), RaisedHover=Color.FromArgb(44,57,74), Border=Color.FromArgb(52,65,84), BorderHover=Color.FromArgb(76,94,118),
    Hairline=Color.FromArgb(37,47,62), Well=Color.FromArgb(11,15,21), AccentHover=Color.FromArgb(92,174,234),
-   Danger=Color.FromArgb(222,84,76), DangerText=Color.FromArgb(240,146,138), Success=Color.FromArgb(72,182,122), Warning=Color.FromArgb(232,176,66);
+   Danger=Color.FromArgb(222,84,76), DangerText=Color.FromArgb(240,146,138), Success=Color.FromArgb(72,182,122), Warning=Color.FromArgb(232,176,66),
+   Go=Color.FromArgb(46,158,102), GoText=Color.FromArgb(134,214,170), WarningText=Color.FromArgb(240,203,130), AccentText=Color.FromArgb(146,201,240);
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr handle,string app,string id);
   static readonly HashSet<Control> styled=new HashSet<Control>();
   static readonly HashSet<Control> kept=new HashSet<Control>();
@@ -65,7 +66,7 @@ namespace AirSpeed {
    bool field=control is TextBox||control is ListView||control is TreeView||control is ListBox||control is ComboBox||control is NumericUpDown;
    bool card=false;for(Control c=control;c!=null;c=c.Parent)if(c is Card){card=true;break;}
    // Inside a card the surface steps up one level, and inputs step up again.
-   if(!kept.Contains(control)){control.BackColor=field?(card?Raised:Surface):card?Surface:Background;control.ForeColor=Text;}
+   if(!kept.Contains(control)){control.BackColor=field?(card&&!(control is ListView)?Raised:Surface):card?Surface:Background;control.ForeColor=Text;}
    Button button=control is FlatButton?null:control as Button;if(button!=null){button.FlatStyle=FlatStyle.Flat;button.BackColor=Surface;button.FlatAppearance.BorderColor=Color.FromArgb(49,63,82);button.FlatAppearance.MouseOverBackColor=Color.FromArgb(39,63,87);}
    CheckBox check=control as CheckBox;if(check!=null)check.FlatStyle=FlatStyle.Flat;
    TextBox input=control as TextBox;if(input!=null)input.BorderStyle=BorderStyle.FixedSingle;

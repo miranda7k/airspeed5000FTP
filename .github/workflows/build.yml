@@ -76,13 +76,6 @@ jobs:
           $d = Join-Path $env:RUNNER_TEMP 'render'
           $p = Start-Process .\bin\Release\AirSpeedFTP.UiTests.exe -ArgumentList @('screenshot', $env:THUMB_DECODER, (Join-Path $PWD 'montar-windows.png'), "`"$d\a video.mp4`"", "`"$d\b.mp4`"") -PassThru -Wait
           if (-not (Test-Path montar-windows.png)) { throw "No screenshot (exit $($p.ExitCode))" }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        continue-on-error: true
-        with:
-          name: screenshot-windows
-          path: montar-windows.png
-          if-no-files-found: ignore
       - name: FTP and API integration with synthetic fixtures
         shell: pwsh
         run: |
@@ -122,8 +115,33 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail integration failed' }
             & .\bin\Release\AirSpeedFTP.UiTests.exe thumbnail $env:THUMB_DECODER $env:THUMB_SAMPLE
             if ($LASTEXITCODE -ne 0) { throw 'Thumbnail UI smoke failed' }
+            $clip = Join-Path $env:RUNNER_TEMP 'render\a video.mp4'
+            & .\bin\Release\AirSpeedFTP.Tests.exe interplay $env:THUMB_DECODER $clip
+            if ($LASTEXITCODE -ne 0) { throw 'Interplay integration failed' }
+            & .\bin\Release\AirSpeedFTP.UiTests.exe ingest $env:THUMB_DECODER $clip (Join-Path $PWD 'ingest-windows')
+            if ($LASTEXITCODE -ne 0) { throw 'Ingest UI smoke failed' }
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: screenshot-windows
+          path: |
+            montar-windows.png
+            ingest-windows/*.png
+          if-no-files-found: ignore
+      - name: TEMP shots in log
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $files = @(Get-ChildItem ingest-windows\*.png -ErrorAction SilentlyContinue) + @(Get-ChildItem montar-windows.png -ErrorAction SilentlyContinue)
+          foreach ($f in $files) {
+            $img = [Drawing.Image]::FromFile($f.FullName); $ms = [IO.MemoryStream]::new(); $img.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $img.Dispose()
+            $b = [Convert]::ToBase64String($ms.ToArray())
+            for ($i = 0; $i -lt $b.Length; $i += 3000) { "SHOT $($f.BaseName) " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) }
           }
       - uses: actions/upload-artifact@v4
         with:

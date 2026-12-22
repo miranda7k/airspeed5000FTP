@@ -10,10 +10,18 @@ using System.Xml;
 using System.Xml.Serialization;
 
 namespace AirSpeed {
+ public class RenderBusyException:InvalidOperationException {public RenderBusyException():base("Já existe uma montagem em andamento."){}}
  public class PublishFiles:ITemplateCatalog {
   public static string DirectoryPath {get{return Path.GetDirectoryName(Settings.Location);}}
   public static string Local(Profile p,string extension){
    return Path.Combine(DirectoryPath,"publish-"+Guid.Parse(p.Id).ToString("N")+extension);
+  }
+  // Work folders left by a crash or power loss: gigabytes that nothing else removes. Only this app's own names, two days old.
+  public static void Sweep(){
+   try{foreach(string dir in Directory.GetDirectories(Path.GetTempPath(),"airspeed-*"))
+    if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(dir),"^airspeed-[0-9a-f]{32}$")&&Directory.GetLastWriteTimeUtc(dir)<DateTime.UtcNow.AddDays(-2))
+     try{Directory.Delete(dir,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+   }catch(IOException){}catch(UnauthorizedAccessException){}
   }
   static T Read<T>(string file){
    using(XmlReader reader=XmlReader.Create(file,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null}))
@@ -301,7 +309,7 @@ namespace AirSpeed {
    JoinPlanner planner=new JoinPlanner();
    List<Segment> plan=planner.Plan(job);
    string dir=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));
-   if(!Slot.WaitOne(0))throw new InvalidOperationException("Já existe uma montagem em andamento.");
+   if(!Slot.WaitOne(0))throw new RenderBusyException();
    try{
     Directory.CreateDirectory(dir);
     string output=Path.Combine(dir,name);

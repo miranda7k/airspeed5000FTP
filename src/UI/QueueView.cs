@@ -9,21 +9,28 @@ namespace AirSpeed {
  partial class ServerView {
   // Queue state and reservations are changed only on the UI thread.
   static readonly HashSet<string> transferTargets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-  long queueSequence;bool scheduling;
+  long queueSequence;bool scheduling;ListViewItem hotRow;int hotColumn=-1;readonly Ease hotEase=new Ease(.06);
+  void Hover(ListViewItem row,int column){
+   if(column<7)row=null;if(row==null)column=-1;if(row==hotRow&&column==hotColumn)return;
+   ListViewItem old=hotRow;hotRow=row;hotColumn=column;hotEase.Value=0;hotEase.Target=1;
+   if(old!=null&&old.ListView==jobs)jobs.Invalidate(old.Bounds);jobs.Cursor=row!=null&&row.SubItems[column].Text!="—"?Cursors.Hand:Cursors.Default;
+   if(row!=null)Motion.Run(jobs,delegate(double dt){if(jobs.IsDisposed||hotRow==null||hotRow.ListView!=jobs)return false;bool more=hotEase.Step(dt);jobs.Invalidate(hotRow.Bounds);return more;});
+  }
   static bool Terminal(QueueState state){return state==QueueState.Completed||state==QueueState.Failed||state==QueueState.Cancelled;}
   Control BuildQueue(){
-   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.RowStyles.Add(new RowStyle(SizeType.Absolute,38));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill};panel.Controls.Add(bar);
-   bar.Controls.Add(new Label{Text="Simultâneas neste AirSpeed",AutoSize=true,Padding=new Padding(0,8,0,0)});
-   NumericUpDown parallel=new NumericUpDown{Minimum=1,Maximum=4,Value=Math.Max(1,Math.Min(4,Profile.ParallelTransfers)),Width=48,Margin=new Padding(3,6,8,3)};bar.Controls.Add(parallel);
+   bar.Controls.Add(new Label{Text="Simultâneas neste AirSpeed",AutoSize=true,Padding=new Padding(0,10,0,0)});
+   NumericUpDown parallel=new NumericUpDown{Minimum=1,Maximum=4,Value=Math.Max(1,Math.Min(4,Profile.ParallelTransfers)),Width=48,Margin=new Padding(3,8,8,3)};bar.Controls.Add(parallel);
    parallel.ValueChanged+=delegate{Profile.ParallelTransfers=(int)parallel.Value;try{save();}catch(Exception ex){Write("Não foi possível salvar simultâneas: "+ex.Message);}NextJob();};
    Ui.Button(bar,"Limpar finalizados",ClearFinished);Ui.Button(bar,"Remover pendentes",delegate{foreach(TransferJob job in new List<TransferJob>(pending))RemoveJob(job);NextJob();});
-   bar.Controls.Add(new Label{Text="Pausa libera a conexão; continuar reinicia o item. Limite global: 4.",AutoSize=true,Padding=new Padding(8,8,0,0)});
+   bar.Controls.Add(new Label{Text="Pausa libera a conexão; continuar reinicia o item. Limite global: 4.",AutoSize=true,Padding=new Padding(8,10,0,0)});
    panel.Controls.Add(jobs);jobs.Columns.Add("Arquivo",190);jobs.Columns.Add("Operação",75);jobs.Columns.Add("Estado",145);jobs.Columns.Add("Progresso",95);jobs.Columns.Add("Velocidade",90);jobs.Columns.Add("Restante",85);jobs.Columns.Add("Transferido",150);
    jobs.Columns.Add("Prioridade",80);jobs.Columns.Add("Pausa",80);jobs.Columns.Add("Cancelar",70);jobs.Columns.Add("Remover",70);
    // Keep the core monitor column indices stable, while bringing controls into view.
    jobs.Columns[7].DisplayIndex=2;jobs.Columns[8].DisplayIndex=3;jobs.Columns[9].DisplayIndex=4;jobs.Columns[10].DisplayIndex=5;
    jobs.Tag="progress";jobs.DrawSubItem+=DrawJob;jobs.ShowItemToolTips=true;
+   jobs.MouseMove+=delegate(object sender,MouseEventArgs e){ListViewHitTestInfo hit=jobs.HitTest(e.Location);Hover(hit.Item,hit.Item==null||hit.SubItem==null?-1:hit.Item.SubItems.IndexOf(hit.SubItem));};jobs.MouseLeave+=delegate{Hover(null,-1);};
    jobs.MouseClick+=delegate(object sender,MouseEventArgs e){ListViewHitTestInfo hit=jobs.HitTest(e.Location);if(hit.Item==null)return;TransferJob job=(TransferJob)hit.Item.Tag;
     if(e.Button==MouseButtons.Right){ShowJobMenu(job,e.Location);return;}if(e.Button!=MouseButtons.Left||hit.SubItem==null)return;
     int column=hit.Item.SubItems.IndexOf(hit.SubItem);if(column==7)ShowPriority(job,e.Location);else if(column==8)TogglePause(job);else if(column==9)CancelJob(job);else if(column==10)RemoveJob(job);NextJob();
@@ -63,7 +70,7 @@ namespace AirSpeed {
   void RemoveJob(TransferJob job){if(job.State!=QueueState.Pending&&job.State!=QueueState.Paused&&!Terminal(job.State))return;if(!Terminal(job.State)){pending.Remove(job);SetState(job,QueueState.Cancelled,"Removido");MarkStopped(job,"Removido");}jobs.Items.Remove(job.Row);}
   void ClearFinished(){List<TransferJob> finished=new List<TransferJob>();foreach(ListViewItem row in jobs.Items){TransferJob job=(TransferJob)row.Tag;if(Terminal(job.State))finished.Add(job);}foreach(TransferJob job in finished)jobs.Items.Remove(job.Row);}
   void Cancel(){if(Profile.AutomationEnabled)monitor.Checked=false;foreach(TransferJob job in new List<TransferJob>(pending))CancelJob(job);foreach(TransferJob job in new List<TransferJob>(active))CancelJob(job);if(control!=null)control.Cancelled=true;if(inventoryControl!=null)inventoryControl.Cancelled=true;nextInventory=DateTime.UtcNow.AddSeconds(Math.Max(10,Profile.RefreshSeconds));Write("Cancelamento da fila solicitado. Arquivos concluídos e parciais foram preservados.");}
-  void DrawJob(object sender,DrawListViewSubItemEventArgs e){if(e.ColumnIndex>=7){Theme.DrawCell(sender,e);TransferJob item=(TransferJob)e.Item.Tag;bool enabled=e.SubItem.Text!="—"&&(e.ColumnIndex!=7||item.State==QueueState.Pending||item.State==QueueState.Paused);if(enabled){Rectangle button=Rectangle.Inflate(e.Bounds,-3,-1);using(Brush brush=new SolidBrush(Color.FromArgb(34,53,73)))e.Graphics.FillRectangle(brush,button);using(Pen pen=new Pen(Color.FromArgb(55,90,120)))e.Graphics.DrawRectangle(pen,button);TextRenderer.DrawText(e.Graphics,e.SubItem.Text,jobs.Font,button,Theme.Text,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);}return;}if(e.ColumnIndex!=3){Theme.DrawCell(sender,e);return;}e.DrawBackground();TransferJob job=e.Item.Tag as TransferJob;if(job==null)return;Rectangle bar=Rectangle.Inflate(e.Bounds,-5,-6);using(Brush background=new SolidBrush(Color.FromArgb(44,57,74)))e.Graphics.FillRectangle(background,bar);Rectangle fill=bar;fill.Width=(int)(bar.Width*Math.Max(0,job.Percent)/100.0);using(Brush foreground=new SolidBrush(Theme.Accent))e.Graphics.FillRectangle(foreground,fill);TextRenderer.DrawText(e.Graphics,job.Percent<0?"—":job.Percent+"%",jobs.Font,e.Bounds,Theme.Text,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}
+  void DrawJob(object sender,DrawListViewSubItemEventArgs e){if(e.ColumnIndex>=7){Theme.DrawCell(sender,e);TransferJob item=(TransferJob)e.Item.Tag;bool enabled=e.SubItem.Text!="—"&&(e.ColumnIndex!=7||item.State==QueueState.Pending||item.State==QueueState.Paused);if(enabled){Tone tone=e.ColumnIndex==7?Tone.Secondary:e.ColumnIndex==8?(item.State==QueueState.Paused?Tone.Success:Tone.Warning):Tone.Danger;bool hot=e.Item==hotRow&&e.ColumnIndex==hotColumn;FlatButton.DrawCell(e.Graphics,Rectangle.Inflate(e.Bounds,-3,-1),e.SubItem.Text,jobs.Font,tone,hot?hotEase.Value:0,Theme.Surface);}return;}if(e.ColumnIndex!=3){Theme.DrawCell(sender,e);return;}e.DrawBackground();TransferJob job=e.Item.Tag as TransferJob;if(job==null)return;Rectangle bar=Rectangle.Inflate(e.Bounds,-5,-6);using(Brush background=new SolidBrush(Color.FromArgb(44,57,74)))e.Graphics.FillRectangle(background,bar);Rectangle fill=bar;fill.Width=(int)(bar.Width*Math.Max(0,job.Percent)/100.0);using(Brush foreground=new SolidBrush(Theme.Accent))e.Graphics.FillRectangle(foreground,fill);TextRenderer.DrawText(e.Graphics,job.Percent<0?"—":job.Percent+"%",jobs.Font,e.Bounds,Theme.Text,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}
   void AddJob(TransferJob job){job.Sequence=queueSequence++;job.State=QueueState.Pending;job.Row=new ListViewItem(new string[]{Path.GetFileName(job.Local),job.Upload?"Upload":"Download","Aguardando","","—","—","—","","","",""});job.Row.Tag=job;jobs.Items.Add(job.Row);pending.Add(job);UpdateJob(job);SortQueue();}
   string TargetKey(TransferJob job){return job.Upload?"ftp:"+Profile.Host+":"+Profile.Port+job.Remote:"local:"+Path.GetFullPath(job.Local);}
   void NextJob(){

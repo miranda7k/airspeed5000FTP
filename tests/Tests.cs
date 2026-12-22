@@ -174,7 +174,7 @@ class Tests {
   Console.WriteLine("FFmpeg e ffprobe embutidos: extraídos e executados");return 0;
  }
  static int Main(string[] args){try{
-  if(args.Length==2&&args[0]=="bundled")return BundledTest(args[1]);if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0)PublishChecks();
+  if(args.Length==2&&args[0]=="bundled")return BundledTest(args[1]);if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0){PublishChecks();IngestTests.Run(Check);}if(args.Length==3&&args[0]=="interplay")return IngestTests.Interplay(args[1],args[2]);
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);

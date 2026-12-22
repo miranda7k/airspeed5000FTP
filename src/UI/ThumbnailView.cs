@@ -12,7 +12,7 @@ namespace AirSpeed {
   readonly TabControl clipDetailsTabs=new DarkTabs{Dock=DockStyle.Fill};
   string selectedThumbnailKey;TransferControl thumbnailControl;
   Control BuildThumbnailDetails(){
-   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.RowStyles.Add(new RowStyle(SizeType.Absolute,36));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Fill};panel.Controls.Add(buttons);Ui.Button(buttons,"Prévia FTP",LoadThumbnail);Ui.Button(buttons,"Decodificador…",ConfigureDecoder);
    TabPage preview=new TabPage("Prévia"),data=new TabPage("Dados");Panel previewPanel=new Panel{Dock=DockStyle.Fill};thumbnailStatus.Dock=DockStyle.Bottom;thumbnailStatus.Height=46;previewPanel.Controls.Add(thumbnail);previewPanel.Controls.Add(thumbnailStatus);preview.Controls.Add(previewPanel);data.Controls.Add(details);clipDetailsTabs.TabPages.Add(preview);clipDetailsTabs.TabPages.Add(data);clipDetailsTabs.SelectedIndex=1;panel.Controls.Add(clipDetailsTabs);
    Disposed+=delegate{if(thumbnailControl!=null)thumbnailControl.Cancelled=true;if(thumbnail.Image!=null)thumbnail.Image.Dispose();thumbnailIcons.Dispose();};return panel;

@@ -8,35 +8,73 @@ using System.IO;
 using System.Windows.Forms;
 namespace AirSpeed {
  static class Program {
-  public const string Version="0.5.1";
-  [STAThread]static void Main(){Bundled.Warm();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
+  public const string Version=Release.Version;
+  [STAThread]static void Main(){Bundled.Warm();Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+   // An unexpected error in one screen is shown and logged instead of closing the app in the middle of a copy.
+   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);Application.ThreadException+=delegate(object s,System.Threading.ThreadExceptionEventArgs e){Log.Write("Erro inesperado: "+e.Exception);Theme.Message(e.Exception.Message,"Erro inesperado");};
+   AppDomain.CurrentDomain.UnhandledException+=delegate(object s,UnhandledExceptionEventArgs e){Log.Write("Erro fatal: "+e.ExceptionObject);};
+   PublishFiles.Sweep();try{Application.Run(new MainForm());}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP");}}
  }
  class MainForm:Form {
-  readonly Settings settings;readonly TabControl tabs=new DarkTabs();readonly Label empty=new Label();
-  public MainForm(){settings=Settings.Load();Text="SBT • AirSpeed FTP";Font=new Font("Segoe UI",9);Size=new Size(1240,820);MinimumSize=new Size(1000,680);StartPosition=FormStartPosition.CenterScreen;
-   TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,BackColor=Color.FromArgb(242,244,247)};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,62));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(layout);
+  readonly Settings settings;readonly TabControl tabs=new DarkTabs();readonly DarkTabs modes=new DarkTabs();readonly IngestView ingest;readonly Label empty=new Label();
+  public MainForm(){settings=Settings.Load();Text="SBT • AirSpeed FTP";Font=new Font("Segoe UI",9);Size=new Size(1240,820);MinimumSize=new Size(1160,740);StartPosition=FormStartPosition.CenterScreen;
+   TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1,BackColor=Color.FromArgb(242,244,247)};layout.RowStyles.Add(new RowStyle(SizeType.Absolute,62));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));Controls.Add(layout);
    Label title=new Label{Text="AirSpeed FTP",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Padding=new Padding(18,0,0,0),Font=new Font("Segoe UI",16),ForeColor=Color.White,BackColor=Color.FromArgb(30,46,65)};Panel brand=new Panel{Dock=DockStyle.Fill};PictureBox logo=new PictureBox{Image=Theme.Logo(),SizeMode=PictureBoxSizeMode.Zoom,Dock=DockStyle.Left,Width=64,Padding=new Padding(8)};brand.Controls.Add(title);brand.Controls.Add(logo);layout.Controls.Add(brand,0,0);
-   FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12,4,0,0)};layout.Controls.Add(bar,0,1);Ui.Button(bar,"Gerenciar servidores",Manage);Ui.Button(bar,"Conectar servidor",ConnectSelected);Ui.Button(bar,"Desconectar aba",Disconnect);
-   tabs.Dock=DockStyle.Fill;tabs.Padding=new Point(18,8);Panel workspace=new Panel{Dock=DockStyle.Fill};layout.Controls.Add(workspace,0,2);workspace.Controls.Add(tabs);empty.Text="Conecte um AirSpeed para começar.\nCada servidor terá sua própria aba, fila e log.";empty.TextAlign=ContentAlignment.MiddleCenter;empty.Dock=DockStyle.Fill;workspace.Controls.Add(empty);empty.BringToFront();
-   Theme.Apply(this);Shown+=delegate{foreach(Profile p in settings.Profiles)if(p.AutoConnect)Connect(p);};FormClosing+=delegate(object sender,FormClosingEventArgs e){foreach(TabPage tab in tabs.TabPages)if(((ServerView)tab.Controls[0]).Busy||((ServerView)tab.Controls[0]).HasQueue){e.Cancel=true;Theme.Message("Cancele as filas e aguarde as operações antes de fechar.");return;}};
+   ingest=new IngestView(settings,delegate{settings.Save();}){Dock=DockStyle.Fill};TableLayoutPanel servers=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1};servers.RowStyles.Add(new RowStyle(SizeType.Absolute,48));servers.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   modes.Dock=DockStyle.Fill;TabPage first=new TabPage("Ingest"),second=new TabPage("Servidores AirSpeed");first.Controls.Add(ingest);second.Controls.Add(servers);modes.TabPages.Add(first);modes.TabPages.Add(second);layout.Controls.Add(modes,0,1);
+   FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12,4,0,0)};servers.Controls.Add(bar,0,0);Ui.Button(bar,"Gerenciar servidores",Manage);Ui.Button(bar,"Conectar servidor",ConnectSelected);Ui.Button(bar,"Desconectar aba",Disconnect);
+   tabs.Dock=DockStyle.Fill;tabs.Padding=new Point(18,8);Panel workspace=new Panel{Dock=DockStyle.Fill};servers.Controls.Add(workspace,0,1);workspace.Controls.Add(tabs);empty.Text="Conecte um AirSpeed para começar.\nCada servidor terá sua própria aba, fila e log.";empty.TextAlign=ContentAlignment.MiddleCenter;empty.Dock=DockStyle.Fill;workspace.Controls.Add(empty);empty.BringToFront();
+   Theme.Apply(this);Shown+=delegate{foreach(Profile p in settings.Profiles)if(p.AutoConnect)Open(p);};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(ingest.Busy){e.Cancel=true;Theme.Message("Há uma cópia de cartão ou um envio ao Interplay em andamento. Cancele ou aguarde antes de fechar.");return;}foreach(TabPage tab in tabs.TabPages)if(((ServerView)tab.Controls[0]).Busy||((ServerView)tab.Controls[0]).HasQueue){e.Cancel=true;Theme.Message("Cancele as filas e aguarde as operações antes de fechar.");return;}};
   }
-  void Connect(Profile profile){foreach(TabPage page in tabs.TabPages)if(((ServerView)page.Controls[0]).Profile==profile){tabs.SelectedTab=page;return;}empty.Visible=false;TabPage tab=new TabPage(profile.Name);ServerView view=new ServerView(profile,delegate{settings.Save();});view.Dock=DockStyle.Fill;tab.Controls.Add(view);Theme.Apply(tab);tabs.TabPages.Add(tab);tabs.SelectedTab=tab;view.RefreshFiles(profile.FtpPath,null);}
+  void Connect(Profile profile){modes.SelectedIndex=1;Open(profile);}
+  void Open(Profile profile){foreach(TabPage page in tabs.TabPages)if(((ServerView)page.Controls[0]).Profile==profile){tabs.SelectedTab=page;return;}empty.Visible=false;TabPage tab=new TabPage(profile.Name);ServerView view=new ServerView(profile,delegate{settings.Save();});view.Dock=DockStyle.Fill;tab.Controls.Add(view);Theme.Apply(tab);tabs.TabPages.Add(tab);tabs.SelectedTab=tab;view.RefreshFiles(profile.FtpPath,null);}
   void Disconnect(){if(tabs.SelectedTab==null)return;ServerView view=(ServerView)tabs.SelectedTab.Controls[0];if(view.Busy||view.HasQueue){Theme.Message("Cancele a fila e aguarde a operação desta aba.");return;}TabPage page=tabs.SelectedTab;tabs.TabPages.Remove(page);page.Dispose();empty.Visible=tabs.TabCount==0;}
-  void ConnectSelected(){using(Form f=new Form{Text="Conectar servidor",Size=new Size(400,180),StartPosition=FormStartPosition.CenterParent}){ComboBox list=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};foreach(Profile p in settings.Profiles)list.Items.Add(p);if(list.Items.Count>0)list.SelectedIndex=0;f.Controls.Add(list);FlowLayoutPanel bottom=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=46,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(6)};f.Controls.Add(bottom);Ui.Button(bottom,"Conectar",delegate{if(list.SelectedItem!=null){Connect((Profile)list.SelectedItem);f.Close();}},Tone.Primary,Glyph.None);Theme.Apply(f);f.ShowDialog(this);}}
+  void ConnectSelected(){using(Form f=new Form{Text="Conectar servidor",Size=new Size(400,180),StartPosition=FormStartPosition.CenterParent}){ComboBox list=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};foreach(Profile p in settings.Profiles)list.Items.Add(p);if(list.Items.Count>0)list.SelectedIndex=0;f.Controls.Add(list);FlowLayoutPanel bottom=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=46,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(6)};f.Controls.Add(bottom);Ui.Button(bottom,"Conectar",delegate{if(list.SelectedItem!=null){Connect((Profile)list.SelectedItem);f.Close();}});Theme.Apply(f);f.ShowDialog(this);}}
   void Manage(){using(Form f=new Form{Text="Servidores AirSpeed",Size=new Size(540,400),StartPosition=FormStartPosition.CenterParent}){ListBox list=new ListBox{Dock=DockStyle.Fill};FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=45};f.Controls.Add(list);f.Controls.Add(buttons);Action reload=delegate{list.Items.Clear();foreach(Profile p in settings.Profiles)list.Items.Add(p);};reload();
     Ui.Button(buttons,"Adicionar",delegate{Profile p=ProfileDialog.Edit(f,null);if(p!=null){settings.Profiles.Add(p);settings.Save();reload();}});
     Ui.Button(buttons,"Editar",delegate{Profile p=list.SelectedItem as Profile;if(p==null)return;foreach(TabPage t in tabs.TabPages)if(((ServerView)t.Controls[0]).Profile==p){Theme.Message("Desconecte este servidor antes de editar o perfil.");return;}Profile updated=ProfileDialog.Edit(f,p);if(updated!=null){settings.Profiles[settings.Profiles.IndexOf(p)]=updated;settings.Save();reload();}});
     Ui.Button(buttons,"Remover",delegate{Profile p=list.SelectedItem as Profile;if(p==null)return;foreach(TabPage t in tabs.TabPages)if(((ServerView)t.Controls[0]).Profile==p){Theme.Message("Desconecte este servidor antes de remover o perfil.");return;}if(Theme.Message("Remover o perfil "+p.Name+"?","Perfis",MessageBoxButtons.YesNo)==DialogResult.Yes){settings.Profiles.Remove(p);settings.Save();reload();}});
-    Ui.Button(buttons,"Conectar",delegate{Profile p=list.SelectedItem as Profile;if(p!=null){Connect(p);f.Close();}});Theme.Apply(f);f.ShowDialog(this);}}
+    Ui.Button(buttons,"Conectar",delegate{Profile p=list.SelectedItem as Profile;if(p!=null){Connect(p);f.Close();}});Theme.Apply(f);f.ShowDialog(this);}ingest.ReloadServers();}
  }
  static class Ui {
   // Every button in the app comes from here, so look, timing and error handling stay identical.
-  static readonly Dictionary<string,Glyph> Known=new Dictionary<string,Glyph>{{"Atualizar",Glyph.Refresh},{"Download",Glyph.Download},{"Upload",Glyph.Upload},{"Cancelar fila",Glyph.Close},{"Cancelar",Glyph.Close},{"Adicionar",Glyph.Plus},{"Editar",Glyph.Edit},{"Remover",Glyph.Remove}};
-  public static FlatButton Button(Control parent,string text,Action click){Glyph icon;Known.TryGetValue(text,out icon);return Button(parent,text,click,Tone.Secondary,icon);}
+  sealed class Look {public Tone Tone;public Glyph Icon;public Look(Tone tone,Glyph icon){Tone=tone;Icon=icon;}}
+  static readonly Dictionary<string,Look> Known=new Dictionary<string,Look>{
+   {"Atualizar",new Look(Tone.Info,Glyph.Refresh)},
+   {"Download",new Look(Tone.Info,Glyph.Download)},
+   {"Upload",new Look(Tone.Success,Glyph.Upload)},
+   {"Cancelar fila",new Look(Tone.Danger,Glyph.Close)},
+   {"Cancelar",new Look(Tone.Secondary,Glyph.Close)},
+   {"Adicionar",new Look(Tone.Success,Glyph.Plus)},
+   {"Editar",new Look(Tone.Info,Glyph.Edit)},
+   {"Remover",new Look(Tone.Danger,Glyph.Remove)},
+   {"Gerenciar servidores",new Look(Tone.Secondary,Glyph.Gear)},
+   {"Conectar servidor",new Look(Tone.Success,Glyph.Play)},
+   {"Conectar",new Look(Tone.Success,Glyph.Play)},
+   {"Desconectar aba",new Look(Tone.Danger,Glyph.Close)},
+   {"Limpar finalizados",new Look(Tone.Secondary,Glyph.Check)},
+   {"Remover pendentes",new Look(Tone.Danger,Glyph.Remove)},
+   {"Verificar agora",new Look(Tone.Info,Glyph.Refresh)},
+   {"Diagnosticar",new Look(Tone.Secondary,Glyph.Gear)},
+   {"Rearmar falhas",new Look(Tone.Warning,Glyph.Refresh)},
+   {"Nova regra",new Look(Tone.Success,Glyph.Plus)},
+   {"Editar regra",new Look(Tone.Info,Glyph.Edit)},
+   {"Incluir existentes",new Look(Tone.Secondary,Glyph.Plus)},
+   {"Remover regra",new Look(Tone.Danger,Glyph.Remove)},
+   {"Escolher pasta…",new Look(Tone.Secondary,Glyph.Folder)},
+   {"Salvar neste AirSpeed",new Look(Tone.Primary,Glyph.Check)},
+   {"Salvar",new Look(Tone.Primary,Glyph.Check)},
+   {"Prévia FTP",new Look(Tone.Info,Glyph.Play)},
+   {"Decodificador…",new Look(Tone.Secondary,Glyph.Gear)},
+   {"Sim",new Look(Tone.Primary,Glyph.Check)},
+   {"OK",new Look(Tone.Primary,Glyph.Check)},
+   {"Fechar",new Look(Tone.Secondary,Glyph.Close)},
+  };
+  public static FlatButton Button(Control parent,string text,Action click){Look look;return Known.TryGetValue(text,out look)?Button(parent,text,click,look.Tone,look.Icon):Button(parent,text,click,Tone.Secondary,Glyph.None);}
   public static FlatButton Button(Control parent,string text,Action click,Tone tone,Glyph icon){FlatButton b=new FlatButton{Text=text,AutoSize=true,Tone=tone,Icon=icon};b.Click+=delegate{try{click();}catch(Exception e){Theme.Message(e.Message,"AirSpeed FTP",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};if(parent!=null)parent.Controls.Add(b);return b;}
   public static FlatButton Tool(Control parent,Glyph icon,string tip,Action click){FlatButton b=Button(parent,tip,click,Tone.Ghost,icon);b.AutoSize=false;b.IconOnly=true;b.Size=new Size(34,34);Tips.SetToolTip(b,tip);return b;}
   public static readonly ToolTip Tips=new ToolTip();
-  public static ListView List(){return new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,BorderStyle=BorderStyle.None};}
+  public static ListView List(){return new SmoothList{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,HideSelection=false,BorderStyle=BorderStyle.None};}
   public static void FillLast(ListView list,int minimum){Action fit=delegate{if(list.Columns.Count==0)return;int used=0;for(int i=0;i<list.Columns.Count-1;i++)used+=list.Columns[i].Width;list.Columns[list.Columns.Count-1].Width=Math.Max(minimum,list.ClientSize.Width-used);};list.SizeChanged+=delegate{fit();};fit();}
   public static string Size(long? value){if(!value.HasValue)return "—";double n=value.Value;string[] units={"B","KB","MB","GB","TB"};int i=0;while(n>=1024&&i<4){n/=1024;i++;}return n.ToString(i==0?"0":"0.##")+" "+units[i];}
  }
@@ -47,13 +85,13 @@ namespace AirSpeed {
   readonly List<ClipRow> rows=new List<ClipRow>();readonly Dictionary<string,ClipData> cache=new Dictionary<string,ClipData>();readonly List<TransferJob> pending=new List<TransferJob>(),active=new List<TransferJob>();readonly IClipAssociation association=new AirSpeedAssociation();BackgroundWorker worker;TransferControl control;BackgroundWorker inventoryWorker;TransferControl inventoryControl;bool transferring{get{return active.Count>0;}}DateTime nextInventory=DateTime.UtcNow.AddSeconds(30);string lastInventorySummary="";string current;TreeNode currentNode;public bool Busy{get{return publishing||worker!=null||inventoryWorker!=null||active.Count>0;}}
   public bool HasQueue{get{return pending.Count>0||active.Count>0;}}
   public ServerView(Profile p,Action persist){Profile=p;p.ListFallbackEndpoint="";save=persist;current=p.FtpPath;BackColor=Color.White;
-   TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10)};page.RowStyles.Add(new RowStyle(SizeType.Absolute,42));page.RowStyles.Add(new RowStyle(SizeType.Absolute,32));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.RowStyles.Add(new RowStyle(SizeType.Absolute,225));page.RowStyles.Add(new RowStyle(SizeType.Absolute,28));TabControl sections=new DarkTabs{Dock=DockStyle.Fill};TabPage library=new TabPage("Arquivos"),automation=new TabPage("Automação");library.Controls.Add(page);automation.Controls.Add(BuildAutomation());sections.TabPages.Add(library);sections.TabPages.Add(automation);sections.TabPages.Add(BuildPublish());Controls.Add(sections);
+   TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(10)};page.RowStyles.Add(new RowStyle(SizeType.Absolute,46));page.RowStyles.Add(new RowStyle(SizeType.Absolute,32));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.RowStyles.Add(new RowStyle(SizeType.Absolute,225));page.RowStyles.Add(new RowStyle(SizeType.Absolute,28));TabControl sections=new DarkTabs{Dock=DockStyle.Fill};TabPage library=new TabPage("Arquivos"),automation=new TabPage("Automação");library.Controls.Add(page);automation.Controls.Add(BuildAutomation());sections.TabPages.Add(library);sections.TabPages.Add(automation);sections.TabPages.Add(BuildPublish());Controls.Add(sections);
    FlowLayoutPanel actions=new FlowLayoutPanel{Dock=DockStyle.Fill};page.Controls.Add(actions,0,0);Ui.Button(actions,"Atualizar",delegate{RefreshFiles(current,currentNode);});Ui.Button(actions,"Download",Download);send=Ui.Button(actions,"Upload",Upload);Ui.Button(actions,"Cancelar fila",Cancel);
    readOnly.Text="Somente leitura";readOnly.Checked=p.ReadOnly;readOnly.AutoSize=true;readOnly.Padding=new Padding(8,5,0,0);actions.Controls.Add(readOnly);send.Enabled=!p.ReadOnly;readOnly.CheckedChanged+=delegate{Profile.ReadOnly=readOnly.Checked;send.Enabled=!Profile.ReadOnly;save();};
    live.Text="Atualizar a cada";live.Checked=p.RefreshEnabled;live.AutoSize=true;live.Padding=new Padding(8,5,0,0);NumericUpDown interval=new NumericUpDown{Minimum=10,Maximum=3600,Value=Math.Max(10,Math.Min(3600,p.RefreshSeconds)),Width=60,Margin=new Padding(3,6,3,3)};actions.Controls.Add(live);actions.Controls.Add(interval);actions.Controls.Add(new Label{Text="s",AutoSize=true,Padding=new Padding(0,8,0,0)});live.CheckedChanged+=delegate{Profile.RefreshEnabled=live.Checked;nextInventory=DateTime.UtcNow;try{save();}catch(Exception ex){Write(ex.Message);}};interval.ValueChanged+=delegate{Profile.RefreshSeconds=(int)interval.Value;nextInventory=DateTime.UtcNow.AddSeconds(Profile.RefreshSeconds);try{save();}catch(Exception ex){Write(ex.Message);}};
    TableLayoutPanel nav=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3};nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));nav.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,55));nav.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,200));page.Controls.Add(nav,0,1);location.Text=p.Host+":"+p.Port+"  "+current;location.Dock=DockStyle.Fill;location.AutoEllipsis=true;nav.Controls.Add(location);nav.Controls.Add(new Label{Text="Buscar",Dock=DockStyle.Fill});search.Dock=DockStyle.Fill;search.TextChanged+=delegate{Render();};nav.Controls.Add(search);
-   TableLayoutPanel body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2};body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,270));page.Controls.Add(body,0,2);
-   GroupBox inventory=new GroupBox{Text="ARQUIVOS",Dock=DockStyle.Fill};inventory.Controls.Add(files);body.Controls.Add(inventory,0,0);GroupBox metadata=new GroupBox{Text="DETALHES DO CLIPE",Dock=DockStyle.Fill};metadata.Controls.Add(BuildThumbnailDetails());body.Controls.Add(metadata,1,0);details.Columns.Add("Campo",115);details.Columns.Add("Valor",500);
+   TableLayoutPanel body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2};body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,310));page.Controls.Add(body,0,2);
+   Card inventory=new Card{Title="Arquivos",Dock=DockStyle.Fill};inventory.Controls.Add(files);body.Controls.Add(inventory,0,0);Card metadata=new Card{Title="Detalhes do clipe",Dock=DockStyle.Fill};metadata.Controls.Add(BuildThumbnailDetails());body.Controls.Add(metadata,1,0);details.Columns.Add("Campo",115);details.Columns.Add("Valor",500);
    files.Columns.Add("Nome",235);files.Columns.Add("ID",95);files.Columns.Add("Tamanho",90);files.Columns.Add("Criação",145);files.Columns.Add("Tipo",135);files.Columns.Add("Gravação / API",190);files.Columns[5].DisplayIndex=1;foreach(string field in new string[]{"Len","ModificationDate","Codec","TransferStatus","IngestStatus","Protect"}){ColumnHeader h=files.Columns.Add(field,0);h.Tag=field;}
    files.ShowItemToolTips=true;files.SelectedIndexChanged+=delegate{ShowDetails();};files.ColumnClick+=delegate(object sender,ColumnClickEventArgs e){RowSorter old=files.ListViewItemSorter as RowSorter;files.ListViewItemSorter=new RowSorter(e.Column,old!=null&&old.Column==e.Column?!old.Ascending:true);files.Sort();};ContextMenuStrip menu=new ContextMenuStrip();for(int i=6;i<files.Columns.Count;i++){ColumnHeader column=files.Columns[i];ToolStripMenuItem item=new ToolStripMenuItem(column.Text){CheckOnClick=true};item.CheckedChanged+=delegate(object sender,EventArgs e){ToolStripMenuItem selected=(ToolStripMenuItem)sender;column.Width=selected.Checked?140:0;};menu.Items.Add(item);}files.ContextMenuStrip=menu;
    currentNode=new TreeNode(p.FtpPath);

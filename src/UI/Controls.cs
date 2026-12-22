@@ -107,62 +107,102 @@ namespace AirSpeed {
   }
  }
 
- enum Tone {Secondary,Primary,Ghost,Danger}
+ // Colour says what a control does: blue looks up or fetches, green starts or adds, amber pauses, red stops or removes.
+ enum Tone {Secondary,Primary,Ghost,Danger,Success,Warning,Info}
+ static class ButtonInk {
+  static Color Hue(Tone tone){return tone==Tone.Danger?Theme.Danger:tone==Tone.Success?Theme.Go:tone==Tone.Warning?Theme.Warning:Theme.Accent;}
+  static Color Soft(Tone tone){return tone==Tone.Danger?Theme.DangerText:tone==Tone.Success?Theme.GoText:tone==Tone.Warning?Theme.WarningText:Theme.AccentText;}
+  public static void Of(Tone tone,bool solid,Color back,double h,out Color fill,out Color border,out Color ink){
+   if(tone==Tone.Ghost){fill=Ink.Mix(back,Theme.Raised,h);border=fill;ink=Ink.Mix(Theme.Muted,Theme.Text,h);return;}
+   if(tone==Tone.Secondary){fill=Ink.Mix(Theme.Raised,Theme.RaisedHover,h);border=Ink.Mix(Theme.Border,Theme.BorderHover,h);ink=Theme.Text;return;}
+   Color hue=Hue(tone),strong=tone==Tone.Warning?hue:Ink.Mix(hue,Color.Black,.12),dark=Color.FromArgb(28,22,8);
+   if(solid||tone==Tone.Primary){fill=Ink.Mix(strong,Ink.Mix(hue,Color.White,.14),h);border=fill;ink=tone==Tone.Warning?dark:Color.White;return;}
+   fill=Ink.Mix(Ink.Mix(Theme.Raised,hue,.13),strong,h*.92);border=Ink.Mix(Ink.Mix(Theme.Border,hue,.45),hue,h);
+   ink=Ink.Mix(Soft(tone),tone==Tone.Warning?dark:Color.White,h);
+  }
+ }
 
- // The one button used across the app. Hover, press and focus are animated with the same timing.
+ // The one button used across the app. Hover, press, focus and the icon move with the same timing everywhere.
  class FlatButton:Button {
-  Tone tone;Glyph icon;
-  readonly Ease hover=new Ease(.06),press=new Ease(.035),focus=new Ease(.08);
-  bool keyboard;
+  Tone tone;Glyph icon;bool solid;
+  readonly Ease hover=new Ease(.06),press=new Ease(.035),focus=new Ease(.08),wave=new Ease(.11);
+  bool keyboard;PointF origin;
   public FlatButton(){
    SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);
    FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;Cursor=Cursors.Hand;Height=32;Margin=new Padding(3,4,5,4);
   }
   public Tone Tone {get{return tone;}set{tone=value;Invalidate();}}
+  // Filled with its colour even at rest: for the one main action of a screen.
+  public bool Solid {get{return solid;}set{solid=value;Invalidate();}}
   public Glyph Icon {get{return icon;}set{icon=value;Invalidate();}}
   // Icon-only buttons keep their text as the tooltip/accessible name.
   public bool IconOnly;
-  void Animate(Ease ease,double target){ease.Target=target;Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=hover.Step(dt)|press.Step(dt)|focus.Step(dt);Invalidate();return more;});}
+  void Animate(Ease ease,double target){ease.Target=target;Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=hover.Step(dt)|press.Step(dt)|focus.Step(dt)|wave.Step(dt);Invalidate();return more;});}
+  void Ripple(PointF from){origin=from;wave.Value=0.02;Animate(wave,1);}
   protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);Animate(hover,1);}
   protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);Animate(hover,0);Animate(press,0);}
-  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);keyboard=false;if(e.Button==MouseButtons.Left)Animate(press,1);}
+  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);keyboard=false;if(e.Button==MouseButtons.Left){Ripple(e.Location);Animate(press,1);}}
   protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);Animate(press,0);}
-  protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Tab||e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter)keyboard=true;if(e.KeyCode==Keys.Space)Animate(press,1);}
+  protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Tab||e.KeyCode==Keys.Space||e.KeyCode==Keys.Enter)keyboard=true;if(e.KeyCode==Keys.Space&&press.Target<1){Ripple(new PointF(Width/2f,Height/2f));Animate(press,1);}}
   protected override void OnKeyUp(KeyEventArgs e){base.OnKeyUp(e);Animate(press,0);}
   protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);if(keyboard||MouseButtons==MouseButtons.None)Animate(focus,1);}
   protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);keyboard=false;Animate(focus,0);}
-  protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);if(!Enabled){hover.Value=hover.Target=0;press.Value=press.Target=0;}Invalidate();}
+  protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);if(!Enabled){hover.Value=hover.Target=0;press.Value=press.Target=0;wave.Value=wave.Target=1;}Invalidate();}
   public override Size GetPreferredSize(Size proposed){
    if(IconOnly)return new Size(Height,Height);
    Size text=TextRenderer.MeasureText(Text,Font);
    return new Size(text.Width+28+(icon!=Glyph.None?22:0),Math.Max(32,text.Height+14));
   }
+  // Each icon moves the way its action goes: down for download, up for upload, a turn for refresh.
+  void DrawIcon(Graphics g,RectangleF box,Color ink,double h,double p){
+   float turn=0,dx=0,dy=0,k=(float)h;
+   switch(icon){
+    case Glyph.Refresh:turn=70*k;break;case Glyph.Gear:turn=60*k;break;case Glyph.Plus:turn=90*k;break;case Glyph.Close:turn=90*k;break;
+    case Glyph.Download:case Glyph.Down:dy=1.6f*k;break;case Glyph.Upload:case Glyph.Up:case Glyph.Remove:dy=-1.6f*k;break;
+    case Glyph.Play:case Glyph.Next:case Glyph.FrameForward:case Glyph.MarkOut:dx=1.8f*k;break;case Glyph.Previous:case Glyph.FrameBack:case Glyph.MarkIn:dx=-1.8f*k;break;
+    case Glyph.Send:dx=1.8f*k;dy=-1.4f*k;break;case Glyph.Edit:turn=-10*k;break;
+   }
+   GraphicsState state=g.Save();
+   g.TranslateTransform(box.X+box.Width/2+dx,box.Y+box.Height/2+dy);g.RotateTransform(turn);
+   float scale=(float)(1-.08*p);g.ScaleTransform(scale,scale);
+   Icons.Draw(g,icon,new RectangleF(-box.Width/2,-box.Height/2,box.Width,box.Height),ink);g.Restore(state);
+  }
   protected override void OnPaint(PaintEventArgs e){
    Graphics g=e.Graphics;Color back=Ink.BackOf(this);g.Clear(back);
    g.SmoothingMode=SmoothingMode.AntiAlias;
-   double h=hover.Value,p=press.Value;
-   Color fill,border,ink;
-   switch(tone){
-    case Tone.Primary:fill=Ink.Mix(Theme.Accent,Theme.AccentHover,h);border=fill;ink=Color.White;break;
-    case Tone.Ghost:fill=Ink.Mix(back,Theme.Raised,h);border=fill;ink=Ink.Mix(Theme.Muted,Theme.Text,h);break;
-    case Tone.Danger:fill=Ink.Mix(Theme.Raised,Theme.Danger,h*.9);border=Ink.Mix(Theme.Border,Theme.Danger,.5+h*.5);ink=Ink.Mix(Theme.DangerText,Color.White,h);break;
-    default:fill=Ink.Mix(Theme.Raised,Theme.RaisedHover,h);border=Ink.Mix(Theme.Border,Theme.BorderHover,h);ink=Theme.Text;break;
-   }
+   double h=hover.Value,p=press.Value;Color fill,border,ink;
+   ButtonInk.Of(tone,solid,back,h,out fill,out border,out ink);
    fill=Ink.Mix(fill,Color.Black,.14*p);
-   if(!Enabled){fill=Ink.Mix(fill,back,.55);border=Ink.Mix(border,back,.55);ink=Ink.Mix(Theme.Muted,back,.35);}
-   RectangleF r=new RectangleF(1.5f,1.5f,Width-3,Height-3);
+   if(!Enabled){fill=Ink.Mix(Theme.Raised,back,.55);border=Ink.Mix(Theme.Border,back,.55);ink=Ink.Mix(Theme.Muted,back,.35);}
+   float inset=1.5f+(float)p*.7f;RectangleF r=new RectangleF(inset,inset,Width-inset*2,Height-inset*2);
    Ink.Fill(g,r,6,fill);
+   if(wave.Value>0&&wave.Value<1){
+    using(GraphicsPath clip=Ink.Round(r,6))g.SetClip(clip);
+    float reach=(float)(Math.Sqrt(Width*Width+Height*Height)*wave.Value);
+    using(Brush b=new SolidBrush(Ink.Alpha(Color.White,(int)(46*(1-wave.Value)))))g.FillEllipse(b,origin.X-reach,origin.Y-reach,reach*2,reach*2);
+    g.ResetClip();
+   }
    if(border!=fill)Ink.Stroke(g,r,6,border,1);
    if(focus.Value>0.01)Ink.Stroke(g,new RectangleF(.5f,.5f,Width-1,Height-1),7,Ink.Alpha(Theme.Accent,(int)(170*focus.Value)),1.6f);
-   float dy=(float)Math.Round(p);
-   if(IconOnly){Icons.Draw(g,icon,new RectangleF((Width-16)/2f,(Height-16)/2f+dy,16,16),ink);return;}
+   if(IconOnly){DrawIcon(g,new RectangleF((Width-16)/2f,(Height-16)/2f,16,16),ink,h,p);return;}
    Size text=TextRenderer.MeasureText(Text,Font);
    int total=text.Width+(icon!=Glyph.None?22:0),left=(Width-total)/2;
-   if(icon!=Glyph.None){Icons.Draw(g,icon,new RectangleF(left,(Height-16)/2f+dy,16,16),ink);left+=22;}
-   // The text background must be the button fill, not the parent colour, or GDI paints a box behind the letters.
-   TextRenderer.DrawText(g,Text,Font,new Rectangle(left,(int)dy,text.Width+2,Height),ink,fill,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+   if(icon!=Glyph.None){DrawIcon(g,new RectangleF(left,(Height-16)/2f,16,16),ink,h,p);left+=22;}
+   // No background colour here: GDI would paint a box behind the letters.
+   TextRenderer.DrawText(g,Text,Font,new Rectangle(left,0,text.Width+2,Height),ink,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix);
+  }
+  // Same look for buttons that live inside a list row and are not real controls.
+  public static void DrawCell(Graphics g,Rectangle bounds,string text,Font font,Tone tone,double hover,Color back){
+   Color fill,border,ink;ButtonInk.Of(tone,false,back,hover,out fill,out border,out ink);
+   SmoothingMode old=g.SmoothingMode;g.SmoothingMode=SmoothingMode.AntiAlias;
+   RectangleF r=new RectangleF(bounds.X+.5f,bounds.Y+.5f,bounds.Width-1,bounds.Height-1);
+   Ink.Fill(g,r,4,fill);Ink.Stroke(g,r,4,border,1);g.SmoothingMode=old;
+   TextRenderer.DrawText(g,text,font,bounds,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
   }
  }
+
+ // ListView without flicker while rows update.
+ class SmoothList:ListView {public SmoothList(){DoubleBuffered=true;}}
 
  // Rounded surface that groups related fields, with an optional small heading.
  class Card:Panel {
