@@ -156,4 +156,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" MMCentral.zip --title "$TAG" --generate-notes
+        # A release created on the GitHub site already exists here: only attach the ZIP to it.
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" MMCentral.zip --clobber
+          else
+            gh release create "$TAG" MMCentral.zip --title "$TAG" --generate-notes
+          fi
