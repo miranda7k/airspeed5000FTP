@@ -137,6 +137,17 @@ jobs:
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }
+      - name: TEMP shots in log
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $files = @(Get-ChildItem ingest-windows\*.png,interplay-windows\*.png -ErrorAction SilentlyContinue) + @(Get-ChildItem montar*-windows.png -ErrorAction SilentlyContinue)
+          foreach ($f in $files) {
+            $img = [Drawing.Image]::FromFile($f.FullName); $ms = [IO.MemoryStream]::new(); $img.Save($ms, [Drawing.Imaging.ImageFormat]::Png); $img.Dispose()
+            $b = [Convert]::ToBase64String($ms.ToArray())
+            for ($i = 0; $i -lt $b.Length; $i += 3000) { "SHOT $($f.BaseName) " + $b.Substring($i, [Math]::Min(3000, $b.Length - $i)) }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
