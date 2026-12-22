@@ -28,7 +28,7 @@ class UiSmoke {
    }
    return true;
   };
-  ((ListBox)Field(view,"sources")).Items.Add(path);
+  view.AddClip(new FfmpegRenderer(tool).Source(path,new TransferControl()));
   ((TextBox)Field(view,"videoId")).Text="SYNTH01";
   bool blocked=false;
   try{Call(view,"BeginPublication");}catch(TargetInvocationException ex){blocked=ex.InnerException is InvalidOperationException;}
@@ -44,9 +44,33 @@ class UiSmoke {
   };
   form.Shown+=delegate{Call(view,"BeginPublication");timer.Start();};Application.Run(form);
  }
+ // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
+ static void Screenshot(string tool,string output,string[] paths){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);Theme.Apply(form);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  TimelineView timeline=(TimelineView)Field(view,"timeline");
+  Timer timer=new Timer{Interval=200};int ticks=0;
+  timer.Tick+=delegate{
+   ticks++;
+   if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+   if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
+   if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
+   if(ticks==45){
+    System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
+    using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+   }
+  };
+  form.Shown+=delegate{timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
- [STAThread]static void Main(string[] args){if(args.Length==3&&args[0]=="publish"){Publish(args[1],args[2]);return;}if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
+ [STAThread]static void Main(string[] args){if(args.Length==4&&args[0]=="ingest"){IngestSmoke.Run(args[1],args[2],args[3]);return;}if(args.Length==3&&args[0]=="publish"){Publish(args[1],args[2]);return;}if(args.Length>3&&args[0]=="screenshot"){string[] files=new string[args.Length-3];Array.Copy(args,3,files,0,files.Length);Screenshot(args[1],args[2],files);return;}if(args.Length==3&&args[0]=="thumbnail"){ThumbnailSmoke.Run(args[1],args[2]);return;}if(args.Length>0&&args[0]=="queue"){QueueSmoke.Run();return;}if(args.Length>0&&args[0]=="clip-info"){ClipInfoAutomationSmoke.Run();return;}if(args.Length>0&&args[0]=="automation-recovery"){AutomationRecoverySmoke.Run();return;}if(args.Length>0&&args[0]=="auth"){AuthSmoke.Run();return;}if(args.Length>0&&args[0]=="live"){LiveSmoke.Run();return;}Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();TabControl tabs=(TabControl)Field(form,"tabs");bool integration=args.Length>0;bool preview=args.Length>0&&args[0]=="preview";int stage=0;string autoSavedPath=null;string autoFolder=Path.Combine(Path.GetTempPath(),"airspeed-auto-ui-"+Guid.NewGuid());TransferJob job=null,bad=null,after=null,conflict=null;DateTime deadline=DateTime.UtcNow.AddSeconds(preview?300:60);
   if(integration)for(int i=0;i<2;i++){Profile profile=new Profile();profile.Name="Fixture "+i;profile.Host="127.0.0.1";profile.Port=21210;profile.ApiPort=59452;profile.User="anonymous";profile.FtpPath="/";Call(form,"Connect",profile);}if(integration)tabs.SelectedIndex=0;
   Timer timer=new Timer();timer.Interval=100;timer.Tick+=delegate{try{
    if(DateTime.UtcNow>deadline)throw new Exception("Timeout UI smoke");
@@ -64,6 +88,30 @@ class UiSmoke {
 }
 // A slow data transfer must not freeze discovery of newly recorded clips.
 class LiveSmoke {
+ // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
+ static void Screenshot(string tool,string output,string[] paths){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);Theme.Apply(form);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  TimelineView timeline=(TimelineView)Field(view,"timeline");
+  Timer timer=new Timer{Interval=200};int ticks=0;
+  timer.Tick+=delegate{
+   ticks++;
+   if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+   if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
+   if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
+   if(ticks==45){
+    System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
+    using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+   }
+  };
+  form.Shown+=delegate{timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
  public static void Run(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();Profile profile=new Profile{Host="127.0.0.1",Port=21216,ApiPort=59451,User="anonymous",FtpPath="/",RefreshEnabled=true,RefreshSeconds=10};Call(form,"Connect",profile);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];TransferJob job=null;bool discovered=false;string upload=Path.Combine(Path.GetTempPath(),"airspeed-live-upload-"+Guid.NewGuid());DateTime deadline=DateTime.UtcNow.AddSeconds(60);Timer timer=new Timer{Interval=100};
@@ -80,6 +128,30 @@ class AuthSmoke {
 }
 // Combined reproduction of the reported log: MLSD EOF and unrecognized GetClipList.
 class AutomationRecoverySmoke {
+ // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
+ static void Screenshot(string tool,string output,string[] paths){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);Theme.Apply(form);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  TimelineView timeline=(TimelineView)Field(view,"timeline");
+  Timer timer=new Timer{Interval=200};int ticks=0;
+  timer.Tick+=delegate{
+   ticks++;
+   if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+   if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
+   if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
+   if(ticks==45){
+    System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
+    using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+   }
+  };
+  form.Shown+=delegate{timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
  public static void Run(){
@@ -98,6 +170,30 @@ class AutomationRecoverySmoke {
 }
 // Matches the ClipInfo/NumClips/TotalClips shape observed in the operational log.
 class ClipInfoAutomationSmoke {
+ // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
+ static void Screenshot(string tool,string output,string[] paths){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);Theme.Apply(form);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  TimelineView timeline=(TimelineView)Field(view,"timeline");
+  Timer timer=new Timer{Interval=200};int ticks=0;
+  timer.Tick+=delegate{
+   ticks++;
+   if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+   if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
+   if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
+   if(ticks==45){
+    System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
+    using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+   }
+  };
+  form.Shown+=delegate{timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
  public static void Run(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);MainForm form=new MainForm();string folder=Path.Combine(Path.GetTempPath(),"airspeed-clipinfo-"+Guid.NewGuid());Directory.CreateDirectory(folder);
@@ -112,6 +208,30 @@ class ClipInfoAutomationSmoke {
  }
 }
 class QueueSmoke {
+ // Renders the publish tab with real clips and saves a PNG, to review layout and drawing.
+ static void Screenshot(string tool,string output,string[] paths){
+  Profile profile=new Profile{Host="127.0.0.1",Port=21210,FtpPath="/active/clips",RefreshEnabled=false,ThumbnailDecoder=tool,Name="AirSpeed Estúdio A"};
+  Form form=new Form{ClientSize=new System.Drawing.Size(1280,820),Text="SBT • MM Central",Font=new System.Drawing.Font("Segoe UI",9),StartPosition=FormStartPosition.Manual,Location=new System.Drawing.Point(0,0),FormBorderStyle=FormBorderStyle.None};
+  ServerView view=new ServerView(profile,delegate{}){Dock=DockStyle.Fill};
+  form.Controls.Add(view);Theme.Apply(form);
+  TabControl tabs=(TabControl)view.Controls[0];tabs.SelectedIndex=2;
+  ((TextBox)Field(view,"videoId")).Text="JN_ENCHENTE_01";
+  TimelineView timeline=(TimelineView)Field(view,"timeline");
+  Timer timer=new Timer{Interval=200};int ticks=0;
+  timer.Tick+=delegate{
+   ticks++;
+   if(ticks==2){FfmpegRenderer r=new FfmpegRenderer(tool);foreach(string p in paths){SourceMedia m=r.Source(p,new TransferControl());view.AddClip(m);}
+    if(timeline.Clips.Count>2){timeline.Clips[2].Media.In=1;timeline.Clips[2].Media.Out=4;timeline.Commit(true);}timeline.Selected=1;}
+   if(ticks==25){timeline.Playhead=timeline.StartOf(1)+1.4;Call(view,"SeekProgram",timeline.Playhead);}
+   if(ticks==32&&Environment.GetEnvironmentVariable("SHOT_PLAY")=="1")Call(view,"TogglePlay");
+   if(ticks==45){
+    System.Drawing.Point origin=form.PointToScreen(System.Drawing.Point.Empty);
+    using(System.Drawing.Bitmap shot=new System.Drawing.Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(System.Drawing.Graphics g=System.Drawing.Graphics.FromImage(shot))g.CopyFromScreen(origin,System.Drawing.Point.Empty,shot.Size);shot.Save(output);}
+    Console.WriteLine("Captura: "+output+" • "+timeline.Clips.Count+" clipes");Environment.Exit(0);
+   }
+  };
+  form.Shown+=delegate{timer.Start();};Application.Run(form);
+ }
  static object Field(object owner,string name){return owner.GetType().GetField(name,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(owner);}
  static object Call(object owner,string name,params object[] args){return owner.GetType().GetMethod(name,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(owner,args);}
  static void ClickCell(ServerView view,TransferJob job,int column){ListView list=(ListView)Field(view,"jobs");job.Row.EnsureVisible();System.Drawing.Rectangle r=job.Row.SubItems[column].Bounds;typeof(Control).GetMethod("OnMouseClick",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(list,new object[]{new MouseEventArgs(MouseButtons.Left,1,r.Left+r.Width/2,r.Top+r.Height/2,0)});}
@@ -133,7 +253,7 @@ class QueueSmoke {
 }
 class ThumbnailSmoke {
  static object Field(object o,string n){return o.GetType().GetField(n,BindingFlags.NonPublic|BindingFlags.Instance).GetValue(o);}static object Call(object o,string n,params object[] args){return o.GetType().GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(o,args);}
- public static void Run(string decoder,string source){Application.EnableVisualStyles();MainForm form=new MainForm();Profile p=new Profile{Name="Prévia teste",Host="127.0.0.1",Port=21210,ApiPort=59451,User="anonymous",FtpPath="/",ThumbnailDecoder=decoder,RefreshEnabled=false};new FtpClient(p).Upload(source,"/0_901.mxf",new TransferControl());Call(form,"Connect",p);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];Timer timer=new Timer{Interval=100};DateTime deadline=DateTime.UtcNow.AddSeconds(40);int stage=0,ticks=0;ClipRow clip=null;string key=null;ServerView slow=null;
+ public static void Run(string decoder,string source){Application.ThreadException+=delegate(object s,System.Threading.ThreadExceptionEventArgs e){Console.Error.WriteLine(e.Exception);Environment.Exit(1);};Application.EnableVisualStyles();MainForm form=new MainForm();Profile p=new Profile{Name="Prévia teste",Host="127.0.0.1",Port=21210,ApiPort=59451,User="anonymous",FtpPath="/",ThumbnailDecoder=decoder,RefreshEnabled=false};new FtpClient(p).Upload(source,"/0_901.mxf",new TransferControl());Call(form,"Connect",p);ServerView view=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];Timer timer=new Timer{Interval=100};DateTime deadline=DateTime.UtcNow.AddSeconds(40);int stage=0,ticks=0;ClipRow clip=null;string key=null;ServerView slow=null;
   timer.Tick+=delegate{try{if(DateTime.UtcNow>deadline)throw new Exception("Timeout thumbnail UI: "+stage);
    if(stage==0){if(view.Busy)return;ListView list=(ListView)Field(view,"files");ListViewItem item=list.Items["/0_901.mxf"];item.Selected=true;clip=(ClipRow)item.Tag;key=Thumbnails.Key(p,clip);Call(view,"ShowDetails");Call(view,"LoadThumbnail");stage=1;return;}
    if(stage==1){if(view.Busy)return;PictureBox image=(PictureBox)Field(view,"thumbnail");if(image.Image==null||image.Image.Width!=320||!File.Exists(Thumbnails.Cached(key)))throw new Exception("Prévia não apareceu no painel");ListView list=(ListView)Field(view,"files");if(list.Items["/0_901.mxf"].ImageKey!=key||((ListView)Field(view,"jobs")).Items.Count!=0)throw new Exception("Miniatura ausente ou prévia virou download completo");list.Items["/0_901.mxf"].Selected=false;list.Items["/0_88.mxf"].Selected=true;Call(view,"ShowDetails");if(image.Image!=null)throw new Exception("Seleção nova mostrou thumbnail do clipe anterior");list.Items["/0_88.mxf"].Selected=false;list.Items["/0_901.mxf"].Selected=true;Call(view,"ShowDetails");if(image.Image==null||view.Busy)throw new Exception("Cache não abriu imediatamente");

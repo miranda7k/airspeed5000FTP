@@ -11,7 +11,15 @@ namespace AirSpeed {
   public const string PortableUrl="https://github.com/GyanD/codexffmpeg/releases/download/4.4.1/ffmpeg-4.4.1-essentials_build.zip";
   static readonly Semaphore DecoderSlots=new Semaphore(1,1);
   public static string CacheDirectory {get{return Path.Combine(Path.GetDirectoryName(Settings.Location),"thumbnails");}}
-  public static string Decoder(Profile profile){if(!String.IsNullOrEmpty(profile.ThumbnailDecoder)&&File.Exists(profile.ThumbnailDecoder))return profile.ThumbnailDecoder;foreach(string relative in new string[]{"ffmpeg.exe",Path.Combine("tools","ffmpeg.exe")}){string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,relative);if(File.Exists(path))return path;}return null;}
+  // A chosen or side-by-side FFmpeg wins only when its ffprobe is there too; otherwise the copy inside the exe is used.
+  public static string Decoder(Profile profile){
+   string loose=null;
+   if(!String.IsNullOrEmpty(profile.ThumbnailDecoder)&&File.Exists(profile.ThumbnailDecoder))loose=profile.ThumbnailDecoder;
+   if(loose==null)foreach(string relative in new string[]{"ffmpeg.exe",Path.Combine("tools","ffmpeg.exe")}){string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,relative);if(File.Exists(path)){loose=path;break;}}
+   if(loose!=null&&File.Exists(Path.Combine(Path.GetDirectoryName(loose),"ffprobe"+Path.GetExtension(loose))))return loose;
+   string inside=Bundled.Ffmpeg();
+   return inside??loose;
+  }
   public static string Key(Profile profile,ClipRow row){string value=profile.Id+"\n"+profile.Host+":"+profile.Port+"\n"+row.File.Path+"\n"+row.File.Size+"\n"+(row.File.Modified.HasValue?row.File.Modified.Value.Ticks.ToString():"")+"\n"+(row.Clip==null?"":row.Clip.Id+"\n"+row.Clip.Get("CreationDate")+"\n"+row.Clip.Get("ModificationDate"));using(SHA256 hash=SHA256.Create()){StringBuilder result=new StringBuilder();foreach(byte b in hash.ComputeHash(Encoding.UTF8.GetBytes(value)))result.Append(b.ToString("x2"));return result.ToString();}}
   public static string Cached(string key){string path=Path.Combine(CacheDirectory,key+".jpg");return File.Exists(path)?path:null;}
   static string Quote(string value){StringBuilder text=new StringBuilder("\"");int slashes=0;foreach(char c in value){if(c=='\\'){slashes++;continue;}if(c=='\"'){text.Append('\\',slashes*2+1);text.Append(c);}else{text.Append('\\',slashes);text.Append(c);}slashes=0;}text.Append('\\',slashes*2);text.Append('\"');return text.ToString();}

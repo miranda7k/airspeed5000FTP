@@ -16,8 +16,19 @@ namespace AirSpeed {
  public class Settings {
   public bool ReadOnly=true;public List<Profile> Profiles=new List<Profile>();
   public static string Location {get{return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AirSpeedFTP","profiles.xml");}}
-  public static Settings Load(){if(!File.Exists(Location))return new Settings();using(Stream s=File.OpenRead(Location))return (Settings)new XmlSerializer(typeof(Settings)).Deserialize(s);}
-  public void Save(){System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Location));string tmp=Location+".tmp";using(Stream s=File.Create(tmp))new XmlSerializer(typeof(Settings)).Serialize(s,this);if(File.Exists(Location))File.Replace(tmp,Location,null);else File.Move(tmp,Location);}
+  static Settings Read(string path){using(Stream s=File.OpenRead(path))return (Settings)new XmlSerializer(typeof(Settings)).Deserialize(s);}
+  // A damaged profiles.xml no longer stops the app: it is kept aside and the previous good copy is used.
+  public static Settings Load(){
+   if(!File.Exists(Location))return File.Exists(Location+".bak")?Read(Location+".bak"):new Settings();
+   try{return Read(Location);}
+   catch(InvalidOperationException e){
+    string aside=Location+"."+DateTime.Now.ToString("yyyyMMddHHmmss")+".ilegivel";File.Copy(Location,aside);
+    Log.Write("profiles.xml ilegível ("+e.Message+"). Cópia em "+aside);
+    if(!File.Exists(Location+".bak"))throw new InvalidDataException("O arquivo de perfis está ilegível e não há cópia anterior. Uma cópia foi guardada em "+aside,e);
+    return Read(Location+".bak");
+   }
+  }
+  public void Save(){System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Location));string tmp=Location+".tmp";using(Stream s=File.Create(tmp))new XmlSerializer(typeof(Settings)).Serialize(s,this);if(File.Exists(Location))File.Replace(tmp,Location,Location+".bak");else File.Move(tmp,Location);}
  }
  public static class Log {
   static readonly object Gate=new object();public static event Action<string> Written;

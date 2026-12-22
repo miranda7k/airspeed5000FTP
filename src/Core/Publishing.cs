@@ -16,12 +16,14 @@ namespace AirSpeed {
 
  public class OutputProfile {
   public int Width,Height,Frames,Scale,Bitrate,Buffer,Gop,BFrames,Rate,Channels,TimeoutSeconds,RetrySeconds;
+  // Parallel clip conversions. 0 = automatic from CPU cores and free RAM.
+  public int Workers;
   public string Container,Video,Pixel,FieldOrder,Audio,Pattern,TestPrefix;
   public void Validate(){
    if(Container!="mxf" || Video!="mpeg2video" || Pixel!="yuv422p" || FieldOrder!="tt" ||
       Audio!="pcm_s24le" || Channels!=2 || Rate!=48000 || Width!=1920 || Height!=1080 ||
       Frames!=30000 || Scale!=1001 || Bitrate!=50000000 || Buffer<=0 || Gop<1 || Gop>60 ||
-      BFrames<0 || BFrames>3 || RetrySeconds<1 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
+      BFrames<0 || BFrames>3 || Workers<0 || Workers>4 || RetrySeconds<1 || TimeoutSeconds<RetrySeconds || TimeoutSeconds>3600 ||
       String.IsNullOrEmpty(Pattern) || !Pattern.Contains("{id}") || String.IsNullOrEmpty(TestPrefix))
      throw new InvalidDataException("Perfil inválido ou fora do padrão XDCAM HD422 1080i59.94.");
   }
@@ -51,6 +53,42 @@ namespace AirSpeed {
   public double Seconds;
   public int Width,Height,Channels;
   public List<int> Tracks=new List<int>();
+  // Probe details used to decide how the clip must be conformed to 1080i59.94.
+  public double Rate,AverageRate,AudioDelay;
+  public int Rotation;
+  public bool Variable,Interlaced,TopFirst,Hdr;
+  public string Codec="",Transfer="";
+  // Trim chosen on the timeline, in seconds of the source.
+  public double In;
+  public double Out=-1;
+  public double End {get{return Out<0||Out>Seconds?Seconds:Out;}}
+  public double Duration {get{return Math.Max(0,End-In);}}
+  public SourceMedia Copy(){SourceMedia copy=(SourceMedia)MemberwiseClone();copy.Tracks=new List<int>(Tracks);return copy;}
+  public bool Portrait {get{return Math.Abs(Rotation)%180==90;}}
+  public string RateLabel {get{
+   if(!(Rate>0))return "?";
+   string value=Math.Abs(Rate-29.97)<0.02?"29,97":Math.Abs(Rate-59.94)<0.03?"59,94":Math.Abs(Rate-23.976)<0.01?"23,976":
+    Rate.ToString(Math.Abs(Rate-Math.Round(Rate))<0.005?"0":"0.##",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+   return value+(Interlaced?"i":"p")+(Variable?" VFR":"");
+  }}
+  // True when timing differs from the 29.97 output and must be conformed.
+  public bool NeedsConform {get{return Variable||Interlaced&&!TopFirst||Math.Abs(Rate-29.97)>0.02;}}
+  public bool DoubleRate {get{return Interlaced||Rate>31;}}
+  public List<string> Diagnosis(){
+   List<string> notes=new List<string>();
+   if(Variable)notes.Add("Cadência variável (VFR, típico de celular). Convertida para 29,97 quadros/s constantes, com áudio travado ao relógio do vídeo.");
+   else if(Rate>31&&!Interlaced)notes.Add(RateLabel+": movimento preservado como campos reais 1080i.");
+   else if(Math.Abs(Rate-30)<0.01)notes.Add("30 quadros/s exatos (iPhone): 1 quadro a cada 33 s é descartado para 29,97, sem deslocar o áudio.");
+   else if(Math.Abs(Rate-25)<0.01||Math.Abs(Rate-50)<0.01)notes.Add("Cadência PAL: há repetição de quadros e o movimento pode trepidar.");
+   else if(Rate>0&&Rate<29)notes.Add(RateLabel+": quadros repetidos para chegar a 29,97.");
+   if(Interlaced)notes.Add(TopFirst&&Math.Abs(Rate-29.97)<0.02?"Entrelaçado superior primeiro: compatível.":"Entrelaçado fora do padrão: desentrelaçado e recomposto.");
+   if(Portrait)notes.Add("Gravado em retrato: girado e centralizado.");
+   if(Hdr)notes.Add("HDR ("+(Transfer=="arib-std-b67"?"HLG":"PQ")+"): convertido para SDR Rec.709.");
+   if(Math.Abs(AudioDelay)>=0.010)notes.Add("Áudio começa "+Math.Round(Math.Abs(AudioDelay)*1000)+" ms "+(AudioDelay>0?"depois":"antes")+" do vídeo: offset preservado.");
+   if(Width>0&&Math.Max(Width,Height)<1920&&Math.Min(Width,Height)<1080)notes.Add("Resolução abaixo de Full HD ("+Width+" × "+Height+").");
+   if(Channels==0)notes.Add("Sem áudio: será usado silêncio.");
+   return notes;
+  }
  }
  public class RenderJob {
   public OutputProfile Profile;
@@ -58,6 +96,7 @@ namespace AirSpeed {
   public string VideoId;
   public bool Test;
   public int Left,Right;
+  public const int MaxInputs=60;
   public List<SourceMedia> Inputs=new List<SourceMedia>();
  }
 }
