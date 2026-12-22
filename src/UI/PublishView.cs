@@ -50,8 +50,8 @@ namespace AirSpeed {
   readonly LevelMeter meter=new LevelMeter{Dock=DockStyle.Right,Width=26};
   readonly Label clock=new Label{AutoSize=true,Font=new Font("Consolas",11),Padding=new Padding(8,8,8,0)};
   readonly TextBox videoId=new TextBox{Width=200,MaxLength=32};
-  readonly ComboBox templates=new ComboBox{Width=196,DropDownStyle=ComboBoxStyle.DropDownList};
-  readonly CheckBox testMode=new CheckBox{Text="Teste • prefixo no nome",AutoSize=true,Padding=new Padding(6,6,0,0)};
+  readonly ComboBox templates=new FlatCombo{Width=196,DropDownStyle=ComboBoxStyle.DropDownList};
+  readonly CheckBox testMode=new FlatCheck{Text="Teste • prefixo no nome",AutoSize=true,Padding=new Padding(6,6,0,0)};
   readonly NumericUpDown leftChannel=Number(1,1,64),rightChannel=Number(2,1,64);
   readonly Label clipTitle=new Label{AutoSize=false,Height=22,Dock=DockStyle.Top,AutoEllipsis=true,Font=new Font("Segoe UI",10,FontStyle.Bold)};
   readonly Label clipTimes=new Label{AutoSize=false,Height=40,Dock=DockStyle.Top,Font=new Font("Consolas",9)};
@@ -125,7 +125,7 @@ namespace AirSpeed {
    Ui.Tool(keys,Glyph.FrameForward,"Próximo quadro (→)",delegate{SeekProgram(timeline.Playhead+1001/30000.0);});
    Ui.Tool(keys,Glyph.Next,"Fim (End)",delegate{SeekProgram(timeline.Total-1001/30000.0);});
    keys.Controls.Add(clock);
-   CheckBox safe=new CheckBox{Text="Área segura",AutoSize=true,Dock=DockStyle.Right,Padding=new Padding(0,10,4,0)};
+   CheckBox safe=new FlatCheck{Text="Área segura",AutoSize=true,Dock=DockStyle.Right,Padding=new Padding(0,10,4,0)};
    safe.CheckedChanged+=delegate{screen.Safe=safe.Checked;screen.Invalidate();};
    transport.Controls.Add(keys);transport.Controls.Add(safe);
    monitor.Controls.Add(screen);monitor.Controls.Add(meter);monitor.Controls.Add(transport);

@@ -26,7 +26,7 @@ namespace AirSpeed {
    Ui.Button(bar,"Limpar finalizados",ClearFinished);Ui.Button(bar,"Remover pendentes",delegate{foreach(TransferJob job in new List<TransferJob>(pending))RemoveJob(job);NextJob();});
    bar.Controls.Add(new Label{Text="Pausa libera a conexão; continuar reinicia o item. Limite global: 4.",AutoSize=true,Padding=new Padding(8,10,0,0)});
    panel.Controls.Add(jobs);jobs.Columns.Add("Arquivo",190);jobs.Columns.Add("Operação",75);jobs.Columns.Add("Estado",145);jobs.Columns.Add("Progresso",95);jobs.Columns.Add("Velocidade",90);jobs.Columns.Add("Restante",85);jobs.Columns.Add("Transferido",150);
-   jobs.Columns.Add("Prioridade",80);jobs.Columns.Add("Pausa",80);jobs.Columns.Add("Cancelar",70);jobs.Columns.Add("Remover",70);
+   jobs.Columns.Add("Prioridade",80);jobs.Columns.Add("Pausa",80);jobs.Columns.Add("Cancelar",70);jobs.Columns.Add("Remover",70);Ui.Fill(jobs,0,170);
    // Keep the core monitor column indices stable, while bringing controls into view.
    jobs.Columns[7].DisplayIndex=2;jobs.Columns[8].DisplayIndex=3;jobs.Columns[9].DisplayIndex=4;jobs.Columns[10].DisplayIndex=5;
    jobs.Tag="progress";jobs.DrawSubItem+=DrawJob;jobs.ShowItemToolTips=true;

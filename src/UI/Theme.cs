@@ -56,6 +56,16 @@ namespace AirSpeed {
    Danger=Color.FromArgb(222,84,76), DangerText=Color.FromArgb(240,146,138), Success=Color.FromArgb(72,182,122), Warning=Color.FromArgb(232,176,66),
    Go=Color.FromArgb(46,158,102), GoText=Color.FromArgb(134,214,170), WarningText=Color.FromArgb(240,203,130), AccentText=Color.FromArgb(146,201,240);
   [DllImport("uxtheme.dll",CharSet=CharSet.Unicode)]static extern int SetWindowTheme(IntPtr handle,string app,string id);
+  // Dark scroll bars exist from Windows 10 1809 on. Windows reports an old version to programs without a manifest, so ntdll is asked.
+  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct OsInfo {public int Size,Major,Minor,Build,Platform;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)]public string Pack;}
+  [DllImport("ntdll.dll")]static extern int RtlGetVersion(ref OsInfo info);
+  [DllImport("uxtheme.dll",EntryPoint="#135")]static extern int AllowDark(int mode);
+  static readonly bool DarkBars=EnableDark();
+  static bool EnableDark(){
+   if(Environment.OSVersion.Platform!=PlatformID.Win32NT)return false;
+   try{OsInfo info=new OsInfo();info.Size=Marshal.SizeOf(typeof(OsInfo));if(RtlGetVersion(ref info)!=0||info.Major<10||info.Build<17763)return false;AllowDark(1);return true;}
+   catch(EntryPointNotFoundException){return false;}catch(DllNotFoundException){return false;}
+  }
   static readonly HashSet<Control> styled=new HashSet<Control>();
   static readonly HashSet<Control> kept=new HashSet<Control>();
   // Colours set on this control are intentional (muted hints, status text): Apply leaves them alone.
@@ -71,7 +81,7 @@ namespace AirSpeed {
    CheckBox check=control as CheckBox;if(check!=null)check.FlatStyle=FlatStyle.Flat;
    TextBox input=control as TextBox;if(input!=null)input.BorderStyle=BorderStyle.FixedSingle;
    if(styled.Add(control)){
-    control.Disposed+=delegate{styled.Remove(control);};if(Environment.OSVersion.Platform==PlatformID.Win32NT&&Environment.OSVersion.Version.Major>=10&&(control is ListView||control is TreeView||control is TextBox||control is ComboBox))control.HandleCreated+=delegate{try{SetWindowTheme(control.Handle,"DarkMode_Explorer",null);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}};
+    control.Disposed+=delegate{styled.Remove(control);};if(DarkBars&&(control is ListView||control is TreeView||control is TextBox||control is ComboBox))control.HandleCreated+=delegate{try{SetWindowTheme(control.Handle,"DarkMode_Explorer",null);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}};
     if(button!=null)button.Paint+=delegate(object sender,PaintEventArgs e){if(!button.Enabled){e.Graphics.Clear(Surface);TextRenderer.DrawText(e.Graphics,button.Text,button.Font,button.ClientRectangle,Muted,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);}};
     Form form=control as Form;if(form!=null){form.HandleCreated+=delegate{try{int dark=1;DwmSetWindowAttribute(form.Handle,20,ref dark,4);}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}};using(Stream icon=Assembly.GetExecutingAssembly().GetManifestResourceStream("AirSpeed.sbt.ico")){if(icon!=null)form.Icon=new Icon(icon);}}
     ListView list=control as ListView;if(list!=null){list.OwnerDraw=true;list.DrawColumnHeader+=delegate(object sender,DrawListViewColumnHeaderEventArgs e){using(Brush brush=new SolidBrush(Surface))e.Graphics.FillRectangle(brush,e.Bounds);TextRenderer.DrawText(e.Graphics,e.Header.Text,list.Font,Rectangle.Inflate(e.Bounds,-6,0),Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);};if((string)list.Tag!="progress")list.DrawSubItem+=DrawCell;list.DrawItem+=delegate(object sender,DrawListViewItemEventArgs e){if(list.View!=View.Details)e.DrawDefault=true;};}

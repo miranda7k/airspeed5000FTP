@@ -23,8 +23,8 @@ namespace AirSpeed {
   readonly ListView clips=Ui.List(),history=Ui.List();
   readonly Label headline=new Label(),detail=new Label(),preview=new Label(),clipStatus=new Label();
   readonly DarkProgress progress=new DarkProgress{Dock=DockStyle.Fill};readonly StepTrack steps=new StepTrack("Copiar","Verificar","Relatório","Converter","Enviar","Interplay"){Dock=DockStyle.Fill};
-  readonly TextBox operatorName=new TextBox(),camera=new TextBox(),notes=new TextBox(),template=new TextBox();readonly NumericUpDown counter=new NumericUpDown{Minimum=1,Maximum=9999};readonly ComboBox mode=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList},server=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=190};
-  readonly CheckBox after=new CheckBox{Text="Depois, enviar marcados",AutoSize=true};
+  readonly TextBox operatorName=new TextBox(),camera=new TextBox(),notes=new TextBox(),template=new TextBox();readonly NumericUpDown counter=new NumericUpDown{Minimum=1,Maximum=9999};readonly ComboBox mode=new FlatCombo{DropDownStyle=ComboBoxStyle.DropDownList},server=new FlatCombo{DropDownStyle=ComboBoxStyle.DropDownList,Width=190};
+  readonly CheckBox after=new FlatCheck{Text="Depois, enviar marcados",AutoSize=true};
   FlatButton start,pause,cancel,send,stopSend;readonly List<Control> locked=new List<Control>();
   readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};
   // Replaced in tests so no dialog blocks them.
@@ -365,7 +365,7 @@ namespace AirSpeed {
    using(Form f=new Form{Text="Entrada no Interplay • "+p.Name,ClientSize=new Size(560,330),MinimumSize=new Size(520,340),StartPosition=FormStartPosition.CenterParent,Font=new Font("Segoe UI",9)}){
     TableLayoutPanel t=Stack(24,34,28,28,0,46);t.Padding=new Padding(16);f.Controls.Add(t);
     t.Controls.Add(Hint("Pasta FTP do AirSpeed com auto-ingest ligado"),0,0);TextBox folder=new TextBox{Text=p.InterplayFolder,Dock=DockStyle.Fill};t.Controls.Add(folder,0,1);
-    CheckBox proxy=new CheckBox{Text="Exigir proxy H.264 e pedir se a pasta não gerar",Checked=p.InterplayProxy,AutoSize=true},move=new CheckBox{Text="Pedir a transferência se a pasta não iniciar sozinha",Checked=p.InterplayTransfer,AutoSize=true};t.Controls.Add(proxy,0,2);t.Controls.Add(move,0,3);
+    CheckBox proxy=new FlatCheck{Text="Exigir proxy H.264 e pedir se a pasta não gerar",Checked=p.InterplayProxy,AutoSize=true},move=new FlatCheck{Text="Pedir a transferência se a pasta não iniciar sozinha",Checked=p.InterplayTransfer,AutoSize=true};t.Controls.Add(proxy,0,2);t.Controls.Add(move,0,3);
     t.Controls.Add(Theme.Keep(new Label{Dock=DockStyle.Fill,ForeColor=Theme.Muted,BackColor=Theme.Background,Text="No AirSpeed, em FTP Folders, a pasta precisa de:\n•  Auto-ingest to shared storage/Interplay\n•  Destination template for auto ingest\n•  Generate proxy on import (requer a opção H.264 ativada)\n\nO AirSpeed precisa estar em modo Interplay."}),0,4);
     FlowLayoutPanel bar=Bar();t.Controls.Add(bar,0,5);
     Ui.Button(bar,"Salvar",delegate{string v=folder.Text.Trim();if(!v.StartsWith("/")||v.IndexOfAny(new char[]{'\r','\n','\0'})>=0||v.Trim('/')=="")throw new FormatException("Use um caminho FTP absoluto, como /active/interplay.");p.InterplayFolder=v.TrimEnd('/');p.InterplayProxy=proxy.Checked;p.InterplayTransfer=move.Checked;save();ok=true;f.Close();});Ui.Button(bar,"Cancelar",delegate{f.Close();});

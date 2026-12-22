@@ -201,6 +201,47 @@ namespace AirSpeed {
   }
  }
 
+ // Tick box drawn like the rest of the app: the state is readable on the dark background.
+ class FlatCheck:CheckBox {
+  readonly Ease on=new Ease(.05),hover=new Ease(.06);
+  public FlatCheck(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw,true);Cursor=Cursors.Hand;}
+  void Animate(){Motion.Run(this,delegate(double dt){if(IsDisposed)return false;bool more=on.Step(dt)|hover.Step(dt);Invalidate();return more;});}
+  protected override void OnCheckedChanged(EventArgs e){on.Target=Checked?1:0;Animate();base.OnCheckedChanged(e);}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover.Target=1;Animate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover.Target=0;Animate();}
+  protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+  protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+  public override Size GetPreferredSize(Size proposed){Size t=TextRenderer.MeasureText(Text,Font);return new Size(t.Width+24+Padding.Horizontal,Math.Max(20,t.Height+4)+Padding.Vertical);}
+  protected override void OnPaint(PaintEventArgs e){
+   Graphics g=e.Graphics;g.Clear(Ink.BackOf(this));Rectangle area=new Rectangle(Padding.Left,Padding.Top,Width-Padding.Horizontal,Height-Padding.Vertical);
+   RectangleF box=new RectangleF(area.X+.5f,area.Y+(area.Height-15)/2+.5f,15,15);g.SmoothingMode=SmoothingMode.AntiAlias;
+   Color line=Focused?Theme.Accent:Ink.Mix(Theme.BorderHover,Theme.Muted,hover.Value);
+   Ink.Fill(g,box,3,Ink.Mix(Theme.Well,Theme.Go,on.Value));Ink.Stroke(g,box,3,on.Value>.5&&!Focused?Theme.Go:line,1);
+   if(on.Value>.02)Icons.Draw(g,Glyph.Check,RectangleF.Inflate(box,-2,-2),Ink.Alpha(Color.White,(int)(255*on.Value)));
+   TextRenderer.DrawText(g,Text,Font,new Rectangle(area.X+20,area.Y,Math.Max(0,area.Width-20),area.Height),Enabled?Theme.Text:Theme.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+  }
+ }
+ // Closed part of a drop-down list painted dark; the list itself follows Theme.
+ class FlatCombo:ComboBox {
+  bool hot;
+  public FlatCombo(){DropDownStyle=ComboBoxStyle.DropDownList;FlatStyle=FlatStyle.Flat;DrawMode=DrawMode.OwnerDrawFixed;ItemHeight=18;}
+  protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hot=true;Invalidate();}
+  protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hot=false;Invalidate();}
+  protected override void OnDrawItem(DrawItemEventArgs e){
+   bool selected=(e.State&DrawItemState.Selected)!=0;using(Brush b=new SolidBrush(selected?Color.FromArgb(37,67,94):Theme.Raised))e.Graphics.FillRectangle(b,e.Bounds);
+   if(e.Index>=0)TextRenderer.DrawText(e.Graphics,GetItemText(Items[e.Index]),Font,Rectangle.Inflate(e.Bounds,-4,0),Theme.Text,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+  }
+  protected override void WndProc(ref Message m){
+   base.WndProc(ref m);if(m.Msg!=0xF||IsDisposed)return;
+   using(Graphics screen=Graphics.FromHwnd(Handle))using(BufferedGraphics buffer=BufferedGraphicsManager.Current.Allocate(screen,ClientRectangle)){
+    Graphics g=buffer.Graphics;g.Clear(Ink.BackOf(this));g.SmoothingMode=SmoothingMode.AntiAlias;RectangleF r=new RectangleF(.5f,.5f,Width-1,Height-1);
+    Ink.Fill(g,r,4,Enabled&&hot?Theme.RaisedHover:Theme.Raised);Ink.Stroke(g,r,4,Focused?Theme.Accent:hot?Theme.BorderHover:Theme.Border,1);
+    TextRenderer.DrawText(g,SelectedItem==null?"":GetItemText(SelectedItem),Font,new Rectangle(7,0,Width-32,Height),Enabled&&SelectedItem!=null?Theme.Text:Theme.Muted,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+    Icons.Draw(g,Glyph.Down,new RectangleF(Width-23,(Height-16)/2f,16,16),Enabled?Theme.Muted:Theme.Border);buffer.Render(screen);
+   }
+  }
+ }
+
  // ListView without flicker while rows update.
  class SmoothList:ListView {public SmoothList(){DoubleBuffered=true;}}
 
