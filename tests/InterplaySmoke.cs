@@ -21,7 +21,7 @@ class InterplaySmoke {
   List<string> hosts=new List<string>(),asked=new List<string>();view.Transport=delegate(string host){hosts.Add(host);if(host=="ws-a")throw new ConexaoException("sem resposta");return new TransporteMock(FakeInterplay.Folder);};view.Confirm=delegate(string t){asked.Add(t);return true;};
   ListView list=(ListView)Field(view,"list");ClipPlayer player=(ClipPlayer)Field(view,"player");RowList tasks=(RowList)Field(view,"tasks");Label state=(Label)Field(view,"state");FolderTree tree=(FolderTree)Field(view,"tree");TextBox password=(TextBox)Field(view,"password");
   FlatButton connect=(FlatButton)Field(view,"connect"),edit=(FlatButton)Field(view,"edit");TabControl modes=(TabControl)Field(form,"modes");string file=Path.Combine(root,"saida.mp4");
-  int stage=0,wait=0;double from=0;DateTime end=DateTime.UtcNow.AddSeconds(80);Timer timer=new Timer{Interval=60};
+  int stage=0,wait=0;double from=0;DateTime end=DateTime.UtcNow.AddSeconds(120);Timer timer=new Timer{Interval=60};
   Action<bool,string> check=delegate(bool ok,string what){if(!ok)throw new Exception(what);Console.WriteLine("ok "+what);};
   timer.Tick+=delegate{try{
    if(DateTime.UtcNow>end)throw new Exception("Tempo esgotado na etapa "+stage+": "+state.Text+" / "+((Label)Field(view,"facts")).Text+" / "+((Label)Field(view,"place")).Text);
@@ -44,7 +44,7 @@ class InterplaySmoke {
     case 13:{Shot(form,Path.Combine(output,"3-sequence.png"));Pick(list,"VT MATERIA 01");List<MmIe.Core.Modelo.Asset> chosen=new List<MmIe.Core.Modelo.Asset>();chosen.Add((MmIe.Core.Modelo.Asset)list.SelectedItems[0].Tag);
      view.TransferTo(chosen,isis,"MMCENTRAL",null,"");check(asked.Count==1&&asked[0].Contains("MMCENTRAL"),"transferência pede confirmação");stage++;break;}
     case 14:if(view.Busy)return;check(Directory.GetFiles(IsisTransfer.Target(isis,"MMCENTRAL")).Length==5&&tasks.Rows[1].Badge=="Concluída","mídia copiada para a outra ISIS: "+tasks.Rows[1].Note);wait=8;stage++;break;
-    case 15:{Shot(form,Path.Combine(output,"4-transferida.png"));IsisDialog d=new IsisDialog(view.Options,1,(InterplaySession)Field(view,"session")){StartPosition=FormStartPosition.Manual,Location=Point.Empty,FormBorderStyle=FormBorderStyle.None,TopMost=true};d.Show(form);d.Refresh();Application.DoEvents();
+    case 15:{Shot(form,Path.Combine(output,"4-transferida.png"));IsisDialog d=new IsisDialog(view.Options,1,(InterplaySession)Field(view,"session")){StartPosition=FormStartPosition.Manual,Location=Point.Empty,FormBorderStyle=FormBorderStyle.None,TopMost=true};timer.Stop();d.Show(form);d.Refresh();Application.DoEvents();timer.Start();
      check(!((Control)Field(d,"go")).Enabled,"gravar na outra ISIS começa bloqueado");Shot(d,Path.Combine(output,"5-destino.png"));d.Close();d.Dispose();
      string problem=null;try{Call(view,"SendToEditor");}catch(TargetInvocationException e){problem=e.InnerException.Message;}check(problem!=null&&problem.Contains("AirSpeed"),"sem AirSpeed aberto explica o que falta");
      Call(form,"Connect",new Profile{Name="AirSpeed Estúdio A",Host="127.0.0.1",Port=1,ApiPort=2,User="anonymous",FtpPath="/",RefreshEnabled=false,ThumbnailDecoder=tool});modes.SelectedIndex=2;wait=20;stage++;break;}

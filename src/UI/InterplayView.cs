@@ -17,7 +17,7 @@ namespace AirSpeed {
  class FolderTree:TreeView {
   InterplayClient client;public event Action<string> Problem;
   public Func<Func<IList<Asset>>,Action<IList<Asset>,Exception>,BackgroundWorker> Read;
-  public FolderTree(){ShowLines=false;HideSelection=false;FullRowSelect=true;BorderStyle=BorderStyle.None;ItemHeight=26;ShowRootLines=true;DrawMode=TreeViewDrawMode.OwnerDrawText;}
+  public FolderTree(){ShowLines=false;HideSelection=false;FullRowSelect=false;BorderStyle=BorderStyle.None;ItemHeight=26;ShowRootLines=true;DrawMode=TreeViewDrawMode.OwnerDrawText;}
   // The system colours for the selected folder are unreadable on the dark theme.
   protected override void OnDrawNode(DrawTreeNodeEventArgs e){
    if(e.Node==null||e.Bounds.Width<=0||e.Bounds.Height<=0)return;bool on=e.Node==SelectedNode;Rectangle box=new Rectangle(e.Bounds.Left,e.Bounds.Top,Math.Max(0,ClientSize.Width-e.Bounds.Left),e.Bounds.Height);
