@@ -42,7 +42,8 @@ class InterplaySmoke {
     case 11:check(player.Position<from,"depois da saída volta para a entrada");player.Stop();Pick(list,"SEQ SEM MIXDOWN");stage++;break;
     case 12:if(((Label)Field(view,"title")).Text!="SEQ SEM MIXDOWN"||!player.Ready)return;check(((Label)Field(view,"facts")).Text.Contains("3 cortes"),"sequence com cortes aberta");player.Go(30);player.MarkOut();player.Go(40);player.MarkIn();check(Math.Abs(player.From-40)<.05&&player.To==player.Total,"entrada depois da saída libera a saída");player.Whole();player.Go(17);wait=25;stage++;break;
     case 13:{Shot(form,Path.Combine(output,"3-sequence.png"));((TextBox)Field(view,"search")).Text="MATERIA";Call(view,"Search");stage=130;break;}
-    case 130:if(!((Label)Field(view,"place")).Text.StartsWith("Busca")||list.Items.Count==0)return;Shot(form,Path.Combine(output,"3b-busca.png"));Call(view,"Back");stage++;break;
+    case 130:if(!((Label)Field(view,"place")).Text.StartsWith("Busca “"))return;check(list.Items.Count>0&&list.Items.Count<8&&Array.TrueForAll(new List<ListViewItem>(System.Linq.Enumerable.Cast<ListViewItem>(list.Items)).ToArray(),delegate(ListViewItem i){return i.Text.Contains("MATERIA");}),"busca traz só o que foi procurado: "+list.Items.Count);stage=133;wait=5;break;
+    case 133:Shot(form,Path.Combine(output,"3b-busca.png"));Call(view,"Back");stage=131;break;
     case 131:if(!((Label)Field(view,"place")).Text.EndsWith("materiais")||((Label)Field(view,"place")).Text.StartsWith("Busca"))return;check(list.Items.Count==8,"volta da busca para a pasta");stage=132;break;
     case 132:{Pick(list,"VT MATERIA 01");List<MmIe.Core.Modelo.Asset> chosen=new List<MmIe.Core.Modelo.Asset>();chosen.Add((MmIe.Core.Modelo.Asset)list.SelectedItems[0].Tag);
      view.TransferTo(chosen,isis,"MMCENTRAL",null,"");check(asked.Count==1&&asked[0].Contains("MMCENTRAL"),"transferência pede confirmação");stage=14;break;}
