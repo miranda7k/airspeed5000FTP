@@ -60,6 +60,7 @@ namespace AirSpeed {
   public Func<List<SourceMedia>,string,string,int,int,string> Publish;
   internal Func<string,ITransporteSoap> Transport=delegate(string host){return new TransporteHttp(host);};
   internal Func<string,bool> Confirm=delegate(string text){return Theme.Message(text,"Interplay",MessageBoxButtons.YesNo)==DialogResult.Yes;};
+  internal Action<string> Tell=delegate(string text){Theme.Message(text,"Conexão com o Interplay",MessageBoxButtons.OK,MessageBoxIcon.Warning);};
   internal InterplaySettings Options=IngestStore.Load<InterplaySettings>("interplay.xml");
   internal bool Remember=true;internal Func<string> Decoder=delegate{return Thumbnails.Decoder(new Profile());};
   readonly Diagnostico diagnostics=new Diagnostico(Path.Combine(Path.GetDirectoryName(Settings.Location),"interplay-diagnostico.txt"));
@@ -137,7 +138,11 @@ namespace AirSpeed {
   internal static InterplaySession Enter(InterplayServer s,string name,string secret,Func<string,ITransporteSoap> transport,Diagnostico log){
    Credenciais who=new Credenciais(name,secret);
    try{return new InterplaySession{Client=InterplayClient.Entrar(transport(s.Host),who,log,null,s.Name),Server=s,Host=s.Host};}
-   catch(ConexaoException){if(s.Backup=="")throw;return new InterplaySession{Client=InterplayClient.Entrar(transport(s.Backup),who,log,null,s.Name),Server=s,Host=s.Backup};}
+   catch(ConexaoException first){
+    if(s.Backup=="")throw;
+    try{return new InterplaySession{Client=InterplayClient.Entrar(transport(s.Backup),who,log,null,s.Name),Server=s,Host=s.Backup};}
+    catch(ConexaoException second){throw new ConexaoException(first.Message+"\n\nReserva: "+second.Message,second);}
+   }
   }
   void Connect(){
    if(session!=null){if(Busy)throw new InvalidOperationException("Aguarde as tarefas terminarem.");Disconnect();return;}
@@ -146,7 +151,9 @@ namespace AirSpeed {
    connect.Enabled=false;state.ForeColor=Theme.Muted;state.Text="Conectando a "+s.Name+"…";InterplaySession made=null;
    Work(delegate{made=Enter(s,name,secret,Transport,diagnostics);},delegate(Exception e){
     if(IsDisposed)return;connect.Enabled=true;password.Text="";
-    if(e!=null){state.ForeColor=Theme.DangerText;state.Text=e.Message;password.Focus();return;}
+    if(e!=null){state.ForeColor=Theme.DangerText;state.Text=e.Message.Replace("\n\n"," ");password.Focus();
+     if(e is ConexaoException)Tell(e.Message+"\n\nConfira na engrenagem, em Servidores do Interplay, as máquinas cadastradas para “"+s.Name+"”: "+s.Host+(s.Backup==""?"":" e "+s.Backup)+". Devem ser os lookups, não o Engine.");
+     return;}
     session=made;Options.LastServer=s.Name;Options.LastUser=name;SaveOptions();server.Enabled=user.Enabled=password.Enabled=false;
     connect.Text="Desconectar";connect.Tone=Tone.Danger;connect.Icon=Glyph.Close;state.ForeColor=Theme.GoText;state.Text="Conectado • "+made.Client.Workgroup+(made.Host!=s.Host?" • pela reserva "+made.Host:"");
     tree.Open(made.Client,made.Client.Workgroup);Buttons();
@@ -327,7 +334,7 @@ namespace AirSpeed {
   void EditServers(){
    if(session!=null)throw new InvalidOperationException("Desconecte antes de alterar os servidores.");
    string text=InterplayServer.Text(Options.Servers);
-   if(!Ask(this,"Servidores do Interplay","Um servidor por linha: nome; máquina; máquina reserva\n\nO nome é o do Interplay Engine. As máquinas são as que rodam o Interplay Web Services. A reserva é opcional.",ref text,delegate(string t){InterplayServer.Parse(t);}))return;
+   if(!Ask(this,"Servidores do Interplay","Um servidor por linha: nome; máquina; máquina reserva\n\nO nome é o do Interplay Engine. As máquinas são os lookups, que rodam o Interplay Web Services. A reserva é opcional.",ref text,delegate(string t){InterplayServer.Parse(t);}))return;
    Options.Servers=InterplayServer.Parse(text);SaveOptions();ShowServers();state.ForeColor=Theme.Muted;state.Text=Options.Servers.Count+" servidor(es) cadastrado(s) neste computador.";
   }
   void EditPaths(){

@@ -17,8 +17,8 @@ class InterplaySmoke {
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Directory.CreateDirectory(output);
   string root=Path.Combine(Path.GetTempPath(),"interplay-ui-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS_B");Directory.CreateDirectory(isis);
   MainForm form=new MainForm{StartPosition=FormStartPosition.Manual,Location=Point.Empty,ClientSize=new Size(1280,820),FormBorderStyle=FormBorderStyle.None};
-  ((Settings)Field(form,"settings")).Profiles.Clear();InterplayView view=(InterplayView)Field(form,"interplay");view.Remember=false;view.Decoder=delegate{return tool;};view.Options=new InterplaySettings{Paths=FakeInterplay.Media(tool,root),Servers=InterplayServer.Parse("Engine A; ws-a; ws-a2\nEngine B; ws-b")};view.ShowServers();
-  List<string> hosts=new List<string>(),asked=new List<string>();view.Transport=delegate(string host){hosts.Add(host);if(host=="ws-a")throw new ConexaoException("sem resposta");return new TransporteMock(FakeInterplay.Folder);};view.Confirm=delegate(string t){asked.Add(t);return true;};
+  ((Settings)Field(form,"settings")).Profiles.Clear();InterplayView view=(InterplayView)Field(form,"interplay");view.Remember=false;view.Decoder=delegate{return tool;};view.Options=new InterplaySettings{Paths=FakeInterplay.Media(tool,root),Servers=InterplayServer.Parse("Engine A; ws-a; ws-a2\nEngine B; ws-b\nEngine C; ws-a; ws-a")};view.ShowServers();
+  List<string> hosts=new List<string>(),asked=new List<string>();view.Transport=delegate(string host){hosts.Add(host);if(host=="ws-a")throw new ConexaoException("sem resposta");return new TransporteMock(FakeInterplay.Folder);};List<string> told=new List<string>();view.Tell=delegate(string t){told.Add(t);};view.Confirm=delegate(string t){asked.Add(t);return true;};
   ListView list=(ListView)Field(view,"list");ClipPlayer player=(ClipPlayer)Field(view,"player");RowList tasks=(RowList)Field(view,"tasks");Label state=(Label)Field(view,"state");FolderTree tree=(FolderTree)Field(view,"tree");TextBox password=(TextBox)Field(view,"password");
   FlatButton connect=(FlatButton)Field(view,"connect"),edit=(FlatButton)Field(view,"edit");TabControl modes=(TabControl)Field(form,"modes");string file=Path.Combine(root,"saida.mp4");
   int stage=0,wait=0;double from=0;DateTime end=DateTime.UtcNow.AddSeconds(120);Timer timer=new Timer{Interval=60};
@@ -27,7 +27,9 @@ class InterplaySmoke {
    if(DateTime.UtcNow>end)throw new Exception("Tempo esgotado na etapa "+stage+": "+state.Text+" / "+((Label)Field(view,"facts")).Text+" / "+((Label)Field(view,"place")).Text);
    if(wait>0){wait--;return;}
    switch(stage){
-    case 0:modes.SelectedIndex=2;check(!edit.Enabled,"sem material não há ações");((TextBox)Field(view,"user")).Text="teste";password.Text="errada";connect.PerformClick();stage++;break;
+    case 0:modes.SelectedIndex=2;((ComboBox)Field(view,"server")).SelectedIndex=2;((TextBox)Field(view,"user")).Text="teste";password.Text="teste";connect.PerformClick();stage=200;break;
+    case 200:if(!connect.Enabled)return;check(told.Count==1&&told[0].Contains("Reserva")&&told[0].Contains("ws-a")&&told[0].Contains("lookups"),"falha de conexão mostra as duas máquinas");hosts.Clear();((ComboBox)Field(view,"server")).SelectedIndex=0;stage=201;break;
+    case 201:check(!edit.Enabled,"sem material não há ações");((TextBox)Field(view,"user")).Text="teste";password.Text="errada";connect.PerformClick();stage=1;break;
     case 1:if(!connect.Enabled)return;check(connect.Text=="Conectar"&&password.Text==""&&hosts.Count==2,"senha errada recusada uma vez: "+state.Text);password.Text="teste";connect.PerformClick();stage++;break;
     case 2:if(connect.Text!="Desconectar")return;check(state.Text.Contains("reserva ws-a2"),"conectou pela reserva");check(password.Text=="","senha apagada da tela");stage++;break;
     case 3:if(list.Items.Count==0||tree.Nodes[0].Nodes.Count==0||(tree.Nodes[0].Nodes[0].Tag as string)=="reading")return;foreach(TreeNode n in tree.Nodes[0].Nodes)if(n.Text=="Projects")n.Expand();wait=10;stage++;break;

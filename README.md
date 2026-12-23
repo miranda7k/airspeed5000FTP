@@ -55,7 +55,7 @@ A aceitação do MXF e a atribuição do MOS dependem do equipamento. **Blind Im
 
 Aba para consultar o Interplay, assistir ao material, exportar e copiar para outra ISIS. O núcleo vem do Interplay Explorer, do mesmo autor. Usa o Interplay Web Services 3.1.3.
 
-1. Na engrenagem, cadastre os **Servidores do Interplay**, um por linha: `nome; máquina; máquina reserva`. Ficam só neste computador, em `%LOCALAPPDATA%\AirSpeedFTP\interplay.xml`. A senha não é gravada. A reserva só é usada quando a primeira máquina não responde.
+1. Na engrenagem, cadastre os **Servidores do Interplay**, um por linha: `nome; máquina; máquina reserva`. As máquinas são os lookups, que rodam o Web Services, e não o Engine: chamar o Engine dá HTTP 404. Ficam só neste computador, em `%LOCALAPPDATA%\AirSpeedFTP\interplay.xml`. A senha não é gravada. A reserva só é usada quando a primeira máquina não responde.
 2. Navegue pelas **Pastas** ou use **Buscar**, que procura no nome e no MOS. A lista pode ser salva em CSV.
 3. Selecione um master clip ou uma sequence. O player lê os arquivos originais direto da ISIS, então **este computador precisa abrir o caminho que o Interplay informa**. Se ele aparece com outra letra ou servidor, cadastre a troca em **Caminhos da ISIS**. Atalhos: Espaço, ←/→, I e O, também com o foco na lista; Enter abre e Backspace sobe uma pasta. Esc no campo de busca volta para a pasta.
 4. **Montar e Publicar** leva o trecho para a timeline do AirSpeed aberto. **Exportar** grava MXF XDCAM HD422 50 ou MP4 720p, sem substituir arquivos.
