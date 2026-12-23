@@ -70,6 +70,10 @@ namespace MmIe.Core.Interplay
                     {
                         return corpo;
                     }
+                    if (status == HttpStatusCode.NotFound)
+                    {
+                        throw new ConexaoException("A máquina " + Host + " respondeu, mas não tem o Interplay Web Services (HTTP 404 em /services/" + servico + ").", ex);
+                    }
                     throw new ConexaoException("Não foi possível falar com " + Host + " (HTTP " + (int)status + ").", ex);
                 }
                 if (ex.Status == WebExceptionStatus.Timeout)

@@ -67,9 +67,13 @@ sealed class FakeInterplayServer:IDisposable {
 static class InterplayTests {
  static bool Throws<T>(Action a,string part) where T:Exception{try{a();}catch(T e){if(!e.Message.Contains(part))Console.Error.WriteLine("mensagem: "+e.Message);return e.Message.Contains(part);}return false;}
  public static void Run(Action<bool,string> check){
-  List<InterplayServer> servers=InterplayServer.Parse("Estudio; ws1; ws2\r\n\nArquivo\n");
-  check(servers.Count==2&&servers[0].Backup=="ws2"&&servers[1].Host=="Arquivo"&&InterplayServer.Parse(InterplayServer.Text(servers))[0].Host=="ws1","servidores do Interplay");
-  check(Throws<ArgumentException>(delegate{InterplayServer.Parse("A;http://x/");},"Linha 1")&&Throws<ArgumentException>(delegate{InterplayServer.Parse("A;x\na;y");},"repetido"),"servidor inválido recusado");
+  List<InterplayServer> servers=InterplayServer.Parse("Estudio; ws1; ws2\r\n\nArquivo; http://ws3:8080/services/Assets?wsdl\n");
+  check(servers.Count==2&&servers[0].Backup=="ws2"&&servers[1].Host=="ws3:8080"&&servers[1].Backup==""&&InterplayServer.Parse(InterplayServer.Text(servers))[0].Host=="ws1","servidores do Interplay");
+  check(Throws<ArgumentException>(delegate{InterplayServer.Parse("A;x y");},"Linha 1")&&Throws<ArgumentException>(delegate{InterplayServer.Parse("A");},"lookup")&&Throws<ArgumentException>(delegate{InterplayServer.Parse("A;x\na;y");},"repetido"),"servidor inválido recusado");
+  string shared=Path.Combine(Path.GetTempPath(),"srv-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(shared);
+  check(InterplayServer.Shared(shared).Count==0,"sem lista na pasta do programa");File.WriteAllText(Path.Combine(shared,InterplayServer.SharedFile),"\ufeffE1; l1; l2\r\nE2; l3\r\n",new UTF8Encoding(false));
+  List<InterplayServer> merged=InterplayServer.Merge(InterplayServer.Shared(shared),new List<InterplayServer>{new InterplayServer{Name="e1",Host="e1"},new InterplayServer{Name="Outro",Host="x"}});Directory.Delete(shared,true);
+  check(merged.Count==3&&merged[0].Name=="E1"&&merged[0].Host=="l1"&&merged[2].Name=="Outro","lista da pasta corrige o cadastro sem lookup");
   List<PathRule> rules=PathRule.Parse("\\\\isis\\Jor = Z:\\\n\\\\isis\\Jor\\Sub=Y:\\k");
   Func<string,string> map=delegate(string p){return PathRule.Map(rules,p).Replace('/','\\');};
   check(map("\\\\ISIS\\jor\\a.mxf")=="Z:\\a.mxf"&&map("\\\\isis\\Jor\\Sub\\a.mxf")=="Y:\\k\\a.mxf"&&PathRule.Map(rules,"\\\\isis\\Jornal\\a.mxf")=="\\\\isis\\Jornal\\a.mxf","troca de caminhos só em pastas inteiras");
@@ -128,6 +132,10 @@ DateTime stamp=File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"));IsisReco
 
     List<string> lines=InterplayMedia.Contracts("localhost:21231",root,new TransferControl());check(lines.Count==4&&File.Exists(Path.Combine(root,"Transfer.wsdl"))&&lines[3].Contains("indisponível"),"coleta dos contratos");
 
+    // A machine without the Web Services, first alone and then as a pair.
+    InterplayServer wrong=new InterplayServer{Name="E",Host="localhost:21233"};HttpListener bare=new HttpListener();bare.Prefixes.Add("http://localhost:21233/");bare.Start();new Thread(delegate(){try{while(true){HttpListenerContext c=bare.GetContext();c.Response.StatusCode=404;c.Response.Close();}}catch(Exception){}}){IsBackground=true}.Start();
+    Exception missing=null;try{InterplayClient.Entrar(new TransporteHttp(wrong.Host),new Credenciais("teste","teste"),null);}catch(ConexaoException e){missing=e;}bare.Close();
+    check(missing!=null&&missing.Message.Contains("localhost:21233")&&missing.Message.Contains("404")&&missing.Message.Contains("Web Services"),"404 diz qual máquina não tem o Web Services");
     string isis=Path.Combine(root,"ISIS B");Directory.CreateDirectory(isis);IsisRecord r=new IsisRecord{Name=clip.Nome,SourceUri=clip.Uri,Target=IsisTransfer.Target(isis,"MMCENTRAL"),Bin=target.Caminho("Projects/Jornalismo/Brutos")};
     IsisTransfer transfer=new IsisTransfer(new TransferControl(),null);r.Files=IsisTransfer.Files(source,clip,path,new TransferControl());transfer.Copy(r);
     check(r.Files.Count==5&&Directory.GetFiles(r.Target).Length==5&&to.CheckIns==0,"mídia copiada antes do check-in");

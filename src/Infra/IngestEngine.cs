@@ -326,7 +326,7 @@ namespace AirSpeed {
   }
  }
 
- public static class Release {public const string Version="0.8.0";}
+ public static class Release {public const string Version="0.8.1";}
 
  public static class IngestReport {
   static string E(object value){return SecurityElement.Escape(value==null?"":value.ToString());}

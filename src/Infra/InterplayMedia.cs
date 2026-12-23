@@ -19,14 +19,27 @@ namespace AirSpeed {
    List<InterplayServer> list=new List<InterplayServer>();int number=0;
    foreach(string raw in (text??"").Split('\n')){
     number++;string line=raw.Trim();if(line=="")continue;string[] p=line.Split(';');
-    InterplayServer s=new InterplayServer{Name=p[0].Trim(),Host=p.Length>1&&p[1].Trim()!=""?p[1].Trim():p[0].Trim(),Backup=p.Length>2?p[2].Trim():""};
+    InterplayServer s=new InterplayServer{Name=p[0].Trim(),Host=p.Length>1?Machine(p[1]):"",Backup=p.Length>2?Machine(p[2]):""};
     foreach(string host in new string[]{s.Host,s.Backup})if(host!=""&&!Regex.IsMatch(host,@"\A[A-Za-z0-9.-]+(:[0-9]{1,5})?\z"))throw new ArgumentException("Linha "+number+": “"+host+"” não é um nome de máquina ou IP.");
     if(s.Name=="")throw new ArgumentException("Linha "+number+": falta o nome.");
+    // The Engine usually does not run the Web Services: calling it gives HTTP 404.
+    if(s.Host=="")throw new ArgumentException("Linha "+number+": falta a máquina do Web Services (o lookup). Use: "+s.Name+"; máquina; máquina reserva");
     if(list.Exists(delegate(InterplayServer o){return String.Equals(o.Name,s.Name,StringComparison.OrdinalIgnoreCase);}))throw new ArgumentException("Linha "+number+": o nome “"+s.Name+"” está repetido.");
     list.Add(s);
    }
    return list;
   }
+  // List that comes with the program folder, so that every computer connects without typing addresses.
+  // It wins over an entry of the same name saved before; the others are kept.
+  public const string SharedFile="interplay-servidores.txt";
+  public static List<InterplayServer> Merge(List<InterplayServer> shared,List<InterplayServer> saved){
+   List<InterplayServer> all=new List<InterplayServer>(shared);
+   foreach(InterplayServer s in saved)if(!all.Exists(delegate(InterplayServer o){return String.Equals(o.Name,s.Name,StringComparison.OrdinalIgnoreCase);}))all.Add(s);
+   return all;
+  }
+  public static List<InterplayServer> Shared(string folder){string path=Path.Combine(folder,SharedFile);return File.Exists(path)?Parse(File.ReadAllText(path)):new List<InterplayServer>();}
+  // Accepts a pasted address and keeps only the machine.
+  static string Machine(string text){text=Regex.Replace(text.Trim(),@"\Ahttps?://","",RegexOptions.IgnoreCase);int i=text.IndexOf('/');return i<0?text:text.Substring(0,i);}
   public static string Text(IEnumerable<InterplayServer> list){StringBuilder b=new StringBuilder();foreach(InterplayServer s in list)b.Append(s.Name+"; "+s.Host+(s.Backup==""?"":"; "+s.Backup)+"\r\n");return b.ToString();}
  }
  // How this computer reaches a path that the Interplay informs, when it is not the same one.
