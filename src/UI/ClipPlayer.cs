@@ -59,7 +59,7 @@ namespace AirSpeed {
    keys.Add(Ui.Tool(flow,Glyph.Previous,"Ir para a entrada",delegate{Go(from);}));keys.Add(Ui.Tool(flow,Glyph.Next,"Ir para a saída",delegate{Go(to-Frame);}));
    transport.Controls.Add(flow,0,0);transport.Controls.Add(clock,1,0);t.Controls.Add(transport,0,2);t.Controls.Add(marks,0,3);
    FlowLayoutPanel cut=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=new Padding(0)};t.Controls.Add(cut,0,4);
-   keys.Add(Ui.Button(cut,"Entrada",MarkIn,Tone.Info,Glyph.MarkIn));keys.Add(Ui.Button(cut,"Saída",MarkOut,Tone.Info,Glyph.MarkOut));keys.Add(Ui.Tool(cut,Glyph.Refresh,"Usar o material inteiro",delegate{from=0;to=total;Show2();}));
+   keys.Add(Ui.Button(cut,"Entrada",MarkIn,Tone.Info,Glyph.MarkIn));keys.Add(Ui.Button(cut,"Saída",MarkOut,Tone.Info,Glyph.MarkOut));keys.Add(Ui.Tool(cut,Glyph.Refresh,"Usar o material inteiro",Whole));
    foreach(object f in new object[]{"Canais",left,right})cut.Controls.Add(f as Control??Theme.Keep(new Label{Text=(string)f,AutoSize=true,ForeColor=Theme.Muted,BackColor=Color.Transparent,Margin=new Padding(8,11,0,0)}));
    keys.Add(left);keys.Add(right);left.ValueChanged+=delegate{Restart();};right.ValueChanged+=delegate{Restart();};
    bar.Seek+=Go;bar.Released+=delegate{if(resume){resume=false;Start(at);}};timer.Tick+=delegate{Present();};
@@ -82,8 +82,10 @@ namespace AirSpeed {
   }
   RenderJob Job(){RenderJob j=new RenderJob{Profile=PublishFiles.DefaultProfile(),VideoId="PREVIA",Left=Left2,Right=Right2};foreach(SourceMedia m in pieces)j.Inputs.Add(m.Copy());return j;}
   void Show2(){clock.Text=Ready?Clock(at):"";bar.Set(total,at,from,to);marks[0]=Ready?Clock(from):"";marks[1]=Ready?Clock(to):"";marks[2]=Ready?Timecode.Format(to-from):"";}
-  public void MarkIn(){if(!Ready||to-at<0.5)return;from=Timecode.Snap(at);Show2();}
-  public void MarkOut(){double end=Math.Min(total,Timecode.Snap(at+Frame));if(!Ready||end-from<0.5)return;to=end;Show2();}
+  // A mark beyond the opposite one releases that one instead of being ignored.
+  public void MarkIn(){if(!Ready||total-at<0.5)return;from=Timecode.Snap(at);if(to-from<0.5)to=total;Show2();}
+  public void MarkOut(){double end=Math.Min(total,Timecode.Snap(at+Frame));if(!Ready||end<0.5)return;to=end;if(to-from<0.5)from=0;Show2();}
+  public void Whole(){from=0;to=total;Show2();}
   public void Toggle(){
    if(!Ready)return;
    if(player!=null&&player.Playing){player.Pause();timer.Stop();play.Icon=Glyph.Play;return;}
@@ -131,8 +133,14 @@ namespace AirSpeed {
    }
   }
   bool OnUi(Action action,bool wait){if(closing||IsDisposed||!IsHandleCreated)return false;try{if(wait)Invoke(action);else BeginInvoke(action);return true;}catch(InvalidOperationException){return false;}}
+  public void Pause(){if(Playing)Toggle();}
+  public bool Command(Keys key){
+   if(!Ready)return false;
+   switch(key){case Keys.Space:Toggle();return true;case Keys.Left:Go(at-Frame);return true;case Keys.Right:Go(at+Frame);return true;case Keys.I:MarkIn();return true;case Keys.O:MarkOut();return true;}
+   return false;
+  }
   protected override bool ProcessCmdKey(ref Message m,Keys key){
-   if(Ready&&!left.ContainsFocus&&!right.ContainsFocus)switch(key){case Keys.Space:Toggle();return true;case Keys.Left:Go(at-Frame);return true;case Keys.Right:Go(at+Frame);return true;case Keys.I:MarkIn();return true;case Keys.O:MarkOut();return true;}
+   if(!left.ContainsFocus&&!right.ContainsFocus&&Command(key))return true;
    return base.ProcessCmdKey(ref m,key);
   }
  }

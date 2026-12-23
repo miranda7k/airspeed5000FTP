@@ -145,7 +145,7 @@ O check-in pelo AirSpeed da v0.6.0 foi removido: os AirSpeeds são caixas de gra
 
 ## v0.8.0 • Interplay, outra ISIS, enquadramento e conversão mais rápida
 
-- 237 verificações unitárias, 68 de API/MLSD e 17 de FTP. O nome do clipe é gravado e lido de volta em uma API simulada, e recusado em Somente leitura.
+- 239 verificações unitárias, 68 de API/MLSD e 17 de FTP. O nome do clipe é gravado e lido de volta em uma API simulada, e recusado em Somente leitura.
 - Interplay simulado por HTTP e mídia MXF OP-Atom gerada na hora: login, reserva, busca, master clip com quatro áudios separados, sequence com três cortes, reprodução, exportação e transferência completa. Uma resposta perdida no check-in não provoca repetição nem exclusão.
 - Conversão medida em Linux com 4 processadores: 60 s de 1080p60 H.264, de 40,1 s para 27,1 s; 60 s já no formato de saída, de 29,8 s para 0,9 s; 15 s de 4K HEVC praticamente igual. Áudio idêntico ao da versão anterior.
 

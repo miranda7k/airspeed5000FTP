@@ -34,15 +34,18 @@ class InterplaySmoke {
     case 4:foreach(TreeNode p in tree.Nodes[0].Nodes)if(p.Text=="Projects")foreach(TreeNode n in p.Nodes)if(n.Text=="Jornalismo")tree.SelectedNode=n;wait=10;stage++;break;
     case 5:check(Pick(list,"VT MATERIA 01"),"materiais da pasta na lista");stage++;break;
     case 6:if(!player.Ready)return;check(edit.Enabled&&Math.Abs(player.Total-56)<.2,"master clip aberto no player");player.Go(12);wait=25;stage++;break;
-    case 7:player.MarkIn();player.Go(20);player.MarkOut();player.Go(14);wait=25;stage++;break;
+    case 7:check(list.Columns[0].Text.Contains("▲"),"ordem visível no cabeçalho");player.MarkIn();player.Go(20);player.MarkOut();player.Go(14);wait=25;stage++;break;
     case 8:check(Math.Abs(player.From-12)<.05&&Math.Abs(player.To-20)<.1,"entrada e saída marcadas");Shot(form,Path.Combine(output,"1-material.png"));player.Toggle();stage++;break;
-    case 9:if(!player.Playing||player.Position<16)return;check(true,"reproduzindo a mídia da ISIS");Shot(form,Path.Combine(output,"2-tocando.png"));view.ExportTo(file);stage++;break;
+    case 9:if(!player.Playing||player.Position<16)return;check(true,"reproduzindo a mídia da ISIS");Shot(form,Path.Combine(output,"2-tocando.png"));modes.SelectedIndex=0;check(!player.Playing,"trocar de aba pausa");modes.SelectedIndex=2;view.ExportTo(file);stage++;break;
     case 10:if(view.Busy)return;check(File.Exists(file)&&tasks.Rows[0].Badge=="Concluída","trecho exportado: "+tasks.Rows[0].Badge+" "+tasks.Rows[0].Note);
      if(player.Playing)player.Toggle();player.Go(20);player.Toggle();from=player.Position;wait=5;stage++;break;
     case 11:check(player.Position<from,"depois da saída volta para a entrada");player.Stop();Pick(list,"SEQ SEM MIXDOWN");stage++;break;
-    case 12:if(((Label)Field(view,"title")).Text!="SEQ SEM MIXDOWN"||!player.Ready)return;check(((Label)Field(view,"facts")).Text.Contains("3 cortes"),"sequence com cortes aberta");player.Go(17);wait=25;stage++;break;
-    case 13:{Shot(form,Path.Combine(output,"3-sequence.png"));Pick(list,"VT MATERIA 01");List<MmIe.Core.Modelo.Asset> chosen=new List<MmIe.Core.Modelo.Asset>();chosen.Add((MmIe.Core.Modelo.Asset)list.SelectedItems[0].Tag);
-     view.TransferTo(chosen,isis,"MMCENTRAL",null,"");check(asked.Count==1&&asked[0].Contains("MMCENTRAL"),"transferência pede confirmação");stage++;break;}
+    case 12:if(((Label)Field(view,"title")).Text!="SEQ SEM MIXDOWN"||!player.Ready)return;check(((Label)Field(view,"facts")).Text.Contains("3 cortes"),"sequence com cortes aberta");player.Go(30);player.MarkOut();player.Go(40);player.MarkIn();check(Math.Abs(player.From-40)<.05&&player.To==player.Total,"entrada depois da saída libera a saída");player.Whole();player.Go(17);wait=25;stage++;break;
+    case 13:{Shot(form,Path.Combine(output,"3-sequence.png"));((TextBox)Field(view,"search")).Text="MATERIA";Call(view,"Search");stage=130;break;}
+    case 130:if(!((Label)Field(view,"place")).Text.StartsWith("Busca")||list.Items.Count==0)return;Shot(form,Path.Combine(output,"3b-busca.png"));Call(view,"Back");stage++;break;
+    case 131:if(!((Label)Field(view,"place")).Text.EndsWith("materiais")||((Label)Field(view,"place")).Text.StartsWith("Busca"))return;check(list.Items.Count==8,"volta da busca para a pasta");stage=132;break;
+    case 132:{Pick(list,"VT MATERIA 01");List<MmIe.Core.Modelo.Asset> chosen=new List<MmIe.Core.Modelo.Asset>();chosen.Add((MmIe.Core.Modelo.Asset)list.SelectedItems[0].Tag);
+     view.TransferTo(chosen,isis,"MMCENTRAL",null,"");check(asked.Count==1&&asked[0].Contains("MMCENTRAL"),"transferência pede confirmação");stage=14;break;}
     case 14:if(view.Busy)return;check(Directory.GetFiles(IsisTransfer.Target(isis,"MMCENTRAL")).Length==5&&tasks.Rows[1].Badge=="Concluída","mídia copiada para a outra ISIS: "+tasks.Rows[1].Note);wait=8;stage++;break;
     case 15:{Shot(form,Path.Combine(output,"4-transferida.png"));IsisDialog d=new IsisDialog(view.Options,1,(InterplaySession)Field(view,"session")){StartPosition=FormStartPosition.Manual,Location=Point.Empty,FormBorderStyle=FormBorderStyle.None,TopMost=true};timer.Stop();d.Show(form);d.Refresh();Application.DoEvents();timer.Start();
      check(!((Control)Field(d,"go")).Enabled,"gravar na outra ISIS começa bloqueado");Shot(d,Path.Combine(output,"5-destino.png"));d.Close();d.Dispose();

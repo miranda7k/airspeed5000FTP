@@ -57,7 +57,7 @@ Aba para consultar o Interplay, assistir ao material, exportar e copiar para out
 
 1. Na engrenagem, cadastre os **Servidores do Interplay**, um por linha: `nome; máquina; máquina reserva`. Ficam só neste computador, em `%LOCALAPPDATA%\AirSpeedFTP\interplay.xml`. A senha não é gravada. A reserva só é usada quando a primeira máquina não responde.
 2. Navegue pelas **Pastas** ou use **Buscar**, que procura no nome e no MOS. A lista pode ser salva em CSV.
-3. Selecione um master clip ou uma sequence. O player lê os arquivos originais direto da ISIS, então **este computador precisa abrir o caminho que o Interplay informa**. Se ele aparece com outra letra ou servidor, cadastre a troca em **Caminhos da ISIS**. Atalhos: Espaço, ←/→, I e O.
+3. Selecione um master clip ou uma sequence. O player lê os arquivos originais direto da ISIS, então **este computador precisa abrir o caminho que o Interplay informa**. Se ele aparece com outra letra ou servidor, cadastre a troca em **Caminhos da ISIS**. Atalhos: Espaço, ←/→, I e O, também com o foco na lista; Enter abre e Backspace sobe uma pasta. Esc no campo de busca volta para a pasta.
 4. **Montar e Publicar** leva o trecho para a timeline do AirSpeed aberto. **Exportar** grava MXF XDCAM HD422 50 ou MP4 720p, sem substituir arquivos.
 
 Sequences: só V1 e cortes secos. Com efeito, segunda trilha de vídeo ou buraco, faça o mixdown no Media Composer. Mídia offline não abre.
@@ -67,7 +67,7 @@ Sequences: só V1 e cortes secos. Com efeito, segunda trilha de vídeo ou buraco
 Copia a mídia original dos materiais escolhidos para `workspace\Avid MediaFiles\MXF\<pasta>` e, se pedido, registra o material no Interplay do destino, com o AAF atual da origem (`GetLatest` → `CheckInAAF`).
 
 - Gravar vem bloqueado, e a autorização vale só para aquela transferência.
-- Todos os arquivos precisam estar online. Espaço e nomes são conferidos antes; nada é substituído.
+- Todos os arquivos precisam estar online. Espaço e nomes são conferidos antes; nada é substituído. Se o mesmo arquivo já está no destino, com conteúdo idêntico, ele é aproveitado; se for diferente, a transferência para.
 - Cada arquivo é gravado com nome temporário, relido e comparado. Os nomes finais só aparecem quando todos passaram.
 - Cancelar antes disso remove só os temporários desta cópia. Depois que o check-in começa, nada é apagado nem repetido.
 - Cada transferência deixa um registro em `%LOCALAPPDATA%\AirSpeedFTP\isis`.

@@ -98,7 +98,11 @@ static class InterplayTests {
    IsisRecord done=make();long last=0,all=0;TransferControl go=new TransferControl{Progress=delegate(long d,long t){last=d;all=t;}};new IsisTransfer(go,null).Copy(done);
    check(Directory.GetFiles(target).Length==2&&Convert.ToBase64String(File.ReadAllBytes(Path.Combine(target,"V01.mxf")))==Convert.ToBase64String(File.ReadAllBytes(Path.Combine(src,"V01.mxf")))&&last==all&&done.Stage=="Mídia no destino","cópia conferida");
    check(File.Exists(Path.Combine(IsisTransfer.DirectoryPath,done.Id+".xml")),"registro da transferência");File.Delete(Path.Combine(IsisTransfer.DirectoryPath,done.Id+".xml"));
-   check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},"Já existe")&&Directory.GetFiles(target).Length==2,"nada é substituído no destino");
+DateTime stamp=File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"));IsisRecord again=make();new IsisTransfer(new TransferControl(),null).Copy(again);File.Delete(Path.Combine(IsisTransfer.DirectoryPath,again.Id+".xml"));
+   check(again.Files[0].State=="Já estava no destino"&&again.Stage=="Mídia no destino"&&File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"))==stamp,"repetir aproveita a cópia igual sem regravar");
+   byte[] other=File.ReadAllBytes(Path.Combine(target,"V01.mxf"));other[700000]^=1;File.WriteAllBytes(Path.Combine(target,"V01.mxf"),other);
+   check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},"arquivo diferente")&&File.ReadAllBytes(Path.Combine(target,"V01.mxf"))[700000]==other[700000]&&Directory.GetFiles(target).Length==2,"arquivo diferente no destino não é substituído");
+   File.WriteAllText(Path.Combine(target,"A01.mxf.part"),"x");check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},".part")&&File.Exists(Path.Combine(target,"A01.mxf.part")),"cópia de outro computador não é tocada");
    check(Throws<InvalidOperationException>(delegate{IsisTransfer.Files(c,FakeInterplay.Named(c,"ENTREVISTA OFFLINE"),delegate(string p){return p;},new TransferControl());},"não está online"),"material offline não é transferido");
   }finally{Directory.Delete(root,true);}
  }

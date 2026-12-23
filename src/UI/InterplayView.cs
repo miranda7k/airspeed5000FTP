@@ -54,7 +54,7 @@ namespace AirSpeed {
  class InterplayView:UserControl {
   sealed class Job {
    public readonly RowEntry Row=new RowEntry();public readonly TransferControl Token=new TransferControl();
-   public Action<Job> Work;public Func<string> Done;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;
+   public Action<Job> Work;public Func<string> Done,Left;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;
   }
   // Raised when there is something to edit; returns a message when it was not possible.
   public Func<List<SourceMedia>,string,string,int,int,string> Publish;
@@ -70,11 +70,11 @@ namespace AirSpeed {
   readonly ClipPlayer player=new ClipPlayer{Dock=DockStyle.Fill,Margin=new Padding(0)};readonly RowList tasks=new RowList{Dock=DockStyle.Fill,Empty="Exportações e transferências aparecem aqui."};
   readonly DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill};readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};
   FlatButton connect,searching,export,edit,transfer;ContextMenuStrip more;
-  InterplaySession session;Asset current;TransferControl loading;int reading;string sortKey="Name";bool sortDown;
+  InterplaySession session;Asset current;TransferControl loading;int reading;string sortKey="Name";bool sortDown,away;
   readonly List<Asset> assets=new List<Asset>();readonly System.Windows.Forms.Timer choose=new System.Windows.Forms.Timer{Interval=280};
   static readonly string[] Columns={"Name","Video ID","Duration","Media Status","Type","Tracks","Creation Date","Created By","Workspace"};
   static readonly string[] Titles={"Nome","MOS","Duração","Mídia","Tipo","Trilhas","Criado em","Criado por","Workspace"};
-  static readonly int[] Widths={220,96,92,70,96,96,130,92,100};
+  static readonly int[] Widths={186,108,88,62,84,96,130,92,100};
 
   static Label Text2(){return Theme.Keep(new Label{Dock=DockStyle.Fill,AutoEllipsis=true,ForeColor=Theme.Muted,BackColor=Color.Transparent,TextAlign=ContentAlignment.MiddleLeft,UseMnemonic=false,Margin=new Padding(0)});}
   static TableLayoutPanel Rows(params float[] heights){TableLayoutPanel t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=heights.Length,Margin=new Padding(0)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));foreach(float h in heights)t.RowStyles.Add(h>0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,100));return t;}
@@ -100,13 +100,13 @@ namespace AirSpeed {
    TableLayoutPanel middle=Rows(44,0,24);found.Controls.Add(middle);
    TableLayoutPanel find=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};find.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));find.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));find.RowStyles.Add(new RowStyle(SizeType.Percent,100));middle.Controls.Add(find,0,0);
    find.Controls.Add(search,0,0);searching=Ui.Button(null,"Buscar",Search,Tone.Info,Glyph.Play);searching.Icon=Glyph.None;find.Controls.Add(searching,1,0);
-   Ui.Tips.SetToolTip(search,"Procura no nome e no MOS, em todo o Interplay");search.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;searching.PerformClick();}};
+   Ui.Tips.SetToolTip(search,"Procura no nome e no MOS, em todo o Interplay. Esc volta para a pasta.");search.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;searching.PerformClick();}else if(e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;search.Text="";if(away)Back();}};
    middle.Controls.Add(list,0,1);list.Margin=new Padding(0);middle.Controls.Add(place,0,2);
-   for(int i=0;i<Columns.Length;i++)list.Columns.Add(Titles[i],Widths[i]);list.SmallImageList=new ImageList{ImageSize=new Size(1,24)};list.ShowItemToolTips=true;
+   for(int i=0;i<Columns.Length;i++)list.Columns.Add(Titles[i],Widths[i]);list.SmallImageList=Kinds();list.ShowItemToolTips=true;
    list.ColumnClick+=delegate(object s,ColumnClickEventArgs e){string key=Columns[e.Column];sortDown=key==sortKey&&!sortDown;sortKey=key;Render();};
    // Moving through the list with the arrows does not open every material on the way.
    choose.Tick+=delegate{choose.Stop();OpenSelected(false);};list.SelectedIndexChanged+=delegate{choose.Stop();if(list.SelectedItems.Count==1)choose.Start();Buttons();};
-   list.DoubleClick+=delegate{choose.Stop();if(list.SelectedItems.Count!=1)return;Asset a=(Asset)list.SelectedItems[0].Tag;if(a.Tipo==TipoAsset.Pasta)OpenFolder(a.Uri,FolderTree.NameOf(a));else OpenSelected(true);};
+   list.DoubleClick+=delegate{Enter2();};
 
    TableLayoutPanel side=Rows(0,176);side.Margin=new Padding(0);body.Controls.Add(side,2,0);
    Card view=new Card{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)};side.Controls.Add(view,0,0);
@@ -117,7 +117,9 @@ namespace AirSpeed {
    side.Controls.Add(lower,0,1);TabPage one=new TabPage("Tarefas"),two=new TabPage("Arquivos de mídia");lower.TabPages.Add(one);lower.TabPages.Add(two);one.Controls.Add(tasks);two.Controls.Add(media);
    media.Columns.Add("Trilha",48);media.Columns.Add("Estado",64);media.Columns.Add("Tamanho",76);media.Columns.Add("Arquivo",240);Ui.FillLast(media,200);media.ShowItemToolTips=true;
    tasks.Removed+=delegate(RowEntry r){Job j=(Job)r.Tag;if(j.Ended){tasks.Rows.Remove(r);tasks.Sync();}else{j.Token.Cancelled=true;if(!j.Running){j.Ended=true;tasks.Rows.Remove(r);tasks.Sync();}}};
-   tree.Read=Read;tree.Problem+=delegate(string t){state.Text=t;};tree.AfterSelect+=delegate(object s,TreeViewEventArgs e){if(e.Node.Tag is string&&(string)e.Node.Tag!="reading")OpenFolder((string)e.Node.Tag,e.Node.FullPath.Replace("\\"," › "));};
+   tree.Read=Read;tree.Problem+=delegate(string t){place.Text=t;};tree.AfterSelect+=delegate(object s,TreeViewEventArgs e){if(e.Node.Tag is string&&(string)e.Node.Tag!="reading")OpenFolder((string)e.Node.Tag,e.Node.FullPath.Replace("\\"," › "));};
+   // After a search, a click on the folder that is already selected brings its content back.
+   tree.NodeMouseClick+=delegate(object s,TreeNodeMouseClickEventArgs e){if(away&&e.Node==tree.SelectedNode)Back();};
    player.Failed+=delegate(string t){facts.ForeColor=Theme.WarningText;facts.Text="Reprodução: "+t;};
    clock.Tick+=delegate{Tick();};clock.Start();
    Disposed+=delegate{clock.Dispose();choose.Dispose();more.Dispose();if(loading!=null)loading.Cancelled=true;foreach(RowEntry r in tasks.Rows)((Job)r.Tag).Token.Cancelled=true;};
@@ -158,13 +160,41 @@ namespace AirSpeed {
 
   // ---- Folders, search and list ----------------------------------------------------------------
   void OpenFolder(string uri,string name){
-   if(session==null)return;int turn=++reading;InterplayClient c=session.Client;TreeNode node=tree.SelectedNode;place.Text="Lendo "+name+"…";
+   if(session==null)return;away=false;int turn=++reading;InterplayClient c=session.Client;TreeNode node=tree.SelectedNode;place.Text="Lendo "+name+"…";
    Read(delegate{return c.ListarPasta(uri);},delegate(IList<Asset> r,Exception e){if(turn!=reading)return;if(e!=null){assets.Clear();Render();place.Text=e.Message;return;}if(node!=null&&(node.Tag as string)==uri)tree.Folders(node,r);Fill(r,name);});
+  }
+  void Back(){if(tree.SelectedNode!=null)OpenFolder(tree.Uri,tree.SelectedNode.FullPath.Replace("\\"," › "));}
+  // Opens a folder, keeping the tree on it, or plays a material.
+  void Enter2(){
+   choose.Stop();if(list.SelectedItems.Count!=1)return;Asset a=(Asset)list.SelectedItems[0].Tag;if(a.Tipo!=TipoAsset.Pasta){OpenSelected(true);return;}
+   if(!away&&tree.SelectedNode!=null)foreach(TreeNode n in tree.SelectedNode.Nodes)if((n.Tag as string)==a.Uri){tree.SelectedNode=n;return;}
+   OpenFolder(a.Uri,FolderTree.NameOf(a));away=true;
+  }
+  // The list keeps the focus after a choice, so the player keys work from it too.
+  protected override bool ProcessCmdKey(ref Message m,Keys key){
+   if(list.Focused){
+    if(key==Keys.Enter){Enter2();return true;}
+    if(key==Keys.Back&&session!=null){if(away)Back();else if(tree.SelectedNode!=null&&tree.SelectedNode.Parent!=null)tree.SelectedNode=tree.SelectedNode.Parent;return true;}
+    if(list.SelectedItems.Count==1&&list.SelectedItems[0].Tag==current&&player.Command(key))return true;
+   }
+   return base.ProcessCmdKey(ref m,key);
+  }
+  static ImageList Kinds(){
+   ImageList l=new ImageList{ImageSize=new Size(18,24),ColorDepth=ColorDepth.Depth32Bit};
+   foreach(TipoAsset kind in new TipoAsset[]{TipoAsset.Pasta,TipoAsset.MasterClip,TipoAsset.Sequence}){
+    Bitmap b=new Bitmap(18,24);using(Graphics g=Graphics.FromImage(b)){
+     if(kind==TipoAsset.Pasta)Icons.Draw(g,Glyph.Folder,new RectangleF(1,4,15,15),Theme.AccentText);
+     else if(kind==TipoAsset.MasterClip)using(Pen p=new Pen(Theme.Muted,1.4f)){g.DrawRectangle(p,2,7,12,9);g.DrawLine(p,5,7,5,16);g.DrawLine(p,11,7,11,16);}
+     else using(Brush k=new SolidBrush(Theme.Muted)){g.FillRectangle(k,2,7,8,3);g.FillRectangle(k,6,11,8,3);g.FillRectangle(k,2,15,10,3);}
+    }
+    l.Images.Add(kind.ToString(),b);
+   }
+   return l;
   }
   void Search(){
    if(session==null)throw new InvalidOperationException("Conecte ao Interplay para buscar.");
-   string text=search.Text.Trim();if(text==""){if(tree.SelectedNode!=null)OpenFolder(tree.Uri,tree.SelectedNode.FullPath.Replace("\\"," › "));return;}
-   int turn=++reading;InterplayClient c=session.Client;place.Text="Buscando “"+text+"”…";string partial="";
+   string text=search.Text.Trim();if(text==""){Back();return;}
+   away=true;int turn=++reading;InterplayClient c=session.Client;place.Text="Buscando “"+text+"”…";string partial="";
    Read(delegate{return Find(c,text,500,delegate(string m){partial=m;});},delegate(IList<Asset> r,Exception e){if(turn!=reading)return;if(e!=null){place.Text=e.Message;return;}Fill(r,"Busca “"+text+"”"+(r.Count>=500?" • limite de 500 por campo, refine o texto":"")+partial);});
   }
   // Name and MOS, without repeating a material found by both.
@@ -186,7 +216,8 @@ namespace AirSpeed {
    IComparer<Asset> by=ColunasDaLista.Comparador(sortKey,sortDown);
    List<Asset> order=new List<Asset>(assets);order.Sort(delegate(Asset a,Asset b){bool x=a.Tipo==TipoAsset.Pasta,y=b.Tipo==TipoAsset.Pasta;return x!=y?(x?-1:1):by.Compare(a,b);});
    List<ListViewItem> items=new List<ListViewItem>();
-   foreach(Asset a in order){string[] cells=new string[Columns.Length];for(int i=0;i<cells.Length;i++)cells[i]=Cell(a,Columns[i]);items.Add(new ListViewItem(cells){Tag=a,ToolTipText=a.Caminho??"",ForeColor=a.Tipo==TipoAsset.Pasta||a.MediaStatus=="offline"?Theme.Muted:Theme.Text});}
+   foreach(Asset a in order){string[] cells=new string[Columns.Length];for(int i=0;i<cells.Length;i++)cells[i]=Cell(a,Columns[i]);items.Add(new ListViewItem(cells){Tag=a,ImageKey=a.Tipo.ToString(),ToolTipText=a.Caminho??"",ForeColor=a.Tipo==TipoAsset.Pasta||a.MediaStatus=="offline"?Theme.Muted:Theme.Text});}
+   for(int i=0;i<Columns.Length;i++)list.Columns[i].Text=Titles[i]+(Columns[i]==sortKey?sortDown?"  ▼":"  ▲":"");
    list.BeginUpdate();list.Items.Clear();list.Items.AddRange(items.ToArray());list.EndUpdate();Buttons();
   }
   void Buttons(){
@@ -222,13 +253,15 @@ namespace AirSpeed {
    else if(sources!=null&&sources.ComCortes)foreach(Peca p in sources.PecasDeVideo)media.Items.Add(new ListViewItem(new string[]{"V1","Online","",Local(p.Arquivo)}){ToolTipText=Local(p.Arquivo)});
    else if(sources!=null){media.Items.Add(new ListViewItem(new string[]{"V1","Online","",Local(sources.Video)}));int n=1;foreach(string x in sources.Audios)media.Items.Add(new ListViewItem(new string[]{"A"+n++,"Online","",Local(x)}));}
   }
+  // Another tab must not go on playing in the background.
+  public void Pause(){player.Pause();}
   void SendToEditor(){
    if(!player.Ready||current==null)return;player.Stop();string problem=Publish==null?"Abra a aba de um AirSpeed.":Publish(player.Selection(),FolderTree.NameOf(current),current.VideoId??"",player.Left2,player.Right2);
    if(!String.IsNullOrEmpty(problem))throw new InvalidOperationException(problem);
   }
 
   // ---- Tasks -----------------------------------------------------------------------------------
-  void Enqueue(string name,string sub,Action<Job> work,Func<string> done){Job j=new Job{Work=work,Done=done};j.Row.Tag=j;j.Row.Title=name;j.Row.Sub=sub;j.Row.Percent=0;j.Token.Progress=delegate(long d,long t){Interlocked.Exchange(ref j.All,Math.Max(1,t));Interlocked.Exchange(ref j.Now,d);};tasks.Rows.Add(j.Row);lower.SelectedIndex=0;Next();Tick();}
+  void Enqueue(string name,string sub,Action<Job> work,Func<string> done,Func<string> left=null){Job j=new Job{Work=work,Done=done,Left=left};j.Row.Tag=j;j.Row.Title=name;j.Row.Sub=sub;j.Row.Percent=0;j.Token.Progress=delegate(long d,long t){Interlocked.Exchange(ref j.All,Math.Max(1,t));Interlocked.Exchange(ref j.Now,d);};tasks.Rows.Add(j.Row);lower.SelectedIndex=0;Next();Tick();}
   // One at a time: conversions already use the whole processor, and two copies would share the same network.
   void Next(){
    foreach(RowEntry r in tasks.Rows)if(((Job)r.Tag).Running)return;
@@ -236,8 +269,7 @@ namespace AirSpeed {
     Work(delegate{j.Token.Check();j.Work(j);},delegate(Exception e){
      j.Running=false;j.Ended=true;if(IsDisposed)return;
      j.Row.Percent=-1;j.Row.BadgeColor=e==null?Theme.Go:e is OperationCanceledException?Theme.Muted:Theme.Danger;j.Row.Badge=e==null?"Concluída":e is OperationCanceledException?"Cancelada":"Falhou";
-     j.Row.Note=e==null?j.Done():e is OperationCanceledException?"":e.Message;j.Row.NoteColor=e==null?Theme.GoText:Theme.DangerText;Log.Write("Interplay • "+j.Row.Title+": "+j.Row.Badge+" "+j.Row.Note);tasks.Sync();
-     if(e!=null&&!(e is OperationCanceledException))state.Text=j.Row.Title+": "+e.Message;Next();
+     j.Row.Note=e==null?j.Done():(e is OperationCanceledException?"":e.Message)+(j.Left==null?"":j.Left());j.Row.NoteColor=e==null?Theme.GoText:Theme.DangerText;Log.Write("Interplay • "+j.Row.Title+": "+j.Row.Badge+" "+j.Row.Note);Ui.Tips.SetToolTip(tasks,e==null||e is OperationCanceledException?"":j.Row.Title+": "+j.Row.Note);tasks.Sync();Next();
     });return;}
   }
   void Tick(){bool any=false;foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;any=true;r.Percent=j.Running?Interlocked.Read(ref j.Now)*100.0/Interlocked.Read(ref j.All):0;r.Badge=j.Running?r.Percent.ToString("0")+"%":"Na fila";r.BadgeColor=Theme.Accent;r.Note=j.Token.Cancelled?"Cancelando":j.Note;r.NoteColor=null;}if(any)tasks.Sync();}
@@ -276,7 +308,9 @@ namespace AirSpeed {
      IsisTransfer t=new IsisTransfer(j.Token,delegate(string s){j.Note=s;});j.Note="Lendo os arquivos do material";
      record.Files=IsisTransfer.Files(from.Client,a,Local,j.Token);t.Copy(record);
      if(destination!=null){t.Register(record,from.Client,destination.Client);t.Online(record,destination.Client,300);}
-    },delegate{return record.Stage+(record.Detail==""?"":" • "+record.Detail)+" • "+record.Files.Count+" arquivos";});}
+    },delegate{return record.Stage+(record.Detail==""?"":" • "+record.Detail)+" • "+record.Files.Count+" arquivos";},
+    // A cancelled or refused transfer says whether the media stayed at the destination.
+    delegate{return record.Stage=="Mídia no destino"||record.Stage.StartsWith("Lendo AAF")||record.Stage.Contains("check-in")||record.Stage.Contains("Check-in")?" A mídia já copiada ficou no destino; repetir aproveita a cópia.":"";});}
   }
 
   // ---- Tools -----------------------------------------------------------------------------------

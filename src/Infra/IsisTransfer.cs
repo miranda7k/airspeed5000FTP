@@ -18,7 +18,8 @@ namespace AirSpeed {
  }
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
  // Experimental: made from the public Avid documentation and never run on a real pair of systems.
- // Rules: every source file must be online; nothing is replaced; files get their final name only after all were read back
+ // Rules: every source file must be online; nothing is replaced, and a file that is already there is accepted only when
+ // its content is the same, so a refused check-in can be tried again; files get their final name only after all were read back
  // and compared; nothing is deleted or repeated after the check-in starts.
  public sealed class IsisTransfer {
   public const string MediaFolder="Avid MediaFiles";
@@ -64,19 +65,21 @@ namespace AirSpeed {
    if(files.Count==0)throw new InvalidOperationException("O Interplay não informou nenhum arquivo de mídia deste material.");
    return files;
   }
+  const string There="Já estava no destino";
   // Free space, existing names and folder size, before anything is written. Returns warnings.
   public static List<string> Check(List<IsisFile> files,string target){
-   List<string> warnings=new List<string>();long need=0;foreach(IsisFile f in files)need+=f.Bytes;
+   List<string> warnings=new List<string>();long need=0;
+   foreach(IsisFile f in files)if(String.Equals(Path.GetDirectoryName(f.Source),target,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Origem e destino são a mesma pasta.");
+   foreach(IsisFile f in files){FileInfo old=new FileInfo(Path.Combine(target,f.Name));if(old.Exists&&old.Length!=f.Bytes)throw new IOException("Já existe no destino um arquivo diferente com o nome "+f.Name+". Nada foi substituído.");f.State=old.Exists?There:"Aguardando";if(!old.Exists)need+=f.Bytes;}
    string root=target;while(!Directory.Exists(root))root=Path.GetDirectoryName(root);
    for(DirectoryInfo d=new DirectoryInfo(root);d!=null;d=d.Parent)if((d.Attributes&FileAttributes.ReparsePoint)!=0&&d.Parent!=null)throw new InvalidOperationException("O destino passa por um atalho de pasta ("+d.FullName+"). Informe o caminho direto.");
    long free=Volumes.Free(root);
    if(free>=0&&free<need+(1L<<30))throw new IOException("Espaço insuficiente no destino: precisa de "+Gb(need)+" e há "+Gb(free)+".");
    if(free<0)warnings.Add("O espaço livre do destino não pôde ser lido.");
    if(Directory.Exists(target)){
-    foreach(IsisFile f in files)foreach(string name in new string[]{f.Name,f.Name+".part"})if(File.Exists(Path.Combine(target,name)))throw new IOException("Já existe "+name+" no destino. Nada será substituído; confira se o material já foi transferido.");
+    foreach(IsisFile f in files)if(File.Exists(Path.Combine(target,f.Name+".part")))throw new IOException("Há uma cópia interrompida ou em andamento no destino ("+f.Name+".part). Confira se nenhum outro computador está transferindo este material e apague esse arquivo.");
     int count=Directory.GetFiles(target,"*.mxf").Length;if(count+files.Count>5000)warnings.Add("A pasta do destino já tem "+count+" arquivos. Pastas muito cheias deixam o sistema Avid lento; use outra pasta.");
    }
-   foreach(IsisFile f in files)if(String.Equals(Path.GetDirectoryName(f.Source),target,StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Origem e destino são a mesma pasta.");
    return warnings;
   }
   static string Gb(long bytes){return (bytes/1073741824.0).ToString("0.##")+" GB";}
@@ -87,7 +90,12 @@ namespace AirSpeed {
    List<string> parts=new List<string>();
    try{
     byte[] block=new byte[DiskReader.Block];
+    foreach(IsisFile f in r.Files)if(f.State==There){
+     stage("Comparando "+f.Name);f.Hash=Hash(f.Source,block,ref done,total);
+     if(Hash(Path.Combine(r.Target,f.Name),block,ref done,total)!=f.Hash)throw new IOException("Já existe no destino um arquivo diferente com o nome "+f.Name+". Nada foi substituído.");
+    }
     foreach(IsisFile f in r.Files){
+     if(f.State==There)continue;
      stage("Copiando "+f.Name);string part=Path.Combine(r.Target,f.Name+".part");XxHash64 hash=new XxHash64();long size=0;
      using(FileStream input=new FileStream(f.Source,FileMode.Open,FileAccess.Read,FileShare.Read,1<<16,FileOptions.SequentialScan))
      using(FileStream output=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None,1<<16)){
@@ -99,9 +107,8 @@ namespace AirSpeed {
     }
     Stage(r,"Conferindo");
     foreach(IsisFile f in r.Files){
-     stage("Conferindo "+f.Name);XxHash64 hash=new XxHash64();
-     using(DiskReader reader=new DiskReader(Path.Combine(r.Target,f.Name+".part"))){int n;while((n=reader.Read(block))>0){token.Check();hash.Add(block,0,n);done+=n;Report(done,total);}}
-     if(hash.Hex!=f.Hash)throw new IOException(f.Name+": o arquivo gravado é diferente da origem.");
+     if(f.State==There)continue;stage("Conferindo "+f.Name);
+     if(Hash(Path.Combine(r.Target,f.Name+".part"),block,ref done,total)!=f.Hash)throw new IOException(f.Name+": o arquivo gravado é diferente da origem.");
      f.State="Conferido";
     }
     token.Check();
@@ -112,9 +119,10 @@ namespace AirSpeed {
    }
    Stage(r,"Publicando");
    // From here on files are visible to the Avid indexer: whatever happens, they stay.
-   foreach(IsisFile f in r.Files){File.Move(Path.Combine(r.Target,f.Name+".part"),Path.Combine(r.Target,f.Name));f.State="No destino";}
+   foreach(IsisFile f in r.Files){if(f.State==There)continue;File.Move(Path.Combine(r.Target,f.Name+".part"),Path.Combine(r.Target,f.Name));f.State="No destino";}
    Stage(r,"Mídia no destino");
   }
+  string Hash(string path,byte[] block,ref long done,long total){XxHash64 hash=new XxHash64();using(DiskReader reader=new DiskReader(path)){int n;while((n=reader.Read(block))>0){token.Check();hash.Add(block,0,n);done+=n;Report(done,total);}}return hash.Hex;}
   void Report(long done,long total){if(token.Progress!=null)token.Progress(done,Math.Max(1,total));}
 
   // Reads the current AAF at the source and sends it, unchanged, to a folder of the destination Interplay.
