@@ -58,7 +58,8 @@ jobs:
           Copy-Item FFmpeg-LICENSE.txt bin\Release\
           Copy-Item config.example.xml bin\Release\
           Copy-Item README.md bin\Release\
-          Compress-Archive -Path bin\Release\MMCentral.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml,bin\Release\FFmpeg-LICENSE.txt -DestinationPath MMCentral.zip
+          Copy-Item pyaaf2-LICENSE.txt bin\Release\
+          Compress-Archive -Path bin\Release\MMCentral.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml,bin\Release\FFmpeg-LICENSE.txt,bin\Release\pyaaf2-LICENSE.txt -DestinationPath MMCentral.zip
       - name: Render, join and preview with portable FFmpeg 4.4.1
         shell: pwsh
         run: |
@@ -71,6 +72,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Render/preview integration failed' }
           & .\bin\Release\MMCentral.Tests.exe interplay $env:THUMB_DECODER
           if ($LASTEXITCODE -ne 0) { throw 'Interplay integration failed' }
+      - name: Check-in, with the AAF read back by an independent library
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'checkin'
+          & .\bin\Release\MMCentral.Tests.exe checkin $env:THUMB_DECODER $d
+          if ($LASTEXITCODE -ne 0) { throw 'Check-in integration failed' }
+          python -m pip install pyaaf2==1.7.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python tests/fixtures/check_aaf.py $d
+          if ($LASTEXITCODE -ne 0) { throw 'AAF check failed' }
       - name: Larger desktop for screenshots
         continue-on-error: true
         shell: powershell
@@ -89,6 +100,8 @@ jobs:
         run: |
           & .\bin\Release\MMCentral.UiTests.exe interplay $env:THUMB_DECODER (Join-Path $PWD 'interplay-windows')
           if ($LASTEXITCODE -ne 0) { throw 'Interplay UI smoke failed' }
+          & .\bin\Release\MMCentral.UiTests.exe checkin $env:THUMB_DECODER (Join-Path $env:RUNNER_TEMP 'render\a video.mp4') (Join-Path $PWD 'checkin-windows')
+          if ($LASTEXITCODE -ne 0) { throw 'Check-in UI smoke failed' }
       - name: FTP and API integration with synthetic fixtures
         shell: pwsh
         run: |
@@ -146,6 +159,7 @@ jobs:
             montar*-windows.png
             interplay-windows/*.png
             ingest-windows/*.png
+            checkin-windows/*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

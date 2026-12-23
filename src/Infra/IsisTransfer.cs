@@ -14,6 +14,8 @@ namespace AirSpeed {
  // Written before each step, so what was done can always be reconstructed.
  public class IsisRecord {
   public string Id=Guid.NewGuid().ToString("N"),Name="",Mos="",SourceUri="",SourceServer="",Target="",Bin="",TargetServer="",Aaf="",RemoteUri="",Stage="Preparado",Detail="";
+  // Filled only for a check-in made from a video of this computer; Mob is the identifier of the master clip.
+  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Native {get{return Mob!="";}}
   public DateTime Started=DateTime.UtcNow;public List<IsisFile> Files=new List<IsisFile>();
  }
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
@@ -26,7 +28,7 @@ namespace AirSpeed {
   readonly TransferControl token;readonly Action<string> stage;
   public IsisTransfer(TransferControl token,Action<string> stage){this.token=token;this.stage=stage??delegate{};}
   public static string DirectoryPath {get{return Path.Combine(Path.GetDirectoryName(Settings.Location),"isis");}}
-  static void Save(IsisRecord r){
+  internal static void Save(IsisRecord r){
    Directory.CreateDirectory(DirectoryPath);string path=Path.Combine(DirectoryPath,r.Id+".xml"),temp=path+".tmp";
    using(Stream s=File.Create(temp))new XmlSerializer(typeof(IsisRecord)).Serialize(s,r);
    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
@@ -132,9 +134,16 @@ namespace AirSpeed {
    catch(WebException e){throw new IOException("A mídia já está no destino, mas o Interplay de origem não entregou o AAF do material ("+e.Message+"). O check-in não foi feito.");}
    token.Check();r.Aaf=Path.Combine(DirectoryPath,r.Id+".aaf");File.WriteAllBytes(r.Aaf,aaf);string hash=CheckInAaf.Preparar(r.Aaf);
    CheckInAaf sender=destination.CriarCheckIn();sender.ValidarDestino(r.Bin);destination.ListarPasta(r.Bin);token.Check();
+   Send(r,sender,hash,null);
+  }
+  public const string Refused="Check-in recusado",NotSent="Check-in não enviado",Uncertain="Check-in sem confirmação";
+  // One attempt. Only an answer that says no, or a connection that never opened, leaves the record free to be sent again.
+  internal void Send(IsisRecord r,CheckInAaf sender,string hash,string videoId){
    Stage(r,"Enviando check-in");
-   try{r.RemoteUri=sender.Executar(r.Aaf,r.Bin,hash,CancellationToken.None,null).Uri;}
-   catch(ResultadoIncertoException){Stage(r,"Check-in sem confirmação");throw;}
+   try{r.RemoteUri=sender.Executar(r.Aaf,r.Bin,hash,CancellationToken.None,null,videoId).Uri;}
+   catch(ResultadoIncertoException){Stage(r,Uncertain);throw;}
+   catch(InterplayException e){r.Detail=e.Message;Stage(r,Refused);throw;}
+   catch(ConexaoException e){r.Detail=e.Message;Stage(r,NotSent);throw;}
    Stage(r,"Check-in feito");
   }
   // The indexer of the destination takes a while to see new files. Read-only.
@@ -144,7 +153,7 @@ namespace AirSpeed {
     stage("Aguardando a mídia ficar online no destino");
     try{
      List<ArquivoDeMidia> files=new List<ArquivoDeMidia>(destination.ObterArquivos(r.RemoteUri));int online=0;foreach(ArquivoDeMidia f in files)if(f.Online)online++;
-     detail=online+" de "+files.Count+" arquivos online";if(files.Count>0&&online==files.Count){r.Detail=detail;Stage(r,"Online no destino");return true;}
+     detail=online+" de "+files.Count+" arquivos online";if(files.Count>0&&online==files.Count&&(!r.Native||files.Count>=r.Files.Count)){r.Detail=detail;Stage(r,"Online no destino");return true;}
     }catch(InterplayException e){detail=e.Message;}catch(ConexaoException e){detail=e.Message;}
     for(int i=0;i<50&&DateTime.UtcNow<end;i++){token.Check();Thread.Sleep(100);}
    }while(DateTime.UtcNow<end);

@@ -28,6 +28,13 @@ namespace MmIe.Core.Ingest
         readonly string workgroup;
         public CheckInAaf(IEnvioAaf envio, Credenciais cred, string workgroup, Action<string> validarPasta)
         { this.envio=envio; this.cred=cred; this.workgroup=workgroup; this.validarPasta=validarPasta; }
+        /// <summary>O que o servidor explicou, em uma linha. Sem isso, "OTHER ERROR" não diz o que corrigir.</summary>
+        internal static string Motivo(string mensagem,string detalhes)
+        {
+            string a=System.Text.RegularExpressions.Regex.Replace(mensagem??"","\\s+"," ").Trim(),b=System.Text.RegularExpressions.Regex.Replace(detalhes??"","\\s+"," ").Trim();
+            string t=a+(a!=""&&b!=""&&b!=a?" • ":"")+(b!=a?b:"");
+            return t==""?" Verifique permissões, pasta e AAF.":" "+(t.Length>600?t.Substring(0,600)+"…":t);
+        }
         public static string ResolverAaf(string caminho)
         {
             if (string.Equals(Path.GetExtension(caminho),".mxf",StringComparison.OrdinalIgnoreCase))
@@ -56,7 +63,7 @@ namespace MmIe.Core.Ingest
             if(string.IsNullOrWhiteSpace(destino)||!destino.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||destino.Contains("?")||destino.Contains("#")||destino.Contains("\\")||destino.Substring(prefix.Length).Split('/').Any(p=>p==".."||p=="."))
                 throw new InvalidOperationException("Informe a URI de uma pasta do workgroup conectado: "+prefix+"Projects/Entrada");
         }
-        public ResultadoCheckIn Executar(string arquivo,string destino,string hashEsperado,CancellationToken token,Action<int> progresso)
+        public ResultadoCheckIn Executar(string arquivo,string destino,string hashEsperado,CancellationToken token,Action<int> progresso,string videoId=null)
         {
             ValidarDestino(destino); token.ThrowIfCancellationRequested();validarPasta(destino);
             using(var f=new FileStream(ResolverAaf(arquivo),FileMode.Open,FileAccess.Read,FileShare.Read))
@@ -64,16 +71,18 @@ namespace MmIe.Core.Ingest
                 ValidarAssinatura(f);
                 if(Hash(f)!=hashEsperado)throw new InvalidOperationException("O AAF mudou depois de entrar na fila. Adicione o arquivo novamente.");
                 XNamespace n=EnvelopeSoap.NsAssets,xop="http://www.w3.org/2004/08/xop/include";
-                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",new XElement(xop+"Include",new XAttribute("href","cid:aaf@interplay-explorer"))),new XElement(n+"OverrideUserProp",false));
+                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",new XElement(xop+"Include",new XAttribute("href","cid:aaf@interplay-explorer"))));
+                if(!string.IsNullOrEmpty(videoId))body.Add(new XElement(n+"Attributes",new XElement(n+"Attribute",new XAttribute("Group","USER"),new XAttribute("Name","Video ID"),videoId)));
+                body.Add(new XElement(n+"OverrideUserProp",false));
                 string xml=envio.Enviar(EnvelopeSoap.Montar(EnvelopeSoap.NsAssets,cred,body),f,token,progresso);
                 RespostaSoap resp;
                 try { resp=RespostaSoap.Ler(xml); }
-                catch(InterplayException e){throw new InterplayException(e.Codigo,"O Interplay recusou a operação SOAP. Verifique conta, pasta e AAF ("+e.Codigo+").");}
+                catch(InterplayException e){throw new InterplayException(e.Codigo,"O Interplay recusou o check-in ("+e.Codigo+")."+Motivo(e.Message,e.Detalhes),e.Detalhes);}
                 catch(Exception){throw new ResultadoIncertoException();}
                 if(resp.Erros.Count>0)
                 {
-                    var e=resp.Erros[0];string message=e.Codigo=="8999014d"?"Conflito de versão. Revise a versão atual no Interplay antes de reenviar.":"Check-in recusado pelo Interplay ("+e.Codigo+"). Verifique permissões, pasta e AAF.";
-                    throw new InterplayException(e.Codigo,message);
+                    var e=resp.Erros[0];string message=e.Codigo=="8999014d"?"Conflito de versão. Revise a versão atual no Interplay antes de reenviar.":"O Interplay recusou o check-in ("+e.Codigo+")."+Motivo(e.Mensagem,e.Detalhes);
+                    throw new InterplayException(e.Codigo,message,e.Detalhes);
                 }
                 var uri=resp.Corpo.Elements().FirstOrDefault(e=>e.Name.LocalName=="InterplayURI");
                 if(resp.Corpo.Name.LocalName!="CheckInAAFResponse"||uri==null||!(uri.Value.StartsWith("interplay://"+workgroup+"?",StringComparison.OrdinalIgnoreCase)||uri.Value.StartsWith("interplay://"+workgroup+"/",StringComparison.OrdinalIgnoreCase)))throw new ResultadoIncertoException();
@@ -114,7 +123,7 @@ namespace MmIe.Core.Ingest
                 if(e.Response!=null)using(var response=(HttpWebResponse)e.Response)
                 {
                     try {string xml=Ler(response);var parsed=RespostaSoap.Ler(xml);if(parsed.Erros.Count>0)return xml;}
-                    catch(InterplayException fault){throw new InterplayException(fault.Codigo,"O Interplay recusou a operação SOAP ("+fault.Codigo+").");}
+                    catch(InterplayException fault){throw new InterplayException(fault.Codigo,"O Interplay recusou o check-in ("+fault.Codigo+")."+CheckInAaf.Motivo(fault.Message,fault.Detalhes),fault.Detalhes);}
                     catch(Exception){ /* HTTP body is not a usable SOAP response. Outcome below remains uncertain. */ }
                 }
                 if(started)throw new ResultadoIncertoException();

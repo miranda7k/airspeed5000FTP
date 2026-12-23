@@ -139,7 +139,7 @@ class Tests {
   }
   Console.WriteLine("Prévia aprovada");
  }
- static void Check(bool value,string message){count++;if(!value)throw new Exception(message);}
+ static void Check(bool value,string message){count++;if(!value)throw new Exception(message);if(Verbose)Console.WriteLine("ok "+message);}static bool Verbose;
  static FileEntry E(string name,long? size){return new FileEntry{Name=name,Size=size,Modified=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc)};}
  static int Integration(string folder){
   Profile p=new Profile();p.Host="127.0.0.1";p.Port=21210;p.User="anonymous";FtpClient ftp=new FtpClient(p);
@@ -201,7 +201,7 @@ class Tests {
   Console.WriteLine("FFmpeg e ffprobe embutidos: extraídos e executados");return 0;
  }
  static int Main(string[] args){try{
-  if(args.Length==2&&args[0]=="bundled")return BundledTest(args[1]);if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0){PublishChecks();IngestTests.Run(Check);InterplayTests.Run(Check);}if(args.Length==2&&args[0]=="interplay")return InterplayTests.Media(args[1],Check);
+  if(args.Length==2&&args[0]=="bundled")return BundledTest(args[1]);if(args.Length==5&&args[0]=="render")return RenderTest(args);if(args.Length>3&&args[0]=="montar")return Assemble(args);if(args.Length==0){PublishChecks();IngestTests.Run(Check);InterplayTests.Run(Check);CheckInTests.Run(Check);}if(args.Length>=2&&args[0]=="checkin"){Verbose=true;return CheckInTests.Media(args[1],args.Length>2?args[2]:null,Check);}if(args.Length==2&&args[0]=="interplay")return InterplayTests.Media(args[1],Check);
  if(args.Length==3&&args[0]=="thumbnail")return ThumbnailIntegration(args[1],args[2]);
  if(args.Length>0&&args[0]=="api")return ApiIntegration();
  if(args.Length>0)return Integration(args[0]);
