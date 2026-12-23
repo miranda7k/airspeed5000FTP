@@ -65,7 +65,10 @@ namespace AirSpeed {
    return Path.DirectorySeparatorChar=='/'?mapped.Replace('\\','/'):mapped;
   }
  }
+ // Where the check-in of each Interplay writes: an ISIS of one system must never be offered for another.
+ public class CheckInPlace {public string Server="",Root="",Folder="",Bin="";}
  public class InterplaySettings {
+  public List<CheckInPlace> Places=new List<CheckInPlace>();
   public List<InterplayServer> Servers=new List<InterplayServer>();public List<PathRule> Paths=new List<PathRule>();
   public string LastServer="",LastUser="",ExportFolder="",ExportFormat="mxf",TargetServer="",TargetRoot="",TargetFolder="",TargetBin="",CheckInRoot="",CheckInFolder="",CheckInBin="";
  }
@@ -99,32 +102,44 @@ namespace AirSpeed {
     Attach(m,sounds);result.Add(m);return result;
    }
    foreach(Cut c in Cuts(found)){
+    if(c.Video==null){
+     SourceMedia gap=new SourceMedia{Title=title,Path="",Black=true,Seconds=c.Frames*frame,Width=1920,Height=1080,Rate=30000/1001.0,AverageRate=30000/1001.0};
+     Attach(gap,Tracks(c,sound,path,frame,0));result.Add(gap);continue;
+    }
     SourceMedia m=Picture(read(c.Video.Arquivo),c.Video.Arquivo).Copy();m.Title=title;
     m.In=(c.Video.MarkIn+c.At-c.Video.Posicao)*frame;m.Out=Math.Min(m.Seconds,m.In+c.Frames*frame);
     if(m.In>=m.Seconds-frame/2)throw new InvalidDataException("O arquivo "+Path.GetFileName(m.Path)+" é mais curto do que a sequence informa.");
-    List<SoundFile> sounds=new List<SoundFile>();
-    foreach(Peca a in c.Sounds){List<int> t=sound(a.Arquivo);if(t.Count>0)sounds.Add(new SoundFile{Path=path(a.Arquivo),Tracks=new List<int>(t),Shift=(a.MarkIn+c.At-a.Posicao)*frame-m.In});}
-    Attach(m,sounds);result.Add(m);
+    Attach(m,Tracks(c,sound,path,frame,m.In));result.Add(m);
    }
    if(result.Count>1)for(int i=0;i<result.Count;i++)result[i].Title=title+" • "+(i+1);
    return result;
+  }
+  // One entry for each track, also where it is empty, so every channel keeps its number along the whole sequence.
+  static List<SoundFile> Tracks(Cut c,Func<string,List<int>> sound,Func<string,string> path,double frame,double start){
+   List<SoundFile> sounds=new List<SoundFile>();
+   foreach(Peca a in c.Sounds){
+    List<int> t=a==null?null:sound(a.Arquivo);
+    sounds.Add(t==null||t.Count==0?new SoundFile{Path="",Tracks=new List<int>{1}}:new SoundFile{Path=path(a.Arquivo),Tracks=new List<int>(t),Shift=(a.MarkIn+c.At-a.Posicao)*frame-start});
+   }
+   return sounds;
   }
   static SourceMedia Picture(Probe p,string name){if(p.Video==null)throw new InvalidDataException("O arquivo "+Path.GetFileName(name.Replace('\\','/'))+" não tem um vídeo que o FFmpeg reconheça.");return p.Video;}
   internal static void Attach(SourceMedia m,List<SoundFile> sounds){
    if(sounds.Count==0)return;m.Sounds=sounds;m.Tracks=new List<int>();m.Channels=0;m.AudioDelay=0;
    foreach(SoundFile s in sounds){m.Tracks.AddRange(s.Tracks);m.Channels+=s.Channels;}
   }
+  // Video is null where V1 is empty, and a sound is null where its track is.
   public sealed class Cut {public long At,Frames;public Peca Video;public List<Peca> Sounds=new List<Peca>();}
   // Stretches of a sequence where no track changes file.
   public static List<Cut> Cuts(FontesDeMidia found){
-   SortedDictionary<long,bool> edges=new SortedDictionary<long,bool>();long end=Montagem.Total(found.PecasDeVideo);
+   SortedDictionary<long,bool> edges=new SortedDictionary<long,bool>();long end=found.QuadrosDaSequence>0?found.QuadrosDaSequence:Montagem.Fim(found.PecasDeVideo);
    List<IList<Peca>> all=new List<IList<Peca>>(found.PecasDeAudio??new List<IList<Peca>>());all.Insert(0,found.PecasDeVideo);
-   foreach(IList<Peca> track in all)foreach(Peca p in track)edges[p.Posicao]=true;edges[end]=true;
+   foreach(IList<Peca> track in all)foreach(Peca p in track){edges[p.Posicao]=true;edges[p.Posicao+p.Quadros]=true;}edges[0]=true;edges[end]=true;
    List<long> at=new List<long>(edges.Keys);List<Cut> cuts=new List<Cut>();
    for(int i=0;i+1<at.Count;i++){
     if(at[i]>=end)break;Cut c=new Cut{At=at[i],Frames=Math.Min(end,at[i+1])-at[i]};
-    for(int t=0;t<all.Count;t++)foreach(Peca p in all[t])if(p.Posicao<=c.At&&c.At<p.Posicao+p.Quadros){if(t==0)c.Video=p;else c.Sounds.Add(p);break;}
-    if(c.Video!=null)cuts.Add(c);
+    for(int t=0;t<all.Count;t++){Peca at0=null;foreach(Peca p in all[t])if(p.Posicao<=c.At&&c.At<p.Posicao+p.Quadros){at0=p;break;}if(t==0)c.Video=at0;else c.Sounds.Add(at0);}
+    cuts.Add(c);
    }
    return cuts;
   }

@@ -57,20 +57,21 @@ namespace AirSpeed {
    public Action<Job> Work;public Func<string> Done,Left;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;
   }
   // Raised when there is something to edit; returns a message when it was not possible.
-  public Func<List<SourceMedia>,string,string,int,int,string> Publish;
+  // The last value says whether to go to the timeline or stay here to pick more.
+  public Func<List<SourceMedia>,string,string,int,int,bool,string> Publish;public event Action SessionChanged,ServersChanged;
   internal Func<string,ITransporteSoap> Transport=delegate(string host){return new TransporteHttp(host);};
   internal Func<string,bool> Confirm=delegate(string text){return Theme.Message(text,"Interplay",MessageBoxButtons.YesNo)==DialogResult.Yes;};
   internal Action<string> Tell=delegate(string text){Theme.Message(text,"Conexão com o Interplay",MessageBoxButtons.OK,MessageBoxIcon.Warning);};
-  internal InterplaySettings Options=IngestStore.Load<InterplaySettings>("interplay.xml");
+  internal InterplaySettings Options;
   internal bool Remember=true;internal Func<string> Decoder=delegate{return Thumbnails.Decoder(new Profile());};
-  readonly Diagnostico diagnostics=new Diagnostico(Path.Combine(Path.GetDirectoryName(Settings.Location),"interplay-diagnostico.txt"));
+  readonly Diagnostico diagnostics;
   readonly ComboBox server=new FlatCombo{Width=170,Margin=new Padding(4,7,12,0)};
   readonly TextBox user=new TextBox{Width=130,Margin=new Padding(4,8,12,0)},password=new TextBox{Width=130,UseSystemPasswordChar=true,Margin=new Padding(4,8,12,0)},search=new TextBox{Dock=DockStyle.Fill,Margin=new Padding(0,8,8,0)};
   readonly FolderTree tree=new FolderTree{Dock=DockStyle.Fill};readonly ListView list=Ui.List(),media=Ui.List();
   readonly Label state=Text2(),place=Text2(),title=new Label{Dock=DockStyle.Fill,AutoEllipsis=true,Font=new Font("Segoe UI Semibold",11),UseMnemonic=false,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0)},facts=Text2();
   readonly ClipPlayer player=new ClipPlayer{Dock=DockStyle.Fill,Margin=new Padding(0)};readonly RowList tasks=new RowList{Dock=DockStyle.Fill,Empty="Exportações e transferências aparecem aqui."};
   readonly DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill};readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};
-  FlatButton connect,searching,export,edit,transfer;ContextMenuStrip more;
+  FlatButton connect,searching,export,edit,collect,transfer;ContextMenuStrip more;
   internal InterplaySession Session {get{return session;}}
   internal Diagnostico Diagnostics {get{return diagnostics;}}
   InterplaySession session;Asset current;TransferControl loading;int reading;string sortKey="Name";bool sortDown,away;
@@ -85,7 +86,9 @@ namespace AirSpeed {
 
   public bool Busy {get{foreach(RowEntry r in tasks.Rows)if(!((Job)r.Tag).Ended)return true;return false;}}
 
-  public InterplayView(){
+  // Another connection works with the same servers, paths and preferences as the first one.
+  public InterplayView(Diagnostico log,InterplayView like){
+   diagnostics=log;if(like==null)Options=IngestStore.Load<InterplaySettings>("interplay.xml");else{Options=like.Options;Transport=like.Transport;Confirm=like.Confirm;Tell=like.Tell;Remember=like.Remember;Decoder=like.Decoder;}
    TableLayoutPanel page=Rows(48,0);page.Padding=new Padding(10,6,10,10);Controls.Add(page);
    TableLayoutPanel head=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));head.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.Controls.Add(head,0,0);
    FlowLayoutPanel login=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0)};head.Controls.Add(login,0,0);
@@ -97,9 +100,9 @@ namespace AirSpeed {
    Control tool=null;tool=Ui.Tool(gear,Glyph.Gear,"Servidores, caminhos e ferramentas",delegate{more.Show(tool,new Point(0,tool.Height));});tool.ContextMenuStrip=more;
    password.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;connect.PerformClick();}};
 
-   TableLayoutPanel body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Margin=new Padding(0)};body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,216));body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,470));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.Controls.Add(body,0,1);
-   Card folders=new Card{Title="Pastas",Dock=DockStyle.Fill,Margin=new Padding(0,0,8,0)};folders.Controls.Add(tree);body.Controls.Add(folders,0,0);
-   Card found=new Card{Title="Materiais",Dock=DockStyle.Fill,Margin=new Padding(0,0,8,0)};body.Controls.Add(found,1,0);
+   TableLayoutPanel body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=5,RowCount=1,Margin=new Padding(0)};foreach(float w in new float[]{210,Grip.Thick,0,Grip.Thick,466})body.ColumnStyles.Add(w>0?new ColumnStyle(SizeType.Absolute,w):new ColumnStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.Percent,100));page.Controls.Add(body,0,1);
+   Card folders=new Card{Title="Pastas",Dock=DockStyle.Fill,Margin=new Padding(0)};folders.Controls.Add(tree);body.Controls.Add(folders,0,0);
+   Card found=new Card{Title="Materiais",Dock=DockStyle.Fill,Margin=new Padding(0)};body.Controls.Add(found,2,0);
    TableLayoutPanel middle=Rows(44,0,24);found.Controls.Add(middle);
    TableLayoutPanel find=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0)};find.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));find.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));find.RowStyles.Add(new RowStyle(SizeType.Percent,100));middle.Controls.Add(find,0,0);
    find.Controls.Add(search,0,0);searching=Ui.Button(null,"Buscar",Search,Tone.Info,Glyph.Play);searching.Icon=Glyph.None;find.Controls.Add(searching,1,0);
@@ -111,13 +114,14 @@ namespace AirSpeed {
    choose.Tick+=delegate{choose.Stop();OpenSelected(false);};list.SelectedIndexChanged+=delegate{choose.Stop();if(list.SelectedItems.Count==1)choose.Start();Buttons();};
    list.DoubleClick+=delegate{Enter2();};
 
-   TableLayoutPanel side=Rows(0,176);side.Margin=new Padding(0);body.Controls.Add(side,2,0);
-   Card view=new Card{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,6)};side.Controls.Add(view,0,0);
+   TableLayoutPanel side=Rows(0,Grip.Thick,130);side.Margin=new Padding(0);body.Controls.Add(side,4,0);
+   Grip.Column(body,1,0,130,260,"interplay.pastas");Grip.Column(body,3,4,370,260,"interplay.player");Grip.Row(side,1,2,90,440,"interplay.tarefas");
+   Card view=new Card{Dock=DockStyle.Fill,Margin=new Padding(0)};side.Controls.Add(view,0,0);
    TableLayoutPanel v=Rows(24,20,0,44);view.Controls.Add(v);v.Controls.Add(title,0,0);v.Controls.Add(facts,0,1);v.Controls.Add(player,0,2);
    FlowLayoutPanel actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=new Padding(0),Padding=new Padding(0,4,0,0)};v.Controls.Add(actions,0,3);
-   edit=Ui.Button(actions,"Montar e Publicar",SendToEditor,Tone.Success,Glyph.Send);export=Ui.Button(actions,"Exportar…",Export,Tone.Info,Glyph.Download);transfer=Ui.Button(actions,"Outra ISIS…",Transfer,Tone.Secondary,Glyph.Upload);
-   Ui.Tips.SetToolTip(edit,"Coloca o trecho na timeline do AirSpeed aberto, lendo a mídia direto da ISIS");Ui.Tips.SetToolTip(export,"Grava o trecho em um arquivo MXF ou MP4");Ui.Tips.SetToolTip(transfer,"Copia a mídia original dos materiais selecionados para outro sistema");
-   side.Controls.Add(lower,0,1);TabPage one=new TabPage("Tarefas"),two=new TabPage("Arquivos de mídia");lower.TabPages.Add(one);lower.TabPages.Add(two);one.Controls.Add(tasks);two.Controls.Add(media);
+   collect=Ui.Button(actions,"Adicionar à timeline",Collect,Tone.Success,Glyph.Plus);edit=Ui.Button(actions,"Montar e Publicar",SendToEditor,Tone.Primary,Glyph.Send);export=Ui.Button(actions,"Exportar…",Export,Tone.Info,Glyph.Download);transfer=Ui.Button(actions,"Outra ISIS…",Transfer,Tone.Secondary,Glyph.Upload);
+   Ui.Tips.SetToolTip(collect,"Coloca o trecho no fim da timeline do AirSpeed aberto e continua aqui, para escolher mais, também de outro Interplay");Ui.Tips.SetToolTip(edit,"Coloca o trecho na timeline do AirSpeed aberto e vai para ela");Ui.Tips.SetToolTip(export,"Grava o trecho em um arquivo MXF ou MP4");Ui.Tips.SetToolTip(transfer,"Copia a mídia original dos materiais selecionados para outro sistema");Fluid.Wrap(actions,v,3);
+   side.Controls.Add(lower,0,2);TabPage one=new TabPage("Tarefas"),two=new TabPage("Arquivos de mídia");lower.TabPages.Add(one);lower.TabPages.Add(two);one.Controls.Add(tasks);two.Controls.Add(media);
    media.Columns.Add("Trilha",48);media.Columns.Add("Estado",64);media.Columns.Add("Tamanho",76);media.Columns.Add("Arquivo",240);Ui.FillLast(media,200);media.ShowItemToolTips=true;
    tasks.Removed+=delegate(RowEntry r){Job j=(Job)r.Tag;if(j.Ended){tasks.Rows.Remove(r);tasks.Sync();}else{j.Token.Cancelled=true;if(!j.Running){j.Ended=true;tasks.Rows.Remove(r);tasks.Sync();}}};
    tree.Read=Read;tree.Problem+=delegate(string t){place.Text=t;};tree.AfterSelect+=delegate(object s,TreeViewEventArgs e){if(e.Node.Tag is string&&(string)e.Node.Tag!="reading")OpenFolder((string)e.Node.Tag,e.Node.FullPath.Replace("\\"," › "));};
@@ -126,13 +130,18 @@ namespace AirSpeed {
    player.Failed+=delegate(string t){facts.ForeColor=Theme.WarningText;facts.Text="Reprodução: "+t;};
    clock.Tick+=delegate{Tick();};clock.Start();
    Disposed+=delegate{clock.Dispose();choose.Dispose();more.Dispose();if(loading!=null)loading.Cancelled=true;foreach(RowEntry r in tasks.Rows)((Job)r.Tag).Token.Cancelled=true;};
-   string bad=null;try{Options.Servers=InterplayServer.Merge(InterplayServer.Shared(AppDomain.CurrentDomain.BaseDirectory),Options.Servers);}catch(Exception e){bad=InterplayServer.SharedFile+": "+e.Message;Log.Write(bad);}
+   string bad=null;if(like==null)try{Options.Servers=InterplayServer.Merge(InterplayServer.Shared(AppDomain.CurrentDomain.BaseDirectory),Options.Servers);}catch(Exception e){bad=InterplayServer.SharedFile+": "+e.Message;Log.Write(bad);}
    user.Text=Options.LastUser;ShowServers();NothingOpen("Conecte ao Interplay e escolha um material.");
    if(bad!=null){state.ForeColor=Theme.WarningText;state.Text=bad;}else state.Text=Options.Servers.Count==0?"Cadastre os servidores na engrenagem, à direita.":"A senha não é gravada.";
   }
   void Safe(Action action){try{action();}catch(Exception e){Theme.Message(e.Message,"Interplay",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
   internal void SaveOptions(){if(!Remember)return;try{IngestStore.Save("interplay.xml",Options);}catch(IOException e){Log.Write("Opções do Interplay não salvas: "+e.Message);}}
-  internal void ShowServers(){server.Items.Clear();foreach(InterplayServer s in Options.Servers)server.Items.Add(s);server.SelectedIndex=server.Items.Count==0?-1:Math.Max(0,Options.Servers.FindIndex(delegate(InterplayServer s){return s.Name==Options.LastServer;}));}
+  internal void ShowServers(){
+   string name=server.SelectedItem==null?Options.LastServer:server.SelectedItem.ToString();server.Items.Clear();foreach(InterplayServer s in Options.Servers)server.Items.Add(s);
+   server.SelectedIndex=server.Items.Count==0?-1:Math.Max(0,Options.Servers.FindIndex(delegate(InterplayServer s){return s.Name==name;}));
+  }
+  // Picks the first server that is not open in another tab.
+  internal void Suggest(List<string> open){int i=Options.Servers.FindIndex(delegate(InterplayServer s){return !open.Contains(s.Name);});if(open.Count>0&&i>=0)server.SelectedIndex=i;}
   static BackgroundWorker Work(Action work,Action<Exception> done){BackgroundWorker w=new BackgroundWorker();w.DoWork+=delegate{work();};w.RunWorkerCompleted+=delegate(object s,RunWorkerCompletedEventArgs e){w.Dispose();done(e.Error);};w.RunWorkerAsync();return w;}
   BackgroundWorker Read(Func<IList<Asset>> work,Action<IList<Asset>,Exception> done){IList<Asset> r=null;return Work(delegate{r=work();},delegate(Exception e){if(!IsDisposed)done(r,e);});}
 
@@ -159,12 +168,12 @@ namespace AirSpeed {
      return;}
     session=made;Options.LastServer=s.Name;Options.LastUser=name;SaveOptions();server.Enabled=user.Enabled=password.Enabled=false;
     connect.Text="Desconectar";connect.Tone=Tone.Danger;connect.Icon=Glyph.Close;state.ForeColor=Theme.GoText;state.Text="Conectado • "+made.Client.Workgroup+(made.Host!=s.Host?" • pela reserva "+made.Host:"");
-    tree.Open(made.Client,made.Client.Workgroup);Buttons();
+    tree.Open(made.Client,made.Client.Workgroup);Buttons();if(SessionChanged!=null)SessionChanged();
    });
   }
   void Disconnect(){
    session=null;reading++;tree.Open(null,"");assets.Clear();Render();place.Text="";media.Items.Clear();NothingOpen("Conecte ao Interplay e escolha um material.");server.Enabled=user.Enabled=password.Enabled=true;
-   connect.Text="Conectar";connect.Tone=Tone.Success;connect.Icon=Glyph.Play;state.ForeColor=Theme.Muted;state.Text="Desconectado.";Buttons();
+   connect.Text="Conectar";connect.Tone=Tone.Success;connect.Icon=Glyph.Play;state.ForeColor=Theme.Muted;state.Text="Desconectado.";Buttons();if(SessionChanged!=null)SessionChanged();
   }
   void NothingOpen(string text){if(loading!=null)loading.Cancelled=true;loading=null;current=null;title.Text="Nenhum material aberto";facts.ForeColor=Theme.Muted;facts.Text="";player.Unload(text);Buttons();}
 
@@ -231,8 +240,8 @@ namespace AirSpeed {
    list.BeginUpdate();list.Items.Clear();list.Items.AddRange(items.ToArray());list.EndUpdate();Buttons();
   }
   void Buttons(){
-   if(edit==null||export==null||transfer==null)return;int n=0;foreach(ListViewItem i in list.SelectedItems)if(((Asset)i.Tag).Tipo!=TipoAsset.Pasta)n++;
-   edit.Enabled=export.Enabled=player.Ready;transfer.Enabled=session!=null&&n>0;searching.Enabled=session!=null;
+   if(edit==null||collect==null||export==null||transfer==null)return;int n=0;foreach(ListViewItem i in list.SelectedItems)if(((Asset)i.Tag).Tipo!=TipoAsset.Pasta)n++;
+   edit.Enabled=collect.Enabled=export.Enabled=player.Ready;transfer.Enabled=session!=null&&n>0;searching.Enabled=session!=null;
   }
 
   // ---- Material --------------------------------------------------------------------------------
@@ -252,7 +261,7 @@ namespace AirSpeed {
     if(e!=null){facts.ForeColor=Theme.WarningText;player.Unload(e.Message);Buttons();return;}
     MmIe.Core.Tempo.Timecode start=sources.Start;MmIe.Core.Tempo.TaxaDeQuadros rate=sources.Taxa;bool drop=sources.DropFrame;
     player.Clock=delegate(double t){return MmIe.Core.Tempo.Timecode.DeQuadros(start.Quadros+(long)Math.Round(t*rate.PorSegundo),rate,drop).ToString();};
-    player.Load2(tool,pieces,tone);if(pieces.Count>1)facts.Text+="   "+pieces.Count+" cortes";
+    player.Load2(tool,pieces,tone);int gaps=0;foreach(SourceMedia m in pieces)if(m.Black)gaps++;if(pieces.Count>1)facts.Text+="   "+pieces.Count+" cortes"+(gaps==0?"":gaps==1?" • 1 trecho vazio, em preto":" • "+gaps+" trechos vazios, em preto");
     if(warnings.Count>0){facts.ForeColor=Theme.WarningText;facts.Text=String.Join(" ",warnings.ToArray());}Ui.Tips.SetToolTip(facts,facts.Text);
     Buttons();if(playNow)player.Toggle();
    });
@@ -265,9 +274,12 @@ namespace AirSpeed {
   }
   // Another tab must not go on playing in the background.
   public void Pause(){player.Pause();}
-  void SendToEditor(){
-   if(!player.Ready||current==null)return;player.Stop();string problem=Publish==null?"Abra a aba de um AirSpeed.":Publish(player.Selection(),FolderTree.NameOf(current),current.VideoId??"",player.Left2,player.Right2);
-   if(!String.IsNullOrEmpty(problem))throw new InvalidOperationException(problem);
+  void SendToEditor(){Send(true);}
+  void Collect(){if(Send(false)){double t=player.To-player.From;state.ForeColor=Theme.GoText;state.Text="Na timeline: “"+FolderTree.NameOf(current)+"” • "+Timecode.Format(t)+". Escolha outro ou abra Montar e Publicar.";}}
+  bool Send(bool go){
+   if(!player.Ready||current==null||session==null)return false;player.Pause();List<SourceMedia> chosen=player.Selection();foreach(SourceMedia m in chosen)m.Origin="Interplay "+session.Server.Name;
+   string problem=Publish==null?"Abra a aba de um AirSpeed.":Publish(chosen,FolderTree.NameOf(current),current.VideoId??"",player.Left2,player.Right2,go);
+   if(!String.IsNullOrEmpty(problem))throw new InvalidOperationException(problem);return true;
   }
 
   // ---- Tasks -----------------------------------------------------------------------------------
@@ -291,7 +303,7 @@ namespace AirSpeed {
    if(File.Exists(output)||File.Exists(output+".part"))throw new IOException("Já existe um arquivo com este nome. Escolha outro.");
    RenderJob job=new RenderJob{Profile=PublishFiles.DefaultProfile(),VideoId="EXPORT",Left=player.Left2,Right=player.Right2,Inputs=player.Selection()};if(job.Inputs.Count==0)throw new InvalidOperationException("O trecho está vazio.");
    Enqueue(Path.GetFileName(output),Path.GetDirectoryName(output),delegate(Job j){
-    FfmpegRenderer r=new FfmpegRenderer(Decoder());r.Stage=delegate(string t){j.Note=t;};InterplayMedia.Export(r,job,output,ext==".mp4",j.Token);
+    FfmpegRenderer r=new FfmpegRenderer(Decoder()){Patient=true};r.Stage=delegate(string t){j.Note=t;};InterplayMedia.Export(r,job,output,ext==".mp4",j.Token);
    },delegate{return Timecode.Format(InterplayMedia.Length(job.Inputs))+" • "+Ui.Size(new FileInfo(output).Length);});
   }
   void Export(){
@@ -338,7 +350,7 @@ namespace AirSpeed {
    if(session!=null)throw new InvalidOperationException("Desconecte antes de alterar os servidores.");
    string text=InterplayServer.Text(Options.Servers);
    if(!Ask(this,"Servidores do Interplay","Um servidor por linha: nome; máquina; máquina reserva\n\nO nome é o do Interplay Engine. As máquinas são os lookups, que rodam o Interplay Web Services. A reserva é opcional.",ref text,delegate(string t){InterplayServer.Parse(t);}))return;
-   Options.Servers=InterplayServer.Parse(text);SaveOptions();ShowServers();state.ForeColor=Theme.Muted;state.Text=Options.Servers.Count+" servidor(es) cadastrado(s) neste computador.";
+   Options.Servers=InterplayServer.Parse(text);SaveOptions();ShowServers();if(ServersChanged!=null)ServersChanged();state.ForeColor=Theme.Muted;state.Text=Options.Servers.Count+" servidor(es) cadastrado(s) neste computador.";
   }
   void EditPaths(){
    string text=PathRule.Text(Options.Paths);
@@ -373,15 +385,15 @@ namespace AirSpeed {
   readonly ComboBox server=new FlatCombo();readonly FolderTree bins=new FolderTree{Dock=DockStyle.Fill,Enabled=false};readonly CheckBox register=new FlatCheck{Text="Registrar no Interplay do destino (check-in)",AutoSize=true},allow=new FlatCheck{Text="Autorizo gravar mídia nesta ISIS",AutoSize=true};
   readonly Label state=Theme.Keep(new Label{Dock=DockStyle.Fill,ForeColor=Theme.Muted,BackColor=Color.Transparent,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft});FlatButton enter,go;
   public Func<string,ITransporteSoap> Transport;public Diagnostico Log;public InterplaySession Destination;public string Bin="";
-  public string Root {get{return root.Text.Trim();}}
-  public string Folder {get{return folder.Text.Trim();}}
+  public string Root {get{return IsisTransfer.Split(root.Text,folder.Text)[0];}}
+  public string Folder {get{return IsisTransfer.Split(root.Text,folder.Text)[1];}}
   static Label Name2(string t){return Theme.Keep(new Label{Text=t,Dock=DockStyle.Fill,ForeColor=Theme.Muted,BackColor=Color.Transparent,TextAlign=ContentAlignment.MiddleLeft});}
   public IsisDialog(InterplaySettings options,int count,InterplaySession origin){
    this.options=options;Text="Transferir para outra ISIS • "+count+(count==1?" material":" materiais");ClientSize=new Size(600,560);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;FormBorderStyle=FormBorderStyle.FixedDialog;Font=new Font("Segoe UI",9);
    TableLayoutPanel t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=9,Padding=new Padding(16,12,16,4)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,124));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,116));
    foreach(int h in new int[]{36,36,40,34,34,34})t.RowStyles.Add(new RowStyle(SizeType.Absolute,h));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,30));t.RowStyles.Add(new RowStyle(SizeType.Absolute,34));Controls.Add(t);
    Action<int,string,Control> line=delegate(int row,string name,Control c){t.Controls.Add(Name2(name),0,row);c.Dock=DockStyle.Fill;c.Margin=new Padding(0,6,6,4);t.Controls.Add(c,1,row);};
-   line(0,"Workspace",root);line(1,"Pasta de mídia",folder);root.Text=options.TargetRoot;folder.Text=options.TargetFolder==""?"MMCENTRAL":options.TargetFolder;
+   line(0,"Workspace",root);line(1,"Pasta de mídia",folder);root.Text=options.TargetRoot;folder.Text=options.TargetFolder==""?IsisTransfer.DefaultFolder:options.TargetFolder;
    FlatButton browse=Ui.Button(null,"Escolher…",delegate{using(FolderBrowserDialog d=new FolderBrowserDialog{Description="Raiz do workspace na ISIS de destino"})if(d.ShowDialog(this)==DialogResult.OK)root.Text=d.SelectedPath;},Tone.Secondary,Glyph.Folder);t.Controls.Add(browse,2,0);
    Ui.Tips.SetToolTip(folder,"Criada dentro de Avid MediaFiles\\MXF. Use uma pasta só para o MM Central.");
    t.Controls.Add(register,0,2);t.SetColumnSpan(register,3);register.Margin=new Padding(0,10,0,0);

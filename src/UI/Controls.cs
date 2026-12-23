@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace AirSpeed {
@@ -243,7 +245,19 @@ namespace AirSpeed {
  }
 
  // ListView without flicker while rows update.
- class SmoothList:ListView {public SmoothList(){DoubleBuffered=true;}}
+ class SmoothList:ListView {
+  public SmoothList(){DoubleBuffered=true;}
+  // Windows draws column lines down the empty part of the list; only the rows matter here.
+  protected override void WndProc(ref Message m){
+   base.WndProc(ref m);if(m.Msg!=0x0F||View!=View.Details||IsDisposed||!IsHandleCreated||Path.DirectorySeparatorChar!='\\')return;
+   try{int top=0;if(Items.Count>0)top=GetItemRect(Items.Count-1).Bottom;else{Header h=new Header();if(GetClientRect(SendMessage(Handle,0x101F,IntPtr.Zero,IntPtr.Zero),ref h))top=h.Bottom;}
+    if(top<ClientSize.Height)using(Graphics g=Graphics.FromHwnd(Handle))using(Brush b=new SolidBrush(BackColor))g.FillRectangle(b,0,top,ClientSize.Width,ClientSize.Height-top);
+   }catch(ArgumentException){}catch(System.ComponentModel.Win32Exception){}
+  }
+  [StructLayout(LayoutKind.Sequential)]struct Header {public int Left,Top,Right,Bottom;}
+  [DllImport("user32.dll")]static extern bool GetClientRect(IntPtr window,ref Header area);
+  [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr window,int message,IntPtr a,IntPtr b);
+ }
  // One value along a line. Drag, arrows and wheel change it; a double click goes back to Default.
  class Slider:Control {
   double value,minimum,maximum,normal;bool held;readonly Ease hover=new Ease(.06);

@@ -159,3 +159,11 @@ Não validado: Interplay, ISIS e AirSpeed reais, `SetClipData` em equipamento e 
 - O FFmpeg sorteia só 32 bits para os identificadores do MXF. Com milhares de clipes, dois poderiam ficar iguais e o Interplay ligaria o clipe à mídia errada. O programa grava identificadores próprios e confere a troca.
 
 Não validado: CheckInAAF em Interplay real, gravação em ISIS, indexação, Media Composer, cartões P2 reais e Windows 7.
+
+## v0.10.0 • Vários Interplays, painéis ajustáveis e sequences com espaço vazio
+
+- Sequence com buraco no começo, no meio e no fim, e com um pedaço sem clipe: cortes conferidos quadro a quadro. Uma exportada em MXF teve o preto e o silêncio medidos no arquivo final, nos instantes esperados. Transição e segunda trilha continuam recusadas.
+- Teste de tela com dois Interplays simulados conectados juntos: o buraco reproduz sem parar, e material dos dois entra na mesma timeline. Fechar uma conexão não muda a outra nem a timeline.
+- Telas conferidas em 1280 × 820 e no mínimo de 1024 × 700.
+
+Não validado: como um Interplay real descreve o espaço vazio (faltando na lista ou como pedaço sem clipe; os dois casos são aceitos), duas conexões a sistemas reais e Windows 7.

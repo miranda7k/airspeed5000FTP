@@ -18,7 +18,7 @@ namespace AirSpeed {
   }
   static bool Terminal(QueueState state){return state==QueueState.Completed||state==QueueState.Failed||state==QueueState.Cancelled;}
   Control BuildQueue(){
-   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   TableLayoutPanel panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2};panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));panel.RowStyles.Add(new RowStyle(SizeType.Absolute,44));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
    FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill};panel.Controls.Add(bar);
    bar.Controls.Add(new Label{Text="Simultâneas neste AirSpeed",AutoSize=true,Padding=new Padding(0,10,0,0)});
    NumericUpDown parallel=new NumericUpDown{Minimum=1,Maximum=4,Value=Math.Max(1,Math.Min(4,Profile.ParallelTransfers)),Width=48,Margin=new Padding(3,8,8,3)};bar.Controls.Add(parallel);

@@ -8,7 +8,7 @@ namespace AirSpeed {
  partial class ServerView {
   readonly Timer automationTimer=new Timer();readonly ListView ruleList=Ui.List(),historyList=Ui.List(),diagnosticList=Ui.List();string lastRuleDiagnostic="";readonly Label automationStatus=new Label();readonly CheckBox monitor=new FlatCheck();DateTime nextPoll=DateTime.MinValue;
   Control BuildAutomation(){
-   TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(14),ColumnCount=1,RowCount=6};
+   TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(14),ColumnCount=1,RowCount=6};layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
    layout.RowStyles.Add(new RowStyle(SizeType.Absolute,58));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));layout.RowStyles.Add(new RowStyle(SizeType.Percent,45));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));layout.RowStyles.Add(new RowStyle(SizeType.Percent,55));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
    layout.Controls.Add(new Label{Text="REGRAS DE DOWNLOAD  /  "+Profile.Name+"  •  "+Profile.Host+"\nExclusivas deste AirSpeed. Para outro servidor, selecione a aba dele. Nenhuma regra é copiada.",Dock=DockStyle.Fill,AutoEllipsis=true});
    FlowLayoutPanel controls=new FlowLayoutPanel{Dock=DockStyle.Fill};layout.Controls.Add(controls);monitor.Text="Automação ativa neste servidor";monitor.AutoSize=true;monitor.Padding=new Padding(0,7,10,0);monitor.Checked=Profile.AutomationEnabled;controls.Controls.Add(monitor);
