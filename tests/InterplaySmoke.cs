@@ -73,7 +73,7 @@ class InterplaySmoke {
     case 27:{Shot(form,Path.Combine(output,"8-timeline-mista.png"));List<Grip> grips=new List<Grip>();Grips(form,grips);check(grips.Count>=9,"divisórias: "+grips.Count);
      foreach(Grip g in grips){int before=g.Wanted;g.Ask(before+60);if(g.Wanted<before)throw new Exception("divisória não obedece");g.Ask(before);}
      form.ClientSize=new Size(1024,700);wait=20;stage++;break;}
-    case 28:Shot(form,Path.Combine(output,"9-pequena-montar.png"));modes.SelectedIndex=2;wait=15;stage++;break;
+    case 28:check(modes.Width<=1024&&((Control)Field((ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0],"timeline")).Width<1000,"a tela encolhe junto com a janela: "+modes.Width);Shot(form,Path.Combine(output,"9-pequena-montar.png"));modes.SelectedIndex=2;wait=15;stage++;break;
     case 29:Shot(form,Path.Combine(output,"9-pequena-interplay.png"));check(((Control)Field(second,"list")).Width>=200&&((Control)Field(second,"player")).Width>=300,"painéis encolhem com a janela");modes.SelectedIndex=0;wait=15;stage++;break;
     case 30:Shot(form,Path.Combine(output,"9-pequena-ingest.png"));form.ClientSize=new Size(1280,820);modes.SelectedIndex=2;wait=10;stage++;break;
     case 31:{Call(hub,"CloseCurrent");check(hub.Views.Count==1&&hub.Current==view&&view.Session!=null&&((TimelineView)Field((ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0],"timeline")).Clips.Count==6,"fechar uma conexão não mexe na outra nem na timeline");

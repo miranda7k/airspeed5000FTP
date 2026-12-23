@@ -105,7 +105,8 @@ namespace AirSpeed {
   }
   static TableLayoutPanel Grid(int columns,int rows){
    TableLayoutPanel grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=columns,RowCount=rows,Margin=new Padding(0),Padding=new Padding(0)};
-   return grid;
+   // Without a style the column would take the width of its content and not shrink with the window.
+   if(columns==1)grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));return grid;
   }
   string Ffmpeg {get{return Thumbnails.Decoder(Profile);}}
 
