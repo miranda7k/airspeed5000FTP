@@ -21,6 +21,9 @@ namespace MmIe.Core.Export
         public IList<Peca> PecasDeVideo;
         public IList<IList<Peca>> PecasDeAudio;
 
+        /// <summary>Duração da sequence em quadros, até onde vai a trilha mais longa. Onde não há peça é preto ou silêncio.</summary>
+        public long QuadrosDaSequence;
+
         public bool ComCortes { get { return PecasDeVideo != null; } }
 
         public bool EXdcamHd50

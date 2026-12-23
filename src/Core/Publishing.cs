@@ -54,6 +54,8 @@ namespace AirSpeed {
  }
  // Audio kept in its own file, as Avid stores it: one MXF for the picture and one for each track.
  public class SoundFile {
+  // No file: an empty stretch of this track.
+  public bool Silent {get{return String.IsNullOrEmpty(Path);}}
   public string Path;
   // Seconds to add to the picture's time to find the same moment in this file.
   public double Shift;
@@ -65,6 +67,10 @@ namespace AirSpeed {
   public string Path;
   // Name shown to the user; empty means the file name.
   public string Title="";
+  // Empty stretch of a sequence: there is no picture file, black goes in its place.
+  public bool Black;
+  // Where it came from, shown to the user, as the name of an Interplay.
+  public string Origin="";
   public string Name {get{return String.IsNullOrEmpty(Title)?System.IO.Path.GetFileName(Path):Title;}}
   // Empty when the audio is inside Path.
   public List<SoundFile> Sounds=new List<SoundFile>();
@@ -100,6 +106,7 @@ namespace AirSpeed {
   public bool DoubleRate {get{return Interlaced||Rate>31;}}
   public List<string> Diagnosis(){
    List<string> notes=new List<string>();
+   if(Black){notes.Add("Espaço vazio da sequence: imagem preta"+(Sounds.Exists(delegate(SoundFile s){return !s.Silent;})?", com o áudio das trilhas.":" e silêncio."));return notes;}
    if(Variable)notes.Add("Cadência variável (VFR, típico de celular). Convertida para 29,97 quadros/s constantes, com áudio travado ao relógio do vídeo.");
    else if(Rate>31&&!Interlaced)notes.Add(RateLabel+": movimento preservado como campos reais 1080i.");
    else if(Math.Abs(Rate-30)<0.01)notes.Add("30 quadros/s exatos (iPhone): 1 quadro a cada 33 s é descartado para 29,97, sem deslocar o áudio.");
@@ -121,7 +128,7 @@ namespace AirSpeed {
   public string VideoId;
   public bool Test;
   public int Left,Right;
-  public const int MaxInputs=60;
+  public const int MaxInputs=240;
   public List<SourceMedia> Inputs=new List<SourceMedia>();
  }
 }

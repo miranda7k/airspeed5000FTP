@@ -83,6 +83,7 @@ namespace AirSpeed {
   }
   static string Channel(SourceMedia media,int firstSound,List<int> files,int channel){
    int file,track,position;Locate(media,channel,out file,out track,out position);
+   if(file>=0&&media.Sounds[file].Silent)track=position=0;
    return "["+(file<0?0:firstSound+files.IndexOf(file))+":a:"+track+"]pan=mono|c0=c"+position;
   }
   public List<Segment> Plan(RenderJob job){
@@ -128,10 +129,10 @@ namespace AirSpeed {
   }
   // Picture of one clip, starting `offset` seconds after its In point, and the backdrop when there is one.
   static string PictureInputs(SourceMedia m,Backdrop b,double offset,double length,string rate,string options){
-   return Time(m.In+offset,m.Path,length,options)+(b!=null?"-loop 1 -framerate "+rate+" -i "+Quote(b.ImagePath)+" ":"");
+   return (m.Black?"-f lavfi -i color=c=black:s=1920x1080:r="+FrameRate+":d="+Number(length+1)+" ":Time(m.In+offset,m.Path,length,options))+(b!=null?"-loop 1 -framerate "+rate+" -i "+Quote(b.ImagePath)+" ":"");
   }
   static string SoundInputs(SourceMedia m,List<int> files,double offset,double length){
-   string args="";foreach(int f in files)args+=Time(m.In+offset+m.Sounds[f].Shift,m.Sounds[f].Path,length,"");return args;
+   string args="";foreach(int f in files)args+=m.Sounds[f].Silent?"-f lavfi -t "+Number(length+1)+" -i anullsrc=r=48000:cl=mono ":Time(m.In+offset+m.Sounds[f].Shift,m.Sounds[f].Path,length,"");return args;
   }
   static bool Native(SourceMedia m,Backdrop b,OutputProfile p,bool field){
    return field&&b==null&&!m.Reframed&&!m.Hdr&&!m.Portrait&&m.Interlaced&&m.TopFirst&&!m.Variable&&Math.Abs(m.Rate-29.97)<0.02&&m.Width==p.Width&&m.Height==p.Height;
@@ -271,8 +272,8 @@ namespace AirSpeed {
   // Peaks follow the picture's time, also when the sound comes from another file.
   public static string Waveform(SourceMedia m){
    if(m.Sounds.Count==0)return "-nostdin -v error -i "+Quote(m.Path)+" -map 0:a:0 -ac 1 -ar 8000 -f s16le pipe:1";
-   double shift=m.Sounds[0].Shift;int delay=(int)Math.Round(-shift*1000);
-   return "-nostdin -v error "+(shift>0?"-ss "+Number(shift)+" ":"")+"-i "+Quote(m.Sounds[0].Path)+" -map 0:a:0 "+(delay>0?"-af adelay="+delay+":all=1 ":"")+"-ac 1 -ar 8000 -t "+Number(m.Seconds)+" -f s16le pipe:1";
+   SoundFile first=m.Sounds.Find(delegate(SoundFile s){return !s.Silent;});double shift=first.Shift;int delay=(int)Math.Round(-shift*1000);
+   return "-nostdin -v error "+(shift>0?"-ss "+Number(shift)+" ":"")+"-i "+Quote(first.Path)+" -map 0:a:0 "+(delay>0?"-af adelay="+delay+":all=1 ":"")+"-ac 1 -ar 8000 -t "+Number(m.Seconds)+" -f s16le pipe:1";
   }
   // A light copy for the web or messaging, made from a finished MXF.
   public static string Light(string source,string output){

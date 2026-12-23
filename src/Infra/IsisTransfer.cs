@@ -35,11 +35,20 @@ namespace AirSpeed {
   }
   void Stage(IsisRecord r,string name){r.Stage=name;Save(r);stage(name);}
 
+  public const string DefaultFolder="MMCentral";
+  // Accepts the whole path, as copied from Windows Explorer: {workspace, folder}. Without a folder in the path, the other field counts.
+  public static string[] Split(string root,string folder){
+   root=(root??"").Trim().Trim('"').Trim();folder=(folder??"").Trim();
+   Match m=Regex.Match(root,@"\A(.+?)[\\/]+"+MediaFolder+@"(?:[\\/]+MXF(?:[\\/]+([^\\/]+))?)?[\\/]*\z",RegexOptions.IgnoreCase);
+   // "Z:" alone means the current folder of the drive, not its root.
+   if(m.Success&&m.Groups[1].Value.EndsWith(":"))return new string[]{m.Groups[1].Value+"\\",m.Groups[2].Success?m.Groups[2].Value:folder};
+   return m.Success?new string[]{m.Groups[1].Value,m.Groups[2].Success?m.Groups[2].Value:folder}:new string[]{root,folder};
+  }
   // \\isis\workspace\Avid MediaFiles\MXF\folder. The workspace must exist; Avid's own folders are refused.
   public static string Target(string root,string folder){
    root=(root??"").Trim();folder=(folder??"").Trim();
    if(root==""||!Path.IsPathRooted(root)||!Directory.Exists(root))throw new DirectoryNotFoundException("O workspace de destino não existe ou não está acessível: "+root);
-   root=Path.GetFullPath(root).TrimEnd('\\','/');
+   root=Path.GetFullPath(root).TrimEnd('\\','/');if(root.EndsWith(":"))root+="\\";
    if(Regex.IsMatch(root,@"[\\/]"+MediaFolder+@"([\\/]|\z)",RegexOptions.IgnoreCase))throw new ArgumentException("Informe a raiz do workspace, sem a pasta Avid MediaFiles.");
    foreach(string part in root.Split('\\','/'))if(Array.Exists(new string[]{"_Master","_Database","_Import","_CheckIn","_Handover","_PropertyStore"},delegate(string x){return String.Equals(x,part,StringComparison.OrdinalIgnoreCase);}))throw new ArgumentException("Esta pasta é interna do Interplay Engine.");
    if(!Regex.IsMatch(folder,@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,39}\z")||folder.EndsWith(".")||Regex.IsMatch(folder,"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])([.]|$)",RegexOptions.IgnoreCase))throw new ArgumentException("Pasta de mídia: até 40 letras sem acento, números, ponto, _ ou -.");

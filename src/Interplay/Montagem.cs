@@ -29,6 +29,14 @@ namespace MmIe.Core.Export
             return r;
         }
 
+        /// <summary>Quadro em que a trilha termina, contando os espaços vazios do meio.</summary>
+        public static long Fim(IList<Peca> pecas)
+        {
+            long f = 0;
+            foreach (var p in pecas) f = Math.Max(f, p.Posicao + p.Quadros);
+            return f;
+        }
+
         /// <summary>Total de quadros de uma trilha contígua.</summary>
         public static long Total(IList<Peca> pecas)
         {

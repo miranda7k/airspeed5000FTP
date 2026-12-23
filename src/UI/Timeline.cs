@@ -240,6 +240,7 @@ namespace AirSpeed {
     using(Brush fill=new SolidBrush(Ink.Mix(Theme.Raised,Theme.RaisedHover,h)))g.FillPath(fill,path);
     Region old=g.Clip;g.SetClip(path,CombineMode.Intersect);
     // Filmstrip: each tile shows the source frame nearest its position.
+    if(m.Black)g.FillRectangle(Brushes.Black,b);
     if(clip.Thumbs.Count>0){
      float tile=VideoLane*16f/9;
      for(float x=b.Left;x<b.Right;x+=tile){
@@ -293,7 +294,7 @@ namespace AirSpeed {
    }
   }
   static List<string> Badges(SourceMedia m){
-   List<string> list=new List<string>{m.RateLabel};
+   List<string> list=new List<string>{m.Black?"Vazio":m.RateLabel};if(m.Black)return list;
    if(m.Portrait)list.Add("Retrato");
    if(m.Hdr)list.Add("HDR");
    if(m.Channels==0)list.Add("Sem áudio");

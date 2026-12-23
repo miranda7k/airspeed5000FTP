@@ -12,6 +12,7 @@ namespace MmIe.Core.Export
     public sealed class ResolvedorDeFontes : IResolvedorDeFontes
     {
         private const int MaximoDeAudios = 8;
+        private const long SobraDeAudio = 15;
         private readonly InterplayClient _cliente;
         private readonly object _trava = new object();
         private List<string> _ultimosAvisos = new List<string>();
@@ -66,7 +67,7 @@ namespace MmIe.Core.Export
 
         /// <summary>
         /// Sequence simples: V1 e trilhas de áudio, só cortes secos (mixdown com 1 corte
-        /// era recusado). Recusa segunda trilha de vídeo, buraco e sobreposição (transição/efeito).
+        /// era recusado). Buraco vira preto ou silêncio. Recusa segunda trilha de vídeo e sobreposição (transição/efeito).
         /// Uma peça inteira por trilha (o mixdown puro) segue o caminho simples: XDCAM sem recomprimir.
         /// </summary>
         private FontesDeMidia DeSequence(Asset asset, IList<string> avisos)
@@ -81,6 +82,15 @@ namespace MmIe.Core.Export
                 if (!porTrilha.TryGetValue(t, out l)) porTrilha[t] = l = new List<Segmento>();
                 l.Add(s);
             }
+            // Um pedaço sem clipe não tem mídia para ler: fica vazio como um buraco, e o usuário é avisado porque pode ser um título.
+            int semClipe = 0;
+            long fimDosVazios = 0;
+            foreach (var l in porTrilha.Values)
+                foreach (var s in l.Where(x => SemClipe(x) && x.Duracao > 0))
+                {
+                    semClipe++;
+                    fimDosVazios = Math.Max(fimDosVazios, s.PosicaoNaComposicao + s.Duracao);
+                }
             var trilhasDeVideo = porTrilha.Keys.Where(k => k.StartsWith("V", StringComparison.Ordinal)).ToList();
             if (trilhasDeVideo.Count == 0)
                 throw new ExportRecusadoException("A sequence não tem vídeo.");
@@ -91,7 +101,6 @@ namespace MmIe.Core.Export
             var cache = new Dictionary<string, IList<ArquivoDeMidia>>();
             Func<Segmento, IList<ArquivoDeMidia>> arquivosDe = delegate (Segmento s)
             {
-                if (s.Clipe == null || string.IsNullOrEmpty(s.Clipe.Uri)) throw new ExportRecusadoException("A sequence tem um segmento sem clipe.");
                 IList<ArquivoDeMidia> l;
                 if (!cache.TryGetValue(s.Clipe.Uri, out l)) cache[s.Clipe.Uri] = l = _cliente.ObterArquivos(s.Clipe.Uri);
                 return l;
@@ -99,6 +108,7 @@ namespace MmIe.Core.Export
 
             // V1
             var segV = Ordenar(porTrilha["V1"], "V1");
+            if (segV.Count == 0) throw new ExportRecusadoException("A sequence não tem vídeo.");
             ArquivoDeMidia primeiroVideo = null;
             var pecasV = new List<Peca>();
             foreach (var s in segV)
@@ -109,7 +119,10 @@ namespace MmIe.Core.Export
                 if (primeiroVideo == null) primeiroVideo = v;
                 pecasV.Add(new Peca { Arquivo = CaminhoDeRede.ParaWindows(v.Caminho), MarkIn = s.MarkIn, Quadros = s.Duracao, Posicao = s.PosicaoNaComposicao });
             }
-            long totalV = Montagem.Total(pecasV);
+            long fimV = Montagem.Fim(pecasV), fim = Math.Max(fimV, fimDosVazios);
+            if (semClipe > 0)
+                avisos.Add(semClipe == 1 ? "Um trecho da sequence está sem clipe (vazio, título ou gerador) e fica em preto ou silêncio."
+                    : semClipe + " trechos da sequence estão sem clipe (vazios, títulos ou geradores) e ficam em preto ou silêncio.");
 
             // áudios, na ordem A1, A2...
             var pecasA = new List<IList<Peca>>();
@@ -119,53 +132,63 @@ namespace MmIe.Core.Export
                 var segA = Ordenar(porTrilha[t], t);
                 var pecas = new List<Peca>();
                 ArquivoDeMidia primeiro = null;
-                bool falhou = false;
+                int faltando = 0;
+                if (segA.Count == 0) { pecasA.Add(pecas); continue; } // trilha vazia: o canal continua no lugar, em silêncio
                 foreach (var s in segA)
                 {
                     var a = arquivosDe(s).FirstOrDefault(f => f.Trilha == s.Trilha && EAudio(f));
-                    if (a == null || !a.Online || string.IsNullOrEmpty(a.Caminho)) { falhou = true; break; }
+                    if (a == null || !a.Online || string.IsNullOrEmpty(a.Caminho)) { faltando++; continue; }
                     if (primeiro == null) primeiro = a;
                     pecas.Add(new Peca { Arquivo = CaminhoDeRede.ParaWindows(a.Caminho), MarkIn = s.MarkIn, Quadros = s.Duracao, Posicao = s.PosicaoNaComposicao });
                 }
-                if (falhou)
+                if (primeiro == null)
                 {
                     avisos.Add("Áudio " + t + " offline ou não encontrado: ignorado; os canais seguintes andam uma posição.");
                     continue;
                 }
-                if (Montagem.Total(pecas) < totalV)
-                    throw new ExportRecusadoException("A trilha " + t + " é mais curta que o vídeo (" + Montagem.Total(pecas) + " de " + totalV
-                        + " quadros). Estenda o áudio ou faça o mixdown.");
+                if (faltando > 0) avisos.Add("Áudio " + t + ": " + (faltando == 1 ? "um trecho" : faltando + " trechos") + " offline ou sem arquivo, em silêncio.");
+                // Uma sobra de poucos quadros no fim do áudio não vira preto no ar: vale o fim do vídeo.
+                if (Montagem.Fim(pecas) >= fimV + SobraDeAudio) fim = Math.Max(fim, Montagem.Fim(pecas));
                 pecasA.Add(pecas);
                 audiosSimples.Add(primeiro);
             }
 
             var fontes = Montar(asset, primeiroVideo, audiosSimples, avisos);
-            bool simples = pecasV.Count == 1 && pecasV[0].MarkIn == 0 && pecasA.All(l => l.Count == 1 && l[0].MarkIn == 0);
+            bool simples = fim == fimV && Inteira(pecasV, fimV) && pecasA.All(l => Inteira(l, fimV));
             if (!simples)
             {
+                fontes.QuadrosDaSequence = fim;
                 fontes.PecasDeVideo = pecasV;
                 fontes.PecasDeAudio = pecasA.Take(MaximoDeAudios).ToList();
             }
             return fontes;
         }
 
-        /// <summary>Ordena pela posição e exige pedaços colados: começa no 0, sem buraco e sem sobreposição.</summary>
+        /// <summary>Uma peça só, desde o começo do arquivo e da sequence, sem faltar nada até o fim do vídeo.</summary>
+        private static bool Inteira(IList<Peca> l, long fim)
+        {
+            return l.Count == 1 && l[0].MarkIn == 0 && l[0].Posicao == 0 && l[0].Quadros >= fim;
+        }
+
+        /// <summary>Ordena pela posição. Espaço vazio é aceito e vira preto ou silêncio; sobreposição (transição ou efeito) é recusada.</summary>
         private static List<Segmento> Ordenar(List<Segmento> segs, string trilha)
         {
             var l = segs.OrderBy(s => s.PosicaoNaComposicao).ToList();
             long esperado = 0;
             foreach (var s in l)
             {
-                if (s.Duracao <= 0) continue;
-                if (s.PosicaoNaComposicao > esperado)
-                    throw new ExportRecusadoException("A trilha " + trilha + " tem um espaço vazio no quadro " + esperado
-                        + ". Só dá para exportar sequence sem buracos; preencha ou faça o mixdown.");
+                if (s.Duracao <= 0 || SemClipe(s)) continue;
                 if (s.PosicaoNaComposicao < esperado)
                     throw new ExportRecusadoException("A trilha " + trilha + " tem pedaços sobrepostos no quadro " + s.PosicaoNaComposicao
                         + " (transição ou efeito). Só dá para exportar cortes secos; faça o mixdown.");
                 esperado = s.PosicaoNaComposicao + s.Duracao;
             }
-            return l.Where(s => s.Duracao > 0).ToList();
+            return l.Where(s => s.Duracao > 0 && !SemClipe(s)).ToList();
+        }
+
+        private static bool SemClipe(Segmento s)
+        {
+            return s.Clipe == null || string.IsNullOrEmpty(s.Clipe.Uri);
         }
 
         private static string NomeDe(Segmento s)

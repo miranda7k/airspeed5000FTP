@@ -31,6 +31,21 @@ static class FakeInterplay {
  public static InterplayClient Client(){return InterplayClient.Entrar(new TransporteMock(Folder),new Credenciais("teste","teste"),new Diagnostico(Path.Combine(Path.GetTempPath(),"interplay-teste.txt")));}
  public static Asset Named(InterplayClient c,string name){foreach(Asset a in c.ListarPasta(c.Caminho("Projects/Jornalismo")))if(a.Nome==name)return a;throw new Exception("sem "+name);}
 }
+// The sequence of the fixtures changed on the way, to leave holes in it.
+sealed class ChangedSequence:ITransporteSoap {
+ readonly TransporteMock mock=new TransporteMock(FakeInterplay.Folder);readonly Action<List<XElement>> change;
+ public ChangedSequence(Action<List<XElement>> change){this.change=change;}
+ public string Enviar(string service,string operation,string envelope){
+  string reply=mock.Enviar(service,operation,envelope);if(operation!="GetSegmentsFromComposition")return reply;
+  XDocument d=XDocument.Parse(reply);List<XElement> all=new List<XElement>();foreach(XElement e in d.Descendants())if(e.Name.LocalName=="Segment")all.Add(e);change(all);return d.ToString();
+ }
+ public static void Set(XElement segment,string name,long value){foreach(XElement e in segment.Elements())if(e.Name.LocalName==name){e.Value=value.ToString();return;}throw new Exception("sem "+name);}
+ public static void Text(XElement segment,string name,string value){foreach(XElement e in segment.Elements())if(e.Name.LocalName==name)e.Value=value;}
+ public static InterplayClient Client(Action<List<XElement>> change){return InterplayClient.Entrar(new ChangedSequence(change),new Credenciais("teste","teste"),new Diagnostico(null));}
+ public static FontesDeMidia Sources(Action<List<XElement>> change){InterplayClient c=Client(change);return new ResolvedorDeFontes(c).Resolver(FakeInterplay.Named(c,"SEQ SEM MIXDOWN"));}
+ // Black from 750 to 1050; A1 ends at 900 and the last 449 frames are silent.
+ public static readonly Action<List<XElement>> Middle=delegate(List<XElement> s){Set(s[1],"SegmentDuration",300);Set(s[3],"SegmentDuration",900);};
+}
 // The same answers over HTTP, plus the two calls that carry an AAF.
 sealed class FakeInterplayServer:IDisposable {
  readonly HttpListener http=new HttpListener();readonly TransporteMock mock=new TransporteMock(FakeInterplay.Folder);
@@ -87,6 +102,14 @@ static class InterplayTests {
   Asset sequence=FakeInterplay.Named(c,"SEQ SEM MIXDOWN");
   List<InterplayMedia.Cut> cuts=InterplayMedia.Cuts(new ResolvedorDeFontes(c).Resolver(sequence));
   check(cuts.Count==3&&cuts[0].Frames==450&&cuts[1].Frames==600&&cuts[2].Frames==299&&cuts[1].Video.MarkIn==9000&&cuts[1].Sounds.Count==1&&cuts[1].Sounds[0].Posicao==0,"cortes da sequence");
+  Func<FontesDeMidia,string> shape=delegate(FontesDeMidia f){string x="";foreach(InterplayMedia.Cut k in InterplayMedia.Cuts(f))x+=(x==""?"":" ")+k.At+"+"+k.Frames+(k.Video==null?"-":"V")+(k.Sounds.TrueForAll(delegate(Peca p){return p==null;})?"-":"A");return x;};
+  FontesDeMidia hole=ChangedSequence.Sources(ChangedSequence.Middle);
+  check(shape(hole)=="0+450VA 450+300VA 750+150-A 900+150-- 1050+299V-"&&hole.Avisos.Count==0,"buraco no meio vira preto e silêncio: "+shape(hole));
+  check(shape(ChangedSequence.Sources(delegate(List<XElement> s){ChangedSequence.Set(s[0],"CompositionPosition",100);ChangedSequence.Set(s[0],"SegmentDuration",350);}))=="0+100-A 100+350VA 450+600VA 1050+299VA","buraco no começo");
+  check(shape(ChangedSequence.Sources(delegate(List<XElement> s){ChangedSequence.Set(s[3],"SegmentDuration",1449);})).EndsWith("1050+299VA 1349+100-A")&&shape(ChangedSequence.Sources(delegate(List<XElement> s){ChangedSequence.Set(s[3],"SegmentDuration",1355);})).EndsWith("1050+299VA"),"áudio além do vídeo, sem preto por causa de uma sobra");
+  FontesDeMidia blank=ChangedSequence.Sources(delegate(List<XElement> s){foreach(XElement e in new List<XElement>(s[1].Elements()))if(e.Name.LocalName=="AssetDescription")e.Remove();});
+  check(shape(blank)=="0+450VA 450+600-A 1050+299VA"&&blank.Avisos.Count==1&&blank.Avisos[0].Contains("título"),"trecho sem clipe avisado e em preto");
+  check(Throws<ExportRecusadoException>(delegate{ChangedSequence.Sources(delegate(List<XElement> s){ChangedSequence.Set(s[1],"CompositionPosition",440);});},"sobrepostos")&&Throws<ExportRecusadoException>(delegate{ChangedSequence.Sources(delegate(List<XElement> s){ChangedSequence.Text(s[1],"CompositionTrack","V2");});},"mais de uma trilha"),"transição e segunda trilha continuam recusadas");
 
   SourceMedia one=new SourceMedia{Path="a",Seconds=20,In=2,Out=12},two=new SourceMedia{Path="b",Seconds=8};
   List<SourceMedia> trim=InterplayMedia.Trim(new SourceMedia[]{one,two},8,13);
@@ -94,6 +117,8 @@ static class InterplayTests {
 
   string root=Path.Combine(Path.GetTempPath(),"isis-"+Guid.NewGuid().ToString("N")),src=Path.Combine(root,"origem"),dst=Path.Combine(root,"destino");Directory.CreateDirectory(src);Directory.CreateDirectory(dst);
   try{
+   string whole=dst+"\\Avid MediaFiles\\MXF\\MMCentral\\";string[] parts=IsisTransfer.Split("\""+whole+"\"","X"),up=IsisTransfer.Split("\\\\isis\\ws\\avid mediafiles","X"),plain=IsisTransfer.Split("\\\\isis\\ws"," X "),deep=IsisTransfer.Split("\\\\isis\\ws\\Avid MediaFiles\\MXF\\a\\b","X");
+   check(parts[0]==dst&&parts[1]=="MMCentral"&&up[0]=="\\\\isis\\ws"&&up[1]=="X"&&plain[0]=="\\\\isis\\ws"&&plain[1]=="X"&&deep[0].EndsWith("\\b")&&IsisTransfer.Split("Z:\\Avid MediaFiles\\MXF\\Y","X")[0]=="Z:\\","caminho inteiro da pasta de mídia é separado");
    string target=IsisTransfer.Target(dst,"MMCENTRAL");check(target==Path.Combine(dst,"Avid MediaFiles","MXF","MMCENTRAL"),"pasta de mídia do destino");
    check(Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"1");},"números")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"..");},"Pasta")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"a\\b");},"Pasta")&&Throws<DirectoryNotFoundException>(delegate{IsisTransfer.Target(dst+"x","A");},"não existe"),"pastas perigosas recusadas");
    string inner=Path.Combine(dst,"Avid MediaFiles");Directory.CreateDirectory(inner);check(Throws<ArgumentException>(delegate{IsisTransfer.Target(inner,"A");},"raiz"),"raiz dentro de Avid MediaFiles recusada");
@@ -131,6 +156,16 @@ DateTime stamp=File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"));IsisReco
     check(InterplayMedia.Free(root,"corte",".mxf").EndsWith("corte (2).mxf"),"nome livre na exportação");
     check(Throws<FileNotFoundException>(delegate{InterplayMedia.Load(new ResolvedorDeFontes(source).Resolver(clip),"x",delegate(string p){return Path.Combine(root,"nada.mxf");},renderer,new TransferControl(),warnings);},"Caminhos"),"ISIS não montada tem aviso claro");
     using(PreviewPlayer player=new PreviewPlayer(tool,false)){player.Load(new RenderJob{Profile=PublishFiles.DefaultProfile(),VideoId="PREVIA",Inputs=cuts},false);check(player.Still(20)!=null,"quadro da sequence");}
+
+    // A hole in the middle, exported: 24 s to 36 s has picture up to 25.03 s, black until 35.04 s, and sound only up to 30.03 s.
+    List<string> notes=new List<string>();InterplayClient gapped=ChangedSequence.Client(ChangedSequence.Middle);
+    List<SourceMedia> holes=InterplayMedia.Load(new ResolvedorDeFontes(gapped).Resolver(FakeInterplay.Named(gapped,"SEQ SEM MIXDOWN")),"BURACO",path,renderer,new TransferControl(),notes);
+    check(holes.Count==5&&holes[2].Black&&holes[3].Black&&notes.Count==0&&Math.Abs(InterplayMedia.Length(holes)-InterplayMedia.Length(cuts))<.07&&holes.TrueForAll(delegate(SourceMedia m){return m.Channels==1;}),"sequence com buraco mantém a duração e os canais");
+    string hole=Path.Combine(root,"buraco.mxf");InterplayMedia.Export(renderer,new RenderJob{Profile=PublishFiles.DefaultProfile(),VideoId="EXPORT",Left=1,Right=1,Inputs=InterplayMedia.Trim(holes,24,36)},hole,false,new TransferControl());
+    string report;System.Diagnostics.ProcessStartInfo probe=new System.Diagnostics.ProcessStartInfo(tool,"-nostdin -hide_banner -i \""+hole+"\" -vf blackdetect=d=0.5:pix_th=0.05 -af silencedetect=n=-60dB:d=0.5 -f null -"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};using(System.Diagnostics.Process p=System.Diagnostics.Process.Start(probe)){report=p.StandardError.ReadToEnd();p.WaitForExit();}
+    Func<string,double> value=delegate(string name){Match m=Regex.Match(report,name+": ?([0-9.]+)");return m.Success?Double.Parse(m.Groups[1].Value,System.Globalization.CultureInfo.InvariantCulture):-1;};
+    check(Math.Abs(value("black_start")-1.025)<.05&&Math.Abs(value("black_end")-11.035)<.05&&Math.Abs(value("silence_start")-6.03)<.05&&Math.Abs(renderer.Source(hole,new TransferControl()).Seconds-12)<.07,"buraco exportado em preto com o áudio no lugar: "+value("black_start")+" a "+value("black_end")+", silêncio em "+value("silence_start"));
+    using(PreviewPlayer player=new PreviewPlayer(tool,false)){player.Load(new RenderJob{Profile=PublishFiles.DefaultProfile(),VideoId="PREVIA",Left=1,Right=1,Inputs=holes},false);byte[] dark=player.Still(28),lit=player.Still(40);check(dark!=null&&Array.TrueForAll(dark,delegate(byte b){return b<4;})&&lit!=null&&Array.Exists(lit,delegate(byte b){return b>100;}),"prévia do buraco em preto");}
 
     List<string> lines=InterplayMedia.Contracts("localhost:21231",root,new TransferControl());check(lines.Count==4&&File.Exists(Path.Combine(root,"Transfer.wsdl"))&&lines[3].Contains("indisponível"),"coleta dos contratos");
 

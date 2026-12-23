@@ -277,7 +277,7 @@ namespace AirSpeed {
  public static class MediaSketch {
   public const int ThumbWidth=112,ThumbHeight=63;
   public static List<byte[]> Thumbs(string ffmpeg,SourceMedia m,int count,Func<bool> stop){
-   List<byte[]> result=new List<byte[]>();
+   List<byte[]> result=new List<byte[]>();if(m.Black)return result;
    for(int i=0;i<count&&!stop();i++){
     double at=m.Seconds*(i+0.5)/count;
     byte[] pixels=new byte[ThumbWidth*ThumbHeight*3];int read=0;
@@ -288,7 +288,7 @@ namespace AirSpeed {
   }
   // Peak per 10 ms of the first audio track, 0..1.
   public static float[] Waveform(string ffmpeg,SourceMedia m,Func<bool> stop){
-   if(m.Channels==0)return new float[0];
+   if(m.Channels==0||m.Sounds.Count>0&&m.Sounds.TrueForAll(delegate(SoundFile s){return s.Silent;}))return new float[0];
    List<float> peaks=new List<float>();
    Pipes.Read(ffmpeg,JoinPlanner.Waveform(m),stop,delegate(Stream s){
     byte[] block=new byte[160];

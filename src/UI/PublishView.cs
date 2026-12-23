@@ -111,10 +111,11 @@ namespace AirSpeed {
 
   TabPage BuildPublish(){
    TabPage page=new TabPage("Montar e Publicar");
-   TableLayoutPanel root=Grid(1,4);root.Padding=new Padding(10,8,10,8);page.Controls.Add(root);
+   TableLayoutPanel root=Grid(1,5);root.Padding=new Padding(10,8,10,8);page.Controls.Add(root);
    root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
    root.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-   root.RowStyles.Add(new RowStyle(SizeType.Absolute,238));
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,Grip.Thick));
+   root.RowStyles.Add(new RowStyle(SizeType.Absolute,230));
    root.RowStyles.Add(new RowStyle(SizeType.Absolute,64));
 
    // Destination and identity of the VT.
@@ -129,8 +130,8 @@ namespace AirSpeed {
    head.Controls.Add(identity,1,0);root.Controls.Add(head,0,0);
 
    // Monitor on the left, clip inspector on the right.
-   TableLayoutPanel middle=Grid(2,1);middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330));
-   Card monitor=new Card{Title="Prévia do VT",Dock=DockStyle.Fill,Margin=new Padding(0,0,8,8)};
+   TableLayoutPanel middle=Grid(3,1);middle.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,Grip.Thick));middle.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,330));middle.RowStyles.Add(new RowStyle(SizeType.Percent,100));Grip.Column(middle,1,2,320,420,"montar.ajustes");
+   Card monitor=new Card{Title="Prévia do VT",Dock=DockStyle.Fill,Margin=new Padding(0)};
    Panel transport=new Panel{Dock=DockStyle.Bottom,Height=46};
    FlowLayoutPanel keys=new FlowLayoutPanel{Dock=DockStyle.Left,AutoSize=true,WrapContents=false,Padding=new Padding(0,4,0,0)};
    Ui.Tool(keys,Glyph.Previous,"Início (Home)",delegate{SeekProgram(0);});
@@ -142,11 +143,14 @@ namespace AirSpeed {
    CheckBox safe=new FlatCheck{Text="Área segura",AutoSize=true,Dock=DockStyle.Right,Padding=new Padding(0,10,4,0)};
    safe.CheckedChanged+=delegate{screen.Safe=safe.Checked;screen.Invalidate();};
    transport.Controls.Add(keys);transport.Controls.Add(safe);
+   // The clock gives way to the buttons beside it when the monitor is narrow.
+   Font large=clock.Font,small=new Font("Consolas",12,FontStyle.Bold);
+   transport.SizeChanged+=delegate{bool narrow=transport.Width<740;Font next=narrow?small:large;if(clock.Font!=next){clock.Font=next;clock.Padding=narrow?new Padding(2,9,0,0):new Padding(10,3,8,0);}};
    monitor.Controls.Add(screen);monitor.Controls.Add(meter);monitor.Controls.Add(transport);
    meter.Margin=new Padding(6,0,0,0);
    middle.Controls.Add(monitor,0,0);
 
-   inspector=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};inspector.Controls.Add(panels);
+   inspector=new Panel{Dock=DockStyle.Fill,Margin=new Padding(0)};inspector.Controls.Add(panels);
    TabPage clipPage=new TabPage("Clipe"),framePage=new TabPage("Quadro"),soundPage=new TabPage("Áudio e fundo");panels.TabPages.Add(clipPage);panels.TabPages.Add(framePage);panels.TabPages.Add(soundPage);
    Card clip=new Card{Dock=DockStyle.Fill};clipPage.Controls.Add(clip);
    FlowLayoutPanel trims=new FlowLayoutPanel{Dock=DockStyle.Top,Height=44,WrapContents=false};
@@ -182,7 +186,7 @@ namespace AirSpeed {
    Ui.Button(backdropRow,"Fundo…",EditBackdrop,Tone.Ghost,Glyph.Edit);
    outputBody.Controls.Add(Theme.Keep(new Label{Text="MXF OP1a • XDCAM HD422 50 Mb/s • 1080i59,94 • PCM 24 bits 48 kHz",AutoSize=true,ForeColor=Theme.Muted,Padding=new Padding(0,6,0,0),MaximumSize=new Size(300,0)}));
    output.Controls.Add(outputBody);
-   middle.Controls.Add(inspector,1,0);root.Controls.Add(middle,0,1);
+   middle.Controls.Add(inspector,2,0);root.Controls.Add(middle,0,1);
 
    // Timeline.
    Card edit=new Card{Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8),Padding=new Padding(12,12,12,8)};
@@ -197,7 +201,7 @@ namespace AirSpeed {
    bar.Controls.Add(Theme.Keep(new Label{Text="Arraste as bordas para cortar • arraste o clipe para reordenar • I / O marcam entrada e saída • Espaço reproduz • Ctrl + roda faz zoom",
     Dock=DockStyle.Fill,ForeColor=Theme.Muted,TextAlign=ContentAlignment.MiddleRight,AutoEllipsis=true}),1,0);
    edit.Controls.Add(timeline);edit.Controls.Add(bar);
-   root.Controls.Add(edit,0,2);
+   root.Controls.Add(edit,0,3);Grip.Row(root,2,3,196,190,"montar.timeline");
 
    // Progress and the single primary action.
    TableLayoutPanel foot=Grid(3,2);
@@ -214,7 +218,7 @@ namespace AirSpeed {
    startPublish=Ui.Button(actions,"Gerar e enviar ao playout",BeginPublication,Tone.Success,Glyph.Send);((FlatButton)startPublish).Solid=true;
    startPublish.Height=36;stopPublish.Enabled=false;
    foot.Controls.Add(actions,2,0);foot.SetRowSpan(actions,2);
-   root.Controls.Add(foot,0,3);
+   root.Controls.Add(foot,0,4);
    editors.AddRange(new Control[]{clipName,videoId,testMode,leftChannel,rightChannel,templates,markIn,markOut,resetTrim,framing,zoom,panX,panY,restore,every});
 
    // Wiring.
@@ -362,7 +366,7 @@ namespace AirSpeed {
    clipTitle.Text=(i+1)+". "+m.Name;
    clipTimes[0]=Timecode.Format(m.In);clipTimes[1]=Timecode.Format(m.End);clipTimes[2]=Timecode.Format(m.Duration);clipTimes[3]=Timecode.Format(m.Seconds);
    List<string> notes=m.Diagnosis();
-   string head=m.Codec.ToUpperInvariant()+" • "+m.Width+" × "+m.Height+" • "+m.RateLabel+" • "+(m.Channels==0?"sem áudio":m.Channels+(m.Channels==1?" canal":" canais")+" em "+m.Tracks.Count+(m.Tracks.Count==1?" faixa":" faixas"));
+   string head=(m.Origin==""?"":m.Origin+"\n")+(m.Black?"Imagem preta, sem arquivo de vídeo":m.Codec.ToUpperInvariant()+" • "+m.Width+" × "+m.Height+" • "+m.RateLabel+" • "+(m.Channels==0?"sem áudio":m.Channels+(m.Channels==1?" canal":" canais")+" em "+m.Tracks.Count+(m.Tracks.Count==1?" faixa":" faixas")));
    if(m.Hdr&&!canToneMap)notes.Add("Este FFmpeg não tem zscale: as cores HDR podem sair lavadas. Use um FFmpeg com zscale ou exporte em SDR.");
    clipNotes.Text=head+"\n\n"+(notes.Count==0?"Cadência e formato compatíveis: sem conversão de tempo.":"• "+String.Join("\n• ",notes.ToArray()));
   }
@@ -556,16 +560,18 @@ namespace AirSpeed {
     });
    };
    string warnings="";
-   int conform=0,low=0,silent=0;
+   int conform=0,low=0,silent=0,black=0;
    foreach(SourceMedia m in plan.Inputs){
+    if(m.Black){black++;continue;}
     if(m.NeedsConform)conform++;
     if(Math.Max(m.Width,m.Height)<plan.Profile.Width&&Math.Min(m.Width,m.Height)<plan.Profile.Height)low++;
     if(m.Channels==0)silent++;
    }
+   if(black>0)warnings+=black+(black==1?" trecho vazio de sequence vai ao ar em preto.\n":" trechos vazios de sequence vão ao ar em preto.\n");
    if(low>0)warnings+=low+" vídeo(s) abaixo de Full HD.\n";
    if(silent>0)warnings+=silent+" vídeo(s) sem áudio: será usado silêncio.\n";
    Work(delegate{
-    foreach(SourceMedia m in plan.Inputs){if(!File.Exists(m.Path))throw new FileNotFoundException("Fonte indisponível: "+m.Path);foreach(SoundFile a in m.Sounds)if(!File.Exists(a.Path))throw new FileNotFoundException("Áudio indisponível: "+a.Path);}
+    foreach(SourceMedia m in plan.Inputs){if(!m.Black&&!File.Exists(m.Path))throw new FileNotFoundException("Fonte indisponível: "+m.Path);foreach(SoundFile a in m.Sounds)if(!a.Silent&&!File.Exists(a.Path))throw new FileNotFoundException("Áudio indisponível: "+a.Path);}
     existing=PublicationCheck.Find(Profile,plan.Profile.Codes(plan.VideoId,plan.Test),publishToken,DateTime.UtcNow.AddSeconds(plan.Profile.TimeoutSeconds));
    },delegate{
     if(existing.Count>0)warnings+="MOS já existe neste AirSpeed. Uma substituição pode não gerar novo ID interno.\n";

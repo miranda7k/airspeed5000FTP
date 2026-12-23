@@ -37,9 +37,9 @@ namespace AirSpeed {
   internal readonly CheckInPanel CheckIns=new CheckInPanel{Dock=DockStyle.Fill};DarkTabs lower;FlatButton send;readonly Label sending=Hint("");
 
   public IngestView(){
-   TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Padding=new Padding(10)};
-   page.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,256));page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));page.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,280));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-   Controls.Add(page);page.Controls.Add(BuildCards(),0,0);page.Controls.Add(BuildCenter(),1,0);page.Controls.Add(BuildTargets(),2,0);
+   TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=5,RowCount=1,Padding=new Padding(10)};
+   foreach(float w in new float[]{248,Grip.Thick,0,Grip.Thick,272})page.ColumnStyles.Add(w>0?new ColumnStyle(SizeType.Absolute,w):new ColumnStyle(SizeType.Percent,100));page.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+   Controls.Add(page);page.Controls.Add(BuildCards(),0,0);page.Controls.Add(BuildCenter(),2,0);page.Controls.Add(BuildTargets(),4,0);Grip.Column(page,1,0,190,440,"ingest.cartoes");Grip.Column(page,3,4,240,440,"ingest.destinos");
    operatorName.Text=options.Operator;camera.Text=options.Camera;template.Text=options.Template;counter.Value=Math.Max(1,Math.Min(9999,options.Counter));mode.SelectedIndex=options.Mode=="Fast"?0:options.Mode=="Double"?2:1;
    foreach(string path in options.Destinations)AddTarget(path);
    foreach(Control c in new Control[]{operatorName,camera,template})c.TextChanged+=delegate{ShowPreview();};counter.ValueChanged+=delegate{ShowPreview();};
@@ -53,14 +53,14 @@ namespace AirSpeed {
   static Label Hint(string text){return Theme.Keep(new Label{Text=text,Dock=DockStyle.Fill,ForeColor=Theme.Muted,BackColor=Color.Transparent,AutoEllipsis=true,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0)});}
 
   Control BuildCards(){
-   Card card=new Card{Title="Cartões",Dock=DockStyle.Fill,Margin=new Padding(0,0,8,0)};TableLayoutPanel t=Stack(0,42);card.Controls.Add(t);t.Controls.Add(cards,0,0);
+   Card card=new Card{Title="Cartões",Dock=DockStyle.Fill,Margin=new Padding(0)};TableLayoutPanel t=Stack(0,42);card.Controls.Add(t);t.Controls.Add(cards,0,0);
    FlowLayoutPanel bar=Bar();t.Controls.Add(bar,0,1);bar.Padding=new Padding(0,4,0,0);
    Ui.Button(bar,"Escolher pasta…",delegate{string p=Browse("Pasta ou cartão de origem");if(p!=null)AddFolder(p);},Tone.Info,Glyph.Folder);
    Ui.Tool(bar,Glyph.Refresh,"Ler os cartões de novo",Rescan);
    cards.SelectionChanged+=delegate{ShowClips();ShowPreview();};cards.CheckedChanged+=Refresh2;cards.Removed+=RemoveCard;cards.AllowDrop=true;Drop(cards,AddFolder);return card;
   }
   Control BuildTargets(){
-   TableLayoutPanel side=Stack(0,352);side.Margin=new Padding(8,0,0,0);
+   TableLayoutPanel side=Stack(0,352);side.Margin=new Padding(0);
    Card card=new Card{Title="Destinos",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(card,0,0);
    TableLayoutPanel t=Stack(0,42);card.Controls.Add(t);t.Controls.Add(targets,0,0);FlowLayoutPanel bar=Bar();bar.Padding=new Padding(0,4,0,0);t.Controls.Add(bar,0,1);
    locked.Add(Ui.Button(bar,"Adicionar destino",delegate{string p=Browse("Disco ou pasta que recebe a cópia");if(p!=null){AddTarget(p);SaveOptions();Refresh2();}},Tone.Success,Glyph.Plus));
