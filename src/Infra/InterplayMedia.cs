@@ -29,6 +29,15 @@ namespace AirSpeed {
    }
    return list;
   }
+  // List that comes with the program folder, so that every computer connects without typing addresses.
+  // It wins over an entry of the same name saved before; the others are kept.
+  public const string SharedFile="interplay-servidores.txt";
+  public static List<InterplayServer> Merge(List<InterplayServer> shared,List<InterplayServer> saved){
+   List<InterplayServer> all=new List<InterplayServer>(shared);
+   foreach(InterplayServer s in saved)if(!all.Exists(delegate(InterplayServer o){return String.Equals(o.Name,s.Name,StringComparison.OrdinalIgnoreCase);}))all.Add(s);
+   return all;
+  }
+  public static List<InterplayServer> Shared(string folder){string path=Path.Combine(folder,SharedFile);return File.Exists(path)?Parse(File.ReadAllText(path)):new List<InterplayServer>();}
   // Accepts a pasted address and keeps only the machine.
   static string Machine(string text){text=Regex.Replace(text.Trim(),@"\Ahttps?://","",RegexOptions.IgnoreCase);int i=text.IndexOf('/');return i<0?text:text.Substring(0,i);}
   public static string Text(IEnumerable<InterplayServer> list){StringBuilder b=new StringBuilder();foreach(InterplayServer s in list)b.Append(s.Name+"; "+s.Host+(s.Backup==""?"":"; "+s.Backup)+"\r\n");return b.ToString();}

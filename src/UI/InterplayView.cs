@@ -124,8 +124,9 @@ namespace AirSpeed {
    player.Failed+=delegate(string t){facts.ForeColor=Theme.WarningText;facts.Text="Reprodução: "+t;};
    clock.Tick+=delegate{Tick();};clock.Start();
    Disposed+=delegate{clock.Dispose();choose.Dispose();more.Dispose();if(loading!=null)loading.Cancelled=true;foreach(RowEntry r in tasks.Rows)((Job)r.Tag).Token.Cancelled=true;};
+   string bad=null;try{Options.Servers=InterplayServer.Merge(InterplayServer.Shared(AppDomain.CurrentDomain.BaseDirectory),Options.Servers);}catch(Exception e){bad=InterplayServer.SharedFile+": "+e.Message;Log.Write(bad);}
    user.Text=Options.LastUser;ShowServers();NothingOpen("Conecte ao Interplay e escolha um material.");
-   state.Text=Options.Servers.Count==0?"Cadastre os servidores na engrenagem, à direita.":"A senha não é gravada.";
+   if(bad!=null){state.ForeColor=Theme.WarningText;state.Text=bad;}else state.Text=Options.Servers.Count==0?"Cadastre os servidores na engrenagem, à direita.":"A senha não é gravada.";
   }
   void Safe(Action action){try{action();}catch(Exception e){Theme.Message(e.Message,"Interplay",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
   void SaveOptions(){if(!Remember)return;try{IngestStore.Save("interplay.xml",Options);}catch(IOException e){Log.Write("Opções do Interplay não salvas: "+e.Message);}}
