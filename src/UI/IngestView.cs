@@ -34,6 +34,7 @@ namespace AirSpeed {
   List<IngestRecord> records=new List<IngestRecord>();
   public bool AutoDetect=true;
   public bool Busy {get{return worker!=null;}}
+  internal readonly CheckInPanel CheckIns=new CheckInPanel{Dock=DockStyle.Fill};DarkTabs lower;FlatButton send;readonly Label sending=Hint("");
 
   public IngestView(){
    TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=3,RowCount=1,Padding=new Padding(10)};
@@ -85,8 +86,10 @@ namespace AirSpeed {
    pause=Ui.Button(bar,"Pausar",TogglePause,Tone.Warning,Glyph.Pause);
    cancel=Ui.Button(bar,"Cancelar ingest",delegate{if(token!=null&&Confirm("Cancelar a cópia?\nO que já foi copiado fica no destino e pode ser retomado.")){if(engine!=null)engine.Paused=false;if(token!=null)token.Cancelled=true;}},Tone.Danger,Glyph.Stop);
 
-   DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes do cartão"),b=new TabPage("Histórico");lower.TabPages.Add(a);lower.TabPages.Add(b);
-   TableLayoutPanel c=Stack(0);a.Controls.Add(c);c.Controls.Add(clips,0,0);clips.Margin=new Padding(0,6,0,0);
+   lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes do cartão"),b=new TabPage("Histórico"),i=new TabPage("Check-in no Interplay");lower.TabPages.Add(a);lower.TabPages.Add(b);lower.TabPages.Add(i);i.Controls.Add(CheckIns);CheckIns.Added+=delegate{lower.SelectedTab=i;};
+   TableLayoutPanel c=Stack(0,42);a.Controls.Add(c);c.Controls.Add(clips,0,0);clips.Margin=new Padding(0,6,0,0);
+   TableLayoutPanel cb=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0),Padding=new Padding(0,4,0,0)};cb.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));cb.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));cb.RowStyles.Add(new RowStyle(SizeType.Percent,100));c.Controls.Add(cb,0,1);
+   send=Ui.Button(null,"Check-in no Interplay…",SendClips,Tone.Info,Glyph.Send);cb.Controls.Add(send,0,0);sending.Padding=new Padding(6,0,0,0);cb.Controls.Add(sending,1,0);clips.SelectedIndexChanged+=delegate{ShowSending();};
    foreach(KeyValuePair<string,int> k in new KeyValuePair<string,int>[]{new KeyValuePair<string,int>("Clipe",200),new KeyValuePair<string,int>("Tamanho",80),new KeyValuePair<string,int>("Cópia",150),new KeyValuePair<string,int>("Pasta no cartão",200)})clips.Columns.Add(k.Key,k.Value);
    clips.ShowItemToolTips=true;Ui.FillLast(clips,140);clips.SmallImageList=new ImageList{ImageSize=new Size(1,24)};
    TableLayoutPanel h=Stack(0,42);b.Controls.Add(h);h.Controls.Add(history,0,0);history.Margin=new Padding(0,6,0,0);
@@ -284,7 +287,27 @@ namespace AirSpeed {
    if(c!=null)foreach(Clip x in c.Clips){int cut=x.Relative.LastIndexOf('\\');clips.Items.Add(new ListViewItem(new string[]{x.Relative.Substring(cut+1),Ui.Size(x.Size),"",cut<0?"":x.Relative.Substring(0,cut)}){Tag=x,ToolTipText=x.Relative});}
    clips.EndUpdate();ShowClipStates();
   }
+  // ---- Check-in ----------------------------------------------------------------------------------
+  List<Clip> Chosen(){List<Clip> l=new List<Clip>();foreach(ListViewItem i in clips.Items)if(i.Selected||clips.SelectedItems.Count==0)l.Add((Clip)i.Tag);return l;}
+  void ShowSending(){int n=clips.SelectedItems.Count,all=clips.Items.Count;string text=all==0?"":n==0?(all==1?"O clipe da lista":"Todos os "+all+" clipes. Selecione para enviar só alguns."):n==1?"1 clipe selecionado":n+" clipes selecionados";if(sending.Text!=text)sending.Text=text;if(send.Enabled!=(all>0))send.Enabled=all>0;}
+  // The verified copy is preferred: the card can leave the reader while the clips are converted.
+  static string FileOf(Clip x){
+   IngestJob j=x.Card.Job;if(j!=null&&j.Ok&&j.Folder!="")foreach(IngestTarget t in j.Targets)if(!String.IsNullOrEmpty(t.Folder)&&!t.Bad(x.Relative)){string p=IngestEngine.Disk(t.Folder,x.Relative);if(File.Exists(p)&&new FileInfo(p).Length==x.Size)return p;}
+   string card=IngestEngine.Disk(x.Card.Root,x.Relative);return !x.Card.Gone&&File.Exists(card)?card:null;
+  }
+  internal List<CheckInClip> ToCheckIn(out string note){
+   List<CheckInClip> list=new List<CheckInClip>();int lost=0,card=0;note="";
+   foreach(Clip x in Chosen()){
+    if(worker!=null&&(x.Card==currentCard||x.Card.Waiting))throw new InvalidOperationException("Aguarde a cópia deste cartão terminar.");
+    string p=FileOf(x);if(p==null){lost++;continue;}if(p==IngestEngine.Disk(x.Card.Root,x.Relative))card++;list.Add(CheckInPanel.Clip(p));
+   }
+   if(lost>0)throw new InvalidOperationException((lost==1?"Um clipe não está":lost+" clipes não estão")+" nem no cartão nem na cópia. Recoloque o cartão ou conecte o disco da cópia.");
+   if(list.Count==0)throw new InvalidOperationException("Escolha ao menos um clipe.");
+   if(card>0)note="Lendo direto do cartão, que ainda não foi copiado. Não o retire até terminar.";return list;
+  }
+  void SendClips(){string note;List<CheckInClip> list=ToCheckIn(out note);CheckIns.Ask(list,note);}
   void ShowClipStates(){
+   ShowSending();
    foreach(ListViewItem i in clips.Items){
     Clip x=(Clip)i.Tag;IngestJob j=x.Card.Job;string text="Ainda não copiado";Color ink=Theme.Muted;
     if(j!=null&&x.Card.Waiting)text="Na fila";

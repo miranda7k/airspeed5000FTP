@@ -67,7 +67,7 @@ namespace AirSpeed {
  }
  public class InterplaySettings {
   public List<InterplayServer> Servers=new List<InterplayServer>();public List<PathRule> Paths=new List<PathRule>();
-  public string LastServer="",LastUser="",ExportFolder="",ExportFormat="mxf",TargetServer="",TargetRoot="",TargetFolder="",TargetBin="";
+  public string LastServer="",LastUser="",ExportFolder="",ExportFormat="mxf",TargetServer="",TargetRoot="",TargetFolder="",TargetBin="",CheckInRoot="",CheckInFolder="",CheckInBin="";
  }
 
  // From what the Interplay knows about a material to what the player and the renderer read.
@@ -110,7 +110,7 @@ namespace AirSpeed {
    return result;
   }
   static SourceMedia Picture(Probe p,string name){if(p.Video==null)throw new InvalidDataException("O arquivo "+Path.GetFileName(name.Replace('\\','/'))+" não tem um vídeo que o FFmpeg reconheça.");return p.Video;}
-  static void Attach(SourceMedia m,List<SoundFile> sounds){
+  internal static void Attach(SourceMedia m,List<SoundFile> sounds){
    if(sounds.Count==0)return;m.Sounds=sounds;m.Tracks=new List<int>();m.Channels=0;m.AudioDelay=0;
    foreach(SoundFile s in sounds){m.Tracks.AddRange(s.Tracks);m.Channels+=s.Channels;}
   }

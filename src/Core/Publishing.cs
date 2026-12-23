@@ -80,6 +80,8 @@ namespace AirSpeed {
   public int Rotation;
   public bool Variable,Interlaced,TopFirst,Hdr;
   public string Codec="",Transfer="",Pixel="",CodecProfile="";public long Bitrate;
+  // Timecode written by the camera, as text, and audio tracks that FFmpeg cannot decode.
+  public string Timecode="";public List<int> Unreadable=new List<int>();
   // Trim chosen on the timeline, in seconds of the source.
   public double In;
   public double Out=-1;

@@ -71,6 +71,8 @@ namespace AirSpeed {
   readonly ClipPlayer player=new ClipPlayer{Dock=DockStyle.Fill,Margin=new Padding(0)};readonly RowList tasks=new RowList{Dock=DockStyle.Fill,Empty="Exportações e transferências aparecem aqui."};
   readonly DarkTabs lower=new DarkTabs{Dock=DockStyle.Fill};readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};
   FlatButton connect,searching,export,edit,transfer;ContextMenuStrip more;
+  internal InterplaySession Session {get{return session;}}
+  internal Diagnostico Diagnostics {get{return diagnostics;}}
   InterplaySession session;Asset current;TransferControl loading;int reading;string sortKey="Name";bool sortDown,away;
   readonly List<Asset> assets=new List<Asset>();readonly System.Windows.Forms.Timer choose=new System.Windows.Forms.Timer{Interval=280};
   static readonly string[] Columns={"Name","Video ID","Duration","Media Status","Type","Tracks","Creation Date","Created By","Workspace"};
@@ -129,7 +131,7 @@ namespace AirSpeed {
    if(bad!=null){state.ForeColor=Theme.WarningText;state.Text=bad;}else state.Text=Options.Servers.Count==0?"Cadastre os servidores na engrenagem, à direita.":"A senha não é gravada.";
   }
   void Safe(Action action){try{action();}catch(Exception e){Theme.Message(e.Message,"Interplay",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
-  void SaveOptions(){if(!Remember)return;try{IngestStore.Save("interplay.xml",Options);}catch(IOException e){Log.Write("Opções do Interplay não salvas: "+e.Message);}}
+  internal void SaveOptions(){if(!Remember)return;try{IngestStore.Save("interplay.xml",Options);}catch(IOException e){Log.Write("Opções do Interplay não salvas: "+e.Message);}}
   internal void ShowServers(){server.Items.Clear();foreach(InterplayServer s in Options.Servers)server.Items.Add(s);server.SelectedIndex=server.Items.Count==0?-1:Math.Max(0,Options.Servers.FindIndex(delegate(InterplayServer s){return s.Name==Options.LastServer;}));}
   static BackgroundWorker Work(Action work,Action<Exception> done){BackgroundWorker w=new BackgroundWorker();w.DoWork+=delegate{work();};w.RunWorkerCompleted+=delegate(object s,RunWorkerCompletedEventArgs e){w.Dispose();done(e.Error);};w.RunWorkerAsync();return w;}
   BackgroundWorker Read(Func<IList<Asset>> work,Action<IList<Asset>,Exception> done){IList<Asset> r=null;return Work(delegate{r=work();},delegate(Exception e){if(!IsDisposed)done(r,e);});}

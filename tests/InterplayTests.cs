@@ -34,7 +34,7 @@ static class FakeInterplay {
 // The same answers over HTTP, plus the two calls that carry an AAF.
 sealed class FakeInterplayServer:IDisposable {
  readonly HttpListener http=new HttpListener();readonly TransporteMock mock=new TransporteMock(FakeInterplay.Folder);
- public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public int CheckIns;public int Port;
+ public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public string Refuse,Attributes="";public int CheckIns;public int Port;
  public FakeInterplayServer(int port){
   Port=port;new Random(3).NextBytes(Aaf);new byte[]{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}.CopyTo(Aaf,0);
   http.Prefixes.Add("http://localhost:"+port+"/");http.Start();new Thread(Loop){IsBackground=true}.Start();
@@ -49,9 +49,11 @@ sealed class FakeInterplayServer:IDisposable {
     if(c.Request.HttpMethod=="GET")reply=c.Request.Url.AbsolutePath.EndsWith("/Jobs")?null:"<definitions name='"+c.Request.Url.AbsolutePath+"'/>";
     else if(Regex.IsMatch(text,"<([a-z0-9]+:)?GetLatest[ >]"))reply=Envelope("<GetLatestResponse"+Types+"><File>"+Convert.ToBase64String(Aaf)+"</File></GetLatestResponse>");
     else if(Regex.IsMatch(text,"<([a-z0-9]+:)?CheckInAAF[ >]")){
-     CheckIns++;int at=text.IndexOf("\r\n\r\n",text.IndexOf("Content-ID: <aaf@",StringComparison.OrdinalIgnoreCase))+4;Received=new byte[Aaf.Length];Buffer.BlockCopy(data,at,Received,0,Aaf.Length);
+     CheckIns++;int at=text.IndexOf("\r\n\r\n",text.IndexOf("Content-ID: <aaf@",StringComparison.OrdinalIgnoreCase))+4;int end=text.LastIndexOf("\r\n--");Received=new byte[end-at];Buffer.BlockCopy(data,at,Received,0,Received.Length);
+     Match user=Regex.Match(text.Substring(0,at),"<([a-z0-9]+:)?Attribute Group=\"USER\" Name=\"([^\"]+)\">([^<]*)<");Attributes=user.Success?user.Groups[2].Value+"="+System.Net.WebUtility.HtmlDecode(user.Groups[3].Value):"";
      Into=Regex.Match(text,"InterplayURI>([^<]+)</").Groups[1].Value;if(Drop){c.Response.Abort();continue;}
-     reply=Envelope("<CheckInAAFResponse"+Types+"><InterplayURI>"+FakeInterplay.Named(FakeInterplay.Client(),"VT MATERIA 01").Uri+"</InterplayURI></CheckInAAFResponse>");
+     if(Refuse!=null)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\""+Refuse+"\"><Message>mensagem</Message><Details>detalhe do servidor</Details></Error></Errors></CheckInAAFResponse>");
+     else reply=Envelope("<CheckInAAFResponse"+Types+"><InterplayURI>"+FakeInterplay.Named(FakeInterplay.Client(),"VT MATERIA 01").Uri+"</InterplayURI></CheckInAAFResponse>");
     }else{
      string soap=Encoding.UTF8.GetString(data);XElement body=null;foreach(XElement e in XDocument.Parse(soap).Descendants())if(e.Name.LocalName=="Body")body=e;
      string op="";foreach(XElement e in body.Elements()){op=e.Name.LocalName;break;}reply=mock.Enviar(c.Request.Url.AbsolutePath.Substring(10),op,soap);

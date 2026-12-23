@@ -150,3 +150,12 @@ O check-in pelo AirSpeed da v0.6.0 foi removido: os AirSpeeds são caixas de gra
 - Conversão medida em Linux com 4 processadores: 60 s de 1080p60 H.264, de 40,1 s para 27,1 s; 60 s já no formato de saída, de 29,8 s para 0,9 s; 15 s de 4K HEVC praticamente igual. Áudio idêntico ao da versão anterior.
 
 Não validado: Interplay, ISIS e AirSpeed reais, `SetClipData` em equipamento e Windows 7.
+
+## v0.9.0 • Check-in no Interplay pela aba Ingest
+
+- O AAF é escrito em C#, sem DLL nem Python. O dicionário embutido (`assets/aaf-base.gz`) foi extraído de um arquivo do pyaaf2 1.7.1 (licença MIT), que também serve de leitor independente nos testes (`tests/fixtures/check_aaf.py`): identificadores, durações, trilhas, timecode e descritores batem com os que ele deduz da própria mídia. No Windows, o AAF também é aberto pelo armazenamento estruturado do sistema.
+- `MMCentral.Tests.exe checkin <ffmpeg>` faz o caminho completo contra um Interplay simulado: vídeo de celular em pé, com cadência variável; 59,94p com quatro canais, conferidos pela frequência; 25p sem áudio; XDCAM no formato da emissora, com vídeo idêntico ao original. Também cancela no meio, recusa, repete, perde a resposta e verifica sem reenviar.
+- `MMCentral.UiTests.exe checkin <ffmpeg> <vídeo> <pasta>` percorre as janelas, do cartão copiado ao clipe online.
+- O FFmpeg sorteia só 32 bits para os identificadores do MXF. Com milhares de clipes, dois poderiam ficar iguais e o Interplay ligaria o clipe à mídia errada. O programa grava identificadores próprios e confere a troca.
+
+Não validado: CheckInAAF em Interplay real, gravação em ISIS, indexação, Media Composer, cartões P2 reais e Windows 7.
