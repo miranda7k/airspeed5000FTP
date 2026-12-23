@@ -1,0 +1,101 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetSegmentsFromCompositionResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Segments>
+    <Segment>
+        <AssetDescription>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a03000000000001-060e2b347f7f-2a80</InterplayURI>
+          <Attributes>
+            <Attribute Name="MOB ID" Group="SYSTEM">060a2b340101010101010f0013-000000-4a03000000000001-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Moniker" Group="SYSTEM">1|CD399F57-7385-442A-B8C2-19086BB0C1B5|*|12895|*</Attribute>
+            <Attribute Name="CFPS" Group="SYSTEM">29.97</Attribute>
+            <Attribute Name="Created By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Creation Date" Group="SYSTEM">2026-11-09T14:01:48.000-0300</Attribute>
+            <Attribute Name="Display Name" Group="USER">MIXDOWN PROGRAMA.Video Mixdown.01</Attribute>
+            <Attribute Name="Duration" Group="SYSTEM">00:01:30;00</Attribute>
+            <Attribute Name="End" Group="SYSTEM">01:01:30;00</Attribute>
+            <Attribute Name="Media Status" Group="SYSTEM">online</Attribute>
+            <Attribute Name="Modified By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Modified Date" Group="SYSTEM">2026-11-10T13:51:24.000-0300</Attribute>
+            <Attribute Name="Path" Group="SYSTEM">/Projects/Jornalismo/060a2b340101010101010f0013-000000-4a03000000000001-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Start" Group="SYSTEM">01:00:00;00</Attribute>
+            <Attribute Name="Tracks" Group="SYSTEM">V1 A1-2 TC1</Attribute>
+            <Attribute Name="Type" Group="SYSTEM">masterclip</Attribute>
+  
+          </Attributes>
+        </AssetDescription>
+      <SegmentMarkIn>0</SegmentMarkIn>
+      <SegmentDuration>2698</SegmentDuration>
+      <SegmentTrack>V1</SegmentTrack>
+      <SegmentFileMOB>060a2b340101010101010f0013-000000-5a03000000000001-060e2b347f7f-2a80</SegmentFileMOB>
+      <SegmentStartOffset>0</SegmentStartOffset>
+      <CompositionPosition>0</CompositionPosition>
+      <CompositionTrack>V1</CompositionTrack>
+      <CompositionDuration>2698</CompositionDuration>
+    </Segment>
+    <Segment>
+        <AssetDescription>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</InterplayURI>
+          <Attributes>
+            <Attribute Name="MOB ID" Group="SYSTEM">060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Moniker" Group="SYSTEM">1|CD399F57-7385-442A-B8C2-19086BB0C1B5|*|31557|*</Attribute>
+            <Attribute Name="CFPS" Group="SYSTEM">29.97</Attribute>
+            <Attribute Name="Created By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Creation Date" Group="SYSTEM">2026-11-09T14:01:48.000-0300</Attribute>
+            <Attribute Name="Display Name" Group="USER">MIXDOWN PROGRAMA.Audio Mixdown.01</Attribute>
+            <Attribute Name="Duration" Group="SYSTEM">00:01:30;00</Attribute>
+            <Attribute Name="End" Group="SYSTEM">01:01:30;00</Attribute>
+            <Attribute Name="Media Status" Group="SYSTEM">online</Attribute>
+            <Attribute Name="Modified By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Modified Date" Group="SYSTEM">2026-11-10T13:51:24.000-0300</Attribute>
+            <Attribute Name="Path" Group="SYSTEM">/Projects/Jornalismo/060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Start" Group="SYSTEM">01:00:00;00</Attribute>
+            <Attribute Name="Tracks" Group="SYSTEM">V1 A1-2 TC1</Attribute>
+            <Attribute Name="Type" Group="SYSTEM">masterclip</Attribute>
+  
+          </Attributes>
+        </AssetDescription>
+      <SegmentMarkIn>0</SegmentMarkIn>
+      <SegmentDuration>2698</SegmentDuration>
+      <SegmentTrack>A1</SegmentTrack>
+      <SegmentFileMOB>060a2b340101010101010f0013-000000-5a03000000000002-060e2b347f7f-2a80</SegmentFileMOB>
+      <SegmentStartOffset>0</SegmentStartOffset>
+      <CompositionPosition>0</CompositionPosition>
+      <CompositionTrack>A1</CompositionTrack>
+      <CompositionDuration>2698</CompositionDuration>
+    </Segment>
+    <Segment>
+        <AssetDescription>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</InterplayURI>
+          <Attributes>
+            <Attribute Name="MOB ID" Group="SYSTEM">060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Moniker" Group="SYSTEM">1|CD399F57-7385-442A-B8C2-19086BB0C1B5|*|13656|*</Attribute>
+            <Attribute Name="CFPS" Group="SYSTEM">29.97</Attribute>
+            <Attribute Name="Created By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Creation Date" Group="SYSTEM">2026-11-09T14:01:48.000-0300</Attribute>
+            <Attribute Name="Display Name" Group="USER">MIXDOWN PROGRAMA.Audio Mixdown.01</Attribute>
+            <Attribute Name="Duration" Group="SYSTEM">00:01:30;00</Attribute>
+            <Attribute Name="End" Group="SYSTEM">01:01:30;00</Attribute>
+            <Attribute Name="Media Status" Group="SYSTEM">online</Attribute>
+            <Attribute Name="Modified By" Group="SYSTEM">editor1</Attribute>
+            <Attribute Name="Modified Date" Group="SYSTEM">2026-11-10T13:51:24.000-0300</Attribute>
+            <Attribute Name="Path" Group="SYSTEM">/Projects/Jornalismo/060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80</Attribute>
+            <Attribute Name="Start" Group="SYSTEM">01:00:00;00</Attribute>
+            <Attribute Name="Tracks" Group="SYSTEM">V1 A1-2 TC1</Attribute>
+            <Attribute Name="Type" Group="SYSTEM">masterclip</Attribute>
+  
+          </Attributes>
+        </AssetDescription>
+      <SegmentMarkIn>0</SegmentMarkIn>
+      <SegmentDuration>2698</SegmentDuration>
+      <SegmentTrack>A2</SegmentTrack>
+      <SegmentFileMOB>060a2b340101010101010f0013-000000-5a03000000000003-060e2b347f7f-2a80</SegmentFileMOB>
+      <SegmentStartOffset>0</SegmentStartOffset>
+      <CompositionPosition>0</CompositionPosition>
+      <CompositionTrack>A2</CompositionTrack>
+      <CompositionDuration>2698</CompositionDuration>
+    </Segment>
+    </Segments>
+  </GetSegmentsFromCompositionResponse>
+  </soap:Body>
+</soap:Envelope>

@@ -28,7 +28,7 @@ namespace AirSpeed {
   public List<Bitmap> Thumbs=new List<Bitmap>();
   public float[] Wave;
   public readonly Ease Hover=new Ease(.07);
-  public string Name {get{return Path.GetFileName(Media.Path);}}
+  public string Name {get{return Media.Name;}}
   public void Dispose(){foreach(Bitmap b in Thumbs)if(b!=null)b.Dispose();Thumbs.Clear();}
   public static Bitmap Picture(byte[] bgr,int width,int height){
    if(bgr==null)return null;
@@ -49,7 +49,9 @@ namespace AirSpeed {
   public event Action<int,double> Scrub;      // clip index, source seconds: the frame under a trim edge
   public event Action<string[]> FilesDropped;
   public event Action<int> RemoveRequested;
-  const int Ruler=24,VideoLane=66,AudioLane=38,Gap=6,Side=12,Edge=8;
+  const int Ruler=30,VideoLane=66,AudioLane=36,Gap=5,Side=12,Edge=8,Foot=26;
+  // Times are read from a distance: larger than the rest of the interface.
+  readonly Font times=new Font("Consolas",10.5f),total=new Font("Consolas",13,FontStyle.Bold);
   const double MinimumClip=0.5;
   int selected=-1,hover=-1,hoverEdge;
   double pps=40,scroll,playhead;
@@ -58,8 +60,9 @@ namespace AirSpeed {
   Drag drag;int dragClip,dropAt=-1,pressX;double grabIn,grabOut,grabOffset;
   public TimelineView(){
    SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.Selectable,true);
-   TabStop=true;AllowDrop=true;Height=Ruler+VideoLane+AudioLane+Gap*2+18;
+   TabStop=true;AllowDrop=true;Height=Ruler+VideoLane+AudioLane+Gap*2+Foot;
   }
+  protected override void Dispose(bool disposing){if(disposing){times.Dispose();total.Dispose();}base.Dispose(disposing);}
   public int Selected {get{return selected;}set{int v=Math.Max(-1,Math.Min(Clips.Count-1,value));if(v==selected)return;selected=v;Invalidate();if(SelectionChanged!=null)SelectionChanged();}}
   public double Playhead {get{return playhead;}set{double v=Math.Max(0,Math.Min(Total,value));if(Math.Abs(v-playhead)<0.0001)return;playhead=v;Follow();Invalidate();}}
   public double Total {get{double t=0;foreach(TimelineClip c in Clips)t+=JoinPlanner.SecondsAt(JoinPlanner.FramesOf(c.Media.Duration));return t;}}
@@ -212,24 +215,24 @@ namespace AirSpeed {
     DrawClip(g,dragClip,b,l,.82f);
    }
    float px=X(playhead);
-   using(Pen p=new Pen(Theme.Text,1.5f))g.DrawLine(p,px,Ruler-6,px,Height-14);
+   using(Pen p=new Pen(Theme.Text,1.5f))g.DrawLine(p,px,Ruler-6,px,Height-Foot);
    g.FillPolygon(Brushes.White,new PointF[]{new PointF(px-5,Ruler-10),new PointF(px+5,Ruler-10),new PointF(px,Ruler-3)});
   }
   void DrawRuler(Graphics g){
-   double total=Math.Max(1,Total);
+   double span=Math.Max(1,Total);
    double[] steps={1,2,5,10,15,30,60,120,300,600};double step=steps[steps.Length-1];
-   foreach(double s in steps)if(s*pps>=70){step=s;break;}
+   foreach(double s in steps)if(s*pps>=84){step=s;break;}
    using(Pen minor=new Pen(Theme.Border),major=new Pen(Theme.BorderHover)){
-    for(double t=0;t<=total+step;t+=step/5){
+    for(double t=0;t<=span+step;t+=step/5){
      float x=X(t);if(x<0||x>Width)continue;
      bool big=Math.Abs(t/step-Math.Round(t/step))<1e-6;
      g.DrawLine(big?major:minor,x,big?Ruler-12:Ruler-6,x,Ruler-1);
-     if(big)TextRenderer.DrawText(g,Timecode.Short(t),Font,new Point((int)x+3,2),Theme.Muted,Theme.Well);
+     if(big)TextRenderer.DrawText(g,Timecode.Short(t),times,new Point((int)x+3,1),Theme.Muted,Theme.Well);
     }
    }
    string sum=Clips.Count+(Clips.Count==1?" vídeo • ":" vídeos • ")+Timecode.Format(Total);
-   Size size=TextRenderer.MeasureText(sum,Font);
-   TextRenderer.DrawText(g,sum,Font,new Point(Width-Side-size.Width,Height-16),Theme.Muted,Theme.Well);
+   Size size=TextRenderer.MeasureText(g,sum,total,Size.Empty,TextFormatFlags.NoPadding);
+   TextRenderer.DrawText(g,sum,total,new Point(Width-Side-size.Width,Height-Foot+2),Theme.Text,Theme.Well,TextFormatFlags.NoPadding);
   }
   void DrawClip(Graphics g,int i,RectangleF b,RectangleF lane,float opacity){
    TimelineClip clip=Clips[i];SourceMedia m=clip.Media;bool sel=i==selected;double h=clip.Hover.Value;
@@ -294,6 +297,7 @@ namespace AirSpeed {
    if(m.Portrait)list.Add("Retrato");
    if(m.Hdr)list.Add("HDR");
    if(m.Channels==0)list.Add("Sem áudio");
+   if(m.Reframed)list.Add("Quadro ajustado");
    if(m.In>0||m.Out>=0)list.Add(Timecode.Short(m.Duration)+" de "+Timecode.Short(m.Seconds));
    return list;
   }

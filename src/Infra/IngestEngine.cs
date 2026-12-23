@@ -326,7 +326,7 @@ namespace AirSpeed {
   }
  }
 
- public static class Release {public const string Version="0.7.0";}
+ public static class Release {public const string Version="0.8.0";}
 
  public static class IngestReport {
   static string E(object value){return SecurityElement.Escape(value==null?"":value.ToString());}
@@ -384,7 +384,7 @@ namespace AirSpeed {
  public static class IngestStore {
   static readonly object gate=new object();
   static string PathOf(string name){return Path.Combine(Path.GetDirectoryName(Settings.Location),name);}
-  static T Load<T>(string name) where T:new(){
+  internal static T Load<T>(string name) where T:new(){
    string path=PathOf(name);if(!File.Exists(path))return new T();
    try{using(XmlReader r=XmlReader.Create(path,new XmlReaderSettings{DtdProcessing=DtdProcessing.Prohibit,XmlResolver=null}))return (T)new XmlSerializer(typeof(T)).Deserialize(r);}
    catch(InvalidOperationException){
@@ -392,7 +392,7 @@ namespace AirSpeed {
     string aside=path+"."+DateTime.Now.ToString("yyyyMMddHHmmss")+".ilegivel";File.Move(path,aside);Log.Write("Arquivo ilegível guardado em "+aside);return new T();
    }
   }
-  static void Save<T>(string name,T value){
+  internal static void Save<T>(string name,T value){
    string path=PathOf(name),temp=path+"."+Guid.NewGuid().ToString("N");Directory.CreateDirectory(Path.GetDirectoryName(path));
    try{using(Stream s=File.Create(temp))new XmlSerializer(typeof(T)).Serialize(s,value);if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);}
    finally{if(File.Exists(temp))File.Delete(temp);}

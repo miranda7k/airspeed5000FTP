@@ -1,0 +1,12 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetChildrenResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Errors>
+      <Error Code="PATH_NOT_FOUND">
+        <Message>The requested path was not found</Message>
+        <Details>interplay://Exemplo/NaoExiste does not reference a valid folder.</Details>
+      </Error>
+    </Errors>
+  </GetChildrenResponse>
+  </soap:Body>
+</soap:Envelope>

@@ -1,0 +1,112 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetFileDetailsResponse xmlns="http://avid.com/interplay/ws/assets/types">
+      <Results>
+        <FileLocationDetails>
+          <InterplayURI>interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a04000000000002-060e2b347f7f-2a80</InterplayURI>
+          <FileLocations>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000001-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>V1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BV01.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>XDCAM HD 50</Format>
+              <Size>7500000000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000011-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A1</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA01.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000012-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A2</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA02.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000013-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A3</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA03.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000014-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A4</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA04.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000015-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A5</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA05.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000016-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A6</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA06.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000017-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A7</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA07.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+            <FileLocation>
+              <InterplayURI>interplay://Exemplo?filemobid=060a2b340101010101010f0013-000000-5a04000000000018-060e2b347f7f-2a80</InterplayURI>
+              <Name>FileMobName</Name>
+              <Track>A8</Track>
+              <Status>Online</Status>
+              <FilePath>//isis-teste/Brutos/Avid MediaFiles/MXF/ing02.1/BRUTO CAMERA BA08.8E4DD001.mxf</FilePath>
+              <Type>filemob</Type>
+              <CreatedBy>ingest</CreatedBy>
+              <Format>PCM</Format>
+              <Size>172800000</Size>
+            </FileLocation>
+          </FileLocations>
+        </FileLocationDetails>
+      </Results>
+    </GetFileDetailsResponse>
+  </soap:Body>
+</soap:Envelope>

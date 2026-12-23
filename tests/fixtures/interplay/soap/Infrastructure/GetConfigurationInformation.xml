@@ -1,0 +1,14 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetConfigurationInformationResponse xmlns="http://avid.com/interplay/ws/infrastructure/types" xmlns:ns2="http://avid.com/interplay/ws/assets/types">
+      <Results>
+        <Workgroup>
+          <WorkgroupName>Exemplo</WorkgroupName>
+          <InterplayEngineHost>engine-teste</InterplayEngineHost>
+          <ArchiveEngineHost></ArchiveEngineHost>
+          <MediaServicesEngineHost>arcp1</MediaServicesEngineHost>
+        </Workgroup>
+      </Results>
+    </GetConfigurationInformationResponse>
+  </soap:Body>
+</soap:Envelope>

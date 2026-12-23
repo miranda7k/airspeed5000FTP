@@ -1,0 +1,42 @@
+{
+  "_comentario": "Regras do TransporteMock: a primeira regra cujo servico/operacao batem ('*' = qualquer) e cujos pares de 'quando' aparecem no pedido (texto exato de um elemento com aquele nome local, em qualquer namespace; Password = o da credencial) manda o arquivo. Sem regra, o mock lança erro: pedido não previsto.",
+  "regras": [
+    {"servico": "Assets", "operacao": "*", "quando": {"Password": "errada"}, "arquivo": "erros/invalid-credentials.xml"},
+    {"servico": "Infrastructure", "operacao": "GetConfigurationInformation", "arquivo": "Infrastructure/GetConfigurationInformation.xml"},
+    {"servico": "Infrastructure", "operacao": "GetVersionInformation", "arquivo": "Infrastructure/GetVersionInformation.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo"}, "arquivo": "GetChildren/raiz.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/Projects"}, "arquivo": "GetChildren/projects.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/Projects/Jornalismo"}, "arquivo": "GetChildren/jornalismo.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/Projects/Jornalismo/Brutos"}, "arquivo": "GetChildren/brutos.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/Catalogs"}, "arquivo": "erros/access-denied.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/Falha"}, "arquivo": "erros/fault.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "quando": {"InterplayURI": "interplay://Exemplo/NaoExiste"}, "arquivo": "erros/path-not-found.xml"},
+    {"servico": "Assets", "operacao": "GetChildren", "arquivo": "GetChildren/vazia.xml"},
+    {"servico": "Assets", "operacao": "Search", "quando": {"Attribute": "MATERIA"}, "arquivo": "Search/materia.xml"},
+    {"servico": "Assets", "operacao": "Search", "arquivo": "Search/vazia.xml"},
+    {"servico": "Assets", "operacao": "GetAttributes", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000001-060e2b347f7f-2a80"}, "arquivo": "GetAttributes/vt-materia-01.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000001-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/vt-materia-01.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a03000000000001-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/mixdown-video.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/mixdown-audio.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000003-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/clipe-h264.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a01000000000002-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/entrevista-offline.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a04000000000001-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/bruto-camera-a.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a04000000000003-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/bruto-tc-ponto-e-virgula.xml"},
+    {"servico": "Assets", "operacao": "GetFileDetails", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a04000000000002-060e2b347f7f-2a80"}, "arquivo": "GetFileDetails/bruto-camera-b.xml"},
+    {"servico": "Assets", "operacao": "GetSegmentsFromComposition", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a02000000000001-060e2b347f7f-2a80"}, "arquivo": "GetSegmentsFromComposition/mixdown-programa.xml"},
+    {"servico": "Assets", "operacao": "GetSegmentsFromComposition", "quando": {"InterplayURI": "interplay://Exemplo?mobid=060a2b340101010101010f0013-000000-4a02000000000002-060e2b347f7f-2a80"}, "arquivo": "GetSegmentsFromComposition/seq-sem-mixdown.xml"},
+    {"servico": "Assets", "operacao": "GetSegmentsFromComposition", "arquivo": "GetSegmentsFromComposition/nao-e-composicao.xml"}
+  ],
+  "mobids": {
+    "VT MATERIA 01": "060a2b340101010101010f0013-000000-4a01000000000001-060e2b347f7f-2a80",
+    "ENTREVISTA OFFLINE": "060a2b340101010101010f0013-000000-4a01000000000002-060e2b347f7f-2a80",
+    "CLIPE H264 BAIXA": "060a2b340101010101010f0013-000000-4a01000000000003-060e2b347f7f-2a80",
+    "MIXDOWN PROGRAMA": "060a2b340101010101010f0013-000000-4a02000000000001-060e2b347f7f-2a80",
+    "SEQ SEM MIXDOWN": "060a2b340101010101010f0013-000000-4a02000000000002-060e2b347f7f-2a80",
+    "MIXDOWN PROGRAMA.Video Mixdown.01": "060a2b340101010101010f0013-000000-4a03000000000001-060e2b347f7f-2a80",
+    "MIXDOWN PROGRAMA.Audio Mixdown.01": "060a2b340101010101010f0013-000000-4a03000000000002-060e2b347f7f-2a80",
+    "BRUTO CAMERA A": "060a2b340101010101010f0013-000000-4a04000000000001-060e2b347f7f-2a80",
+    "BRUTO CAMERA B": "060a2b340101010101010f0013-000000-4a04000000000002-060e2b347f7f-2a80",
+    "BRUTO TC PONTO E VIRGULA": "060a2b340101010101010f0013-000000-4a04000000000003-060e2b347f7f-2a80"
+  }
+}

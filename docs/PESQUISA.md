@@ -10,3 +10,9 @@ Consulta externa a resources.avid.com e ffmpeg.org bloqueada (HTTP 403). Base lo
 ## Integrações futuras
 
 MS_DotNET_Interplay_WS_Client.pdf exemplifica cliente SOAP e URL /services/Assets com HTTP ou HTTPS. Pedir WSDL local (candidato http://servidor/services/Assets?wsdl), autenticação, versão e perfis. Conferir serviços e assinaturas de GetFileDetails, GetResolutions, FindRelatives (resolver originais), CheckSequenceIsReadyForXfer, SubmitJobUsingProfile/Parameters (envio), CreateMasterClip (check-in). Não supor que todos pertençam a Assets. Proxy gerado pelo AirSpeed não especifica streaming. MediaCentral Platform Services Playback Service é hipótese. Pedir host, porta, protocolo, URLs, codecs e HAR sanitizado sem cookies, tokens ou dados editoriais. Manter busca/proxy, resolução de alta, MOS/ENPS, publicação e check-in separados. Sem integração ativa.
+
+## Interplay e transferência entre sistemas
+
+* Transferência oficial entre workgroups: *Send to Workgroup* do Interplay Transfer. Os nomes `SendToWG` e `GetJobStatus` aparecem nas visões gerais da Avid, mas o contrato (campos e tipos) não está nos documentos recebidos. Não implementar sem o WSDL da instalação.
+* Alternativa implementada como experimento: cópia da mídia, `GetLatest` na origem e `CheckInAAF` no destino. A indexação da mídia pelo destino é hipótese até o ensaio real.
+* Fontes: [Interplay APIs](https://www.avid.com/alliance-partner-program/avid-interplay-apis), [visão geral](https://resources.avid.com/SupportFiles/attach/Interplay_Web_Services/IPWS_Overview_Guide.pdf), [white paper](https://resources.avid.com/SupportFiles/attach/Interplay_Web_Services/IPWS_White_Paper.pdf). Nenhum servidor MCP ou skill para Avid foi encontrado.

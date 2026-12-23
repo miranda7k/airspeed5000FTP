@@ -61,7 +61,7 @@ namespace AirSpeed {
     int best=int.MaxValue;ClipData selected=null;bool ambiguous=false;
     foreach(ClipData clip in clips){int rank=strategy.Rank(row.File,clip);if(rank<0)continue;if(rank<best){best=rank;selected=clip;ambiguous=false;}else if(rank==best&&selected.Id!=clip.Id)ambiguous=true;}
     if(ambiguous)row.Association="Ambígua: mais de um clipe corresponde";
-    else if(selected!=null){row.Clip=selected;row.Association=best==0?"ID interno":best==1?"Video ID":"Nome exato";}
+    else if(selected!=null){row.Clip=selected;row.Association=best==0?"ID interno":best==1?"MOS":"Nome exato";}
    }
   }
   public static void Apply(IEnumerable<ClipRow> rows,ClipData clip,IClipAssociation strategy){Reconcile(rows,new ClipData[]{clip},strategy);}

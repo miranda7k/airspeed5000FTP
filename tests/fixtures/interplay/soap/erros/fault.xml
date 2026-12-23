@@ -1,0 +1,14 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <soap:Fault>
+    <faultcode>soap:Server</faultcode>
+      <faultstring>An unexpected error occurred reading folder /Falha</faultstring>
+    <detail>
+    <AssetsFaultType Code="OTHER_ERROR" xmlns="http://avid.com/interplay/ws/assets/types">
+      <Message>An unexpected error occurred reading folder /Falha</Message>
+      <Details>java.lang.NullPointerException</Details>
+    </AssetsFaultType>
+    </detail>
+  </soap:Fault>
+  </soap:Body>
+</soap:Envelope>

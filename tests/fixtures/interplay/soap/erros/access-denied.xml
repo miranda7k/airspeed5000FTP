@@ -1,0 +1,13 @@
+<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+  <GetChildrenResponse xmlns="http://avid.com/interplay/ws/assets/types">
+    <Errors>
+      <Error Code="ACCESS_DENIED">
+        <InterplayURI>interplay://Exemplo/Catalogs</InterplayURI>
+        <Message>The user does not have access to the requested resource</Message>
+        <Details>Read access denied</Details>
+      </Error>
+    </Errors>
+  </GetChildrenResponse>
+  </soap:Body>
+</soap:Envelope>
