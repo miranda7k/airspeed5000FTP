@@ -39,7 +39,7 @@ O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50
 | **Sem confirmação** | A resposta se perdeu. O programa não envia de novo: **Verificar resultado** procura o clipe na pasta, só com leitura. |
 | **Cancelado** / **Falhou** | Parou antes do envio. |
 
-Cancelar antes da publicação na ISIS remove só os temporários desta cópia. Depois disso nada é apagado. Um clipe que já foi enviado deste computador aparece marcado antes de continuar. Cada check-in deixa um registro e o AAF em `%LOCALAPPDATA%\AirSpeedFTP\isis`. Reserve em `%TEMP%` cerca de 15 MB por segundo de vídeo.
+Cancelar antes da publicação na ISIS remove só os temporários desta cópia. Depois disso nada é apagado. Um clipe que já foi enviado deste computador aparece marcado antes de continuar. Ao reabrir o programa, os check-ins que ficaram recusados, não enviados ou sem confirmação voltam para a lista por 30 dias; conecte no Interplay e use **Repetir envio** ou **Verificar resultado**. Cada check-in deixa um registro e o AAF em `%LOCALAPPDATA%\AirSpeedFTP\isis`. Reserve em `%TEMP%` cerca de 15 MB por segundo de vídeo.
 
 ![Janela de check-in no Windows, com dados de teste](docs/CHECKIN-v0.9.0.png)
 

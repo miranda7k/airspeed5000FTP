@@ -67,7 +67,10 @@ sealed class FakeInterplayServer:IDisposable {
      CheckIns++;int at=text.IndexOf("\r\n\r\n",text.IndexOf("Content-ID: <aaf@",StringComparison.OrdinalIgnoreCase))+4;int end=text.LastIndexOf("\r\n--");Received=new byte[end-at];Buffer.BlockCopy(data,at,Received,0,Received.Length);
      Match user=Regex.Match(text.Substring(0,at),"<([a-z0-9]+:)?Attribute Group=\"USER\" Name=\"([^\"]+)\">([^<]*)<");Attributes=user.Success?user.Groups[2].Value+"="+System.Net.WebUtility.HtmlDecode(user.Groups[3].Value):"";
      Into=Regex.Match(text,"InterplayURI>([^<]+)</").Groups[1].Value;if(Drop){c.Response.Abort();continue;}
-     if(Refuse!=null)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\""+Refuse+"\"><Message>mensagem</Message><Details>detalhe do servidor</Details></Error></Errors></CheckInAAFResponse>");
+     // Like the real server: the reference to the attachment has to be the only content of AAF. With anything around it, even a line break, it reads an empty file.
+     bool alone=Regex.IsMatch(text,"<([a-z0-9]+:)?AAF><([a-z0-9]+:)?Include [^>]*href=\"cid:aaf@[^>]*/></([a-z0-9]+:)?AAF>");
+     if(!alone)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\"OTHER_ERROR\"><Message>An unexpected error occurred checking in asset</Message><Details>XML returned from getMetadata is empty</Details></Error></Errors></CheckInAAFResponse>");
+     else if(Refuse!=null)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\""+Refuse+"\"><Message>mensagem</Message><Details>detalhe do servidor</Details></Error></Errors></CheckInAAFResponse>");
      else reply=Envelope("<CheckInAAFResponse"+Types+"><InterplayURI>"+FakeInterplay.Named(FakeInterplay.Client(),"VT MATERIA 01").Uri+"</InterplayURI></CheckInAAFResponse>");
     }else{
      string soap=Encoding.UTF8.GetString(data);XElement body=null;foreach(XElement e in XDocument.Parse(soap).Descendants())if(e.Name.LocalName=="Body")body=e;

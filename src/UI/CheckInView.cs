@@ -11,7 +11,7 @@ using MmIe.Core.Interplay;
 using MmIe.Core.Modelo;
 
 namespace AirSpeed {
- // Check-ins of this session: one row for each clip, one conversion at a time.
+ // Check-ins of this session, and the ones that an earlier session left open: one row for each clip, one conversion at a time.
  class CheckInPanel:UserControl {
   internal sealed class Job {
    public readonly RowEntry Row=new RowEntry();public TransferControl Token=new TransferControl();public IsisRecord Record;public InterplayClient Client;
@@ -40,7 +40,7 @@ namespace AirSpeed {
   Job Selected {get{return rows.Selected==null?null:(Job)rows.Selected.Tag;}}
   void Buttons(){Job j=Selected;verify.Enabled=j!=null&&j.Ended&&NativeCheckIn.CanVerify(j.Record);repeat.Enabled=j!=null&&j.Ended&&NativeCheckIn.CanRepeat(j.Record);}
   void Remove(RowEntry r){
-   Job j=(Job)r.Tag;if(j.Ended||!j.Running){j.Token.Cancelled=true;j.Ended=true;rows.Rows.Remove(r);rows.Sync();Buttons();return;}
+   Job j=(Job)r.Tag;if(j.Ended||!j.Running){j.Token.Cancelled=true;if(j.Ended)Dismiss(j.Record);j.Ended=true;rows.Rows.Remove(r);rows.Sync();Buttons();return;}
    if(j.Record.Stage.StartsWith("Enviando")||j.Record.Stage.StartsWith("Check-in")){Theme.Message("O check-in deste clipe já foi enviado e não pode ser desfeito por aqui. Aguarde a conferência.","Check-in no Interplay");return;}
    j.Token.Cancelled=true;
   }
@@ -68,14 +68,27 @@ namespace AirSpeed {
   }
   static NativeCheckIn Engine(Job j,string tool,OutputProfile p){return new NativeCheckIn(new FfmpegRenderer(tool),p,j.Token,delegate(string s){j.Note=s;});}
   internal static string Short(string uri,InterplayClient c){string root=c.UriRaiz.TrimEnd('/')+"/";return Uri.UnescapeDataString(uri.StartsWith(root,StringComparison.OrdinalIgnoreCase)?uri.Substring(root.Length):uri).TrimEnd('/');}
-  void Again(Job j,Action<Job> work){
-   string tool=Interplay.Decoder();InterplaySession open=Sessions().Find(delegate(InterplaySession s){return s.Server.Name==j.Record.TargetServer&&s.Client.Workgroup==j.Client.Workgroup;});if(open!=null)j.Client=open.Client;j.Token=new TransferControl();j.Error=null;j.Note="Na fila";j.Now=0;j.Ended=false;j.Work=work;j.Row.Percent=0;Next();Tick();Buttons();
+  // What an earlier session left open comes back to the list, so a refused clip can be sent again without converting and copying it twice.
+  public void Restore(){
+   foreach(IsisRecord r in Records()){
+    if(r.Hidden||r.Stage=="Online no destino"||r.Started<DateTime.UtcNow.AddDays(-30)||!NativeCheckIn.CanRepeat(r)&&!NativeCheckIn.CanVerify(r))continue;
+    Job j=new Job{Record=r,Ended=true};j.Row.Tag=j;j.Row.Title=r.Name;j.Row.Sub=r.TargetServer+" • "+(r.Mos==""?"":"MOS "+r.Mos+" • ")+Path.GetFileName(r.SourceUri)+" • "+r.Started.ToLocalTime().ToString("dd/MM HH:mm");Show(j);rows.Rows.Add(j.Row);
+   }
+   rows.Sync();Buttons();
   }
-  void Verify(){Job j=Selected;if(j==null)return;OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Again(j,delegate(Job x){Engine(x,tool,p).Check(x.Record,x.Client,Math.Min(15,OnlineSeconds));});}
+  static void Dismiss(IsisRecord r){if(!File.Exists(Path.Combine(IsisTransfer.DirectoryPath,r.Id+".xml")))return;r.Hidden=true;try{IsisTransfer.Save(r);}catch(IOException){}catch(UnauthorizedAccessException){}}
+  void Again(Job j,Action<Job> work){
+   InterplaySession open=Sessions().Find(delegate(InterplaySession s){return s.Server.Name==j.Record.TargetServer&&j.Record.Bin.StartsWith("interplay://"+s.Client.Workgroup+"/",StringComparison.OrdinalIgnoreCase);});if(open!=null)j.Client=open.Client;
+   if(j.Client==null)throw new InvalidOperationException("Conecte em "+j.Record.TargetServer+" na aba Interplay e tente de novo.");
+   j.Token=new TransferControl();j.Error=null;j.Note="Na fila";j.Now=0;j.Ended=false;j.Work=work;j.Row.Percent=0;Next();Tick();Buttons();
+  }
+  void Verify(){Job j=Selected;if(j==null)return;OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Guarded(delegate{Again(j,delegate(Job x){Engine(x,tool,p).Check(x.Record,x.Client,Math.Min(15,OnlineSeconds));});});}
   void Repeat(){
    Job j=Selected;if(j==null||!NativeCheckIn.CanRepeat(j.Record))return;
+   // Another window of the program may have sent it in the meantime: the saved record decides.
+   IsisRecord saved=Read(Path.Combine(IsisTransfer.DirectoryPath,j.Record.Id+".xml"));if(saved!=null&&!NativeCheckIn.CanRepeat(saved)){j.Record=saved;j.Error=null;Show(j);rows.Sync();Buttons();return;}
    if(!Confirm("Enviar de novo o check-in de “"+j.Record.Name+"”?\n\nO envio anterior não foi aceito pelo Interplay. A mídia que já está na ISIS é aproveitada."))return;
-   OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Again(j,delegate(Job x){Engine(x,tool,p).Register(x.Record,x.Client,OnlineSeconds);});
+   OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Guarded(delegate{Again(j,delegate(Job x){Engine(x,tool,p).Register(x.Record,x.Client,OnlineSeconds);});});
   }
   void Next(){
    foreach(RowEntry r in rows.Rows)if(((Job)r.Tag).Running)return;
@@ -93,7 +106,7 @@ namespace AirSpeed {
    else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
    else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in")Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");
    else if(e is OperationCanceledException)Paint2(j.Row,"Cancelado",Theme.Muted,Theme.Muted,"Nada foi gravado na ISIS.");
-   else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e==null?r.Stage:e.Message);
+   else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);
   }
   void Details(Job j){
    IsisRecord r=j.Record;string t=r.Name+"\n\n"+(j.Ended?j.Row.Badge+": "+j.Row.Note:j.Note)+"\n\nOriginal: "+r.SourceUri+"\nPasta do Interplay: "+r.Bin+"\nMídia: "+r.Target;
@@ -103,10 +116,17 @@ namespace AirSpeed {
   // Clips that already went to the Interplay from this computer, also those without an answer, by name and size of the original.
   internal static Dictionary<string,DateTime> Previous(){
    Dictionary<string,DateTime> found=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
+   foreach(IsisRecord r in Records()){string key=Key(r.SourceUri,r.SourceBytes);if(NativeCheckIn.CanVerify(r)&&!found.ContainsKey(key))found[key]=r.Started.ToLocalTime();}
+   return found;
+  }
+  static readonly XmlSerializer Reader=new XmlSerializer(typeof(IsisRecord));
+  static IsisRecord Read(string path){try{using(Stream s=File.OpenRead(path))return (IsisRecord)Reader.Deserialize(s);}catch(InvalidOperationException){}catch(IOException){}catch(UnauthorizedAccessException){}return null;}
+  // The latest records of this computer, newest first.
+  static List<IsisRecord> Records(){
+   List<IsisRecord> found=new List<IsisRecord>();
    try{
     if(!Directory.Exists(IsisTransfer.DirectoryPath))return found;List<FileInfo> files=new List<FileInfo>(new DirectoryInfo(IsisTransfer.DirectoryPath).GetFiles("*.xml"));files.Sort(delegate(FileInfo a,FileInfo b){return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc);});
-    XmlSerializer reader=new XmlSerializer(typeof(IsisRecord));
-    for(int i=0;i<files.Count&&i<400;i++)try{IsisRecord r;using(Stream s=files[i].OpenRead())r=(IsisRecord)reader.Deserialize(s);string key=Key(r.SourceUri,r.SourceBytes);if(NativeCheckIn.CanVerify(r)&&!found.ContainsKey(key))found[key]=r.Started.ToLocalTime();}catch(InvalidOperationException){}catch(IOException){}
+    for(int i=0;i<files.Count&&i<400;i++){IsisRecord r=Read(files[i].FullName);if(r!=null)found.Add(r);}
    }catch(IOException){}catch(UnauthorizedAccessException){}
    return found;
   }

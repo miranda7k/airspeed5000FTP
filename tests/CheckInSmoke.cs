@@ -27,7 +27,7 @@ class CheckInSmoke {
    if(DateTime.UtcNow>end)throw new Exception("Tempo esgotado na etapa "+stage);
    if(wait>0){wait--;return;}
    switch(stage){
-    case 0:check(!send.Enabled,"sem clipes não há check-in");ingest.AddFolder(card);stage++;break;
+    case 0:rows.Rows.Clear();check(!send.Enabled,"sem clipes não há check-in");ingest.AddFolder(card);stage++;break;
     case 1:if(list.Items.Count<3)return;chosen=ingest.ToCheckIn(out note);check(send.Enabled&&chosen.Count==3&&note!=""&&chosen[0].Path.StartsWith(card),"antes da cópia lê do cartão e avisa");cards.Rows[0].Checked=true;ingest.Start();stage++;break;
     case 2:if(ingest.Busy)return;list.Items[0].Selected=list.Items[1].Selected=true;chosen=ingest.ToCheckIn(out note);check(chosen.Count==2&&note==""&&chosen[0].Path.StartsWith(copy)&&chosen[0].Name=="C0001","depois da cópia usa a cópia verificada: "+chosen.Count+" "+chosen[0].Path+" "+chosen[0].Name+" "+note);wait=10;stage++;break;
     case 3:Shot(form,Path.Combine(output,"1-clipes.png"));d=new CheckInDialog(view,chosen,new List<InterplaySession>(),note){StartPosition=FormStartPosition.Manual,Location=Point.Empty,FormBorderStyle=FormBorderStyle.None,TopMost=true};d.Show(form);wait=10;stage++;break;
@@ -44,11 +44,16 @@ class CheckInSmoke {
     case 10:if(panel.Busy)return;check(rows.Rows[0].Badge=="Online"&&rows.Rows[1].Badge=="Online"&&server.CheckIns==2,"dois clipes online: "+rows.Rows[0].Note);
      server.Refuse="OTHER ERROR";panel.Enqueue(new List<CheckInClip>{CheckInPanel.Clip(clip)},IsisTransfer.Target(isis,"MMCENTRAL"),(InterplaySession)new InterplaySession{Client=((CheckInPanel.Job)rows.Rows[0].Tag).Client,Server=view.Options.Servers[0]},bin);stage++;break;
     case 11:if(panel.Busy)return;server.Refuse=null;rows.Selected=rows.Rows[2];check(rows.Rows[2].Badge=="Recusado"&&rows.Rows[2].Note.Contains("detalhe do servidor")&&repeat.Enabled&&!verify.Enabled,"recusa mostra o motivo e libera repetir");wait=6;stage++;break;
-    case 12:Shot(form,Path.Combine(output,"5-recusado.png"));repeat.PerformClick();check(asked.Count==1,"repetir pede confirmação");server.Drop=false;stage++;break;
+    case 12:Shot(form,Path.Combine(output,"5-recusado.png"));
+     // As after closing and opening the program: the refused clip comes back and is sent through the connection that is open now.
+     {InterplayClient connected=((CheckInPanel.Job)rows.Rows[2].Tag).Client;rows.Rows.RemoveAt(2);panel.Restore();rows.Rows.RemoveAll(delegate(RowEntry x){return !((CheckInPanel.Job)x.Tag).Record.Target.StartsWith(root);});rows.Selected=null;
+     check(rows.Rows.Count==3&&rows.Rows[2].Badge=="Recusado"&&rows.Rows[2].Note.Contains("detalhe do servidor")&&((CheckInPanel.Job)rows.Rows[2].Tag).Client==null,"recusado volta depois de reabrir");rows.Selected=rows.Rows[2];check(repeat.Enabled&&!verify.Enabled,"e pode ser repetido");
+     ((List<InterplaySession>)Field(panel,"own")).Add(new InterplaySession{Client=connected,Server=view.Options.Servers[0]});}
+     repeat.PerformClick();check(asked.Count==1,"repetir pede confirmação");server.Drop=false;stage++;break;
     case 13:if(panel.Busy)return;check(rows.Rows[2].Badge=="Online"&&server.CheckIns==4,"repetido com sucesso");server.Drop=true;panel.Enqueue(new List<CheckInClip>{CheckInPanel.Clip(clip)},IsisTransfer.Target(isis,"MMCENTRAL"),new InterplaySession{Client=((CheckInPanel.Job)rows.Rows[0].Tag).Client,Server=view.Options.Servers[0]},bin);stage++;break;
     case 14:if(panel.Busy)return;server.Drop=false;rows.Selected=rows.Rows[3];check(rows.Rows[3].Badge=="Sem confirmação"&&verify.Enabled&&!repeat.Enabled,"resposta perdida só libera verificar");verify.PerformClick();stage++;break;
     case 15:if(panel.Busy)return;check(server.CheckIns==5&&rows.Rows[3].Badge=="Sem confirmação","verificar não envia de novo: "+rows.Rows[3].Note);wait=6;stage++;break;
-    case 16:Shot(form,Path.Combine(output,"6-resultado.png"));check(CheckInPanel.Previous().ContainsKey(CheckInPanel.Key(chosen[0].Path,chosen[0].Bytes)),"clipe já enviado é reconhecido");
+    case 16:Shot(form,Path.Combine(output,"6-resultado.png"));Call(panel,"Remove",rows.Rows[3]);panel.Restore();check(rows.Rows.FindAll(delegate(RowEntry x){return ((CheckInPanel.Job)x.Tag).Record.Target.StartsWith(root);}).Count==3,"tirado da lista não volta");check(CheckInPanel.Previous().ContainsKey(CheckInPanel.Key(chosen[0].Path,chosen[0].Bytes)),"clipe já enviado é reconhecido");
      foreach(string x in Directory.GetFiles(IsisTransfer.DirectoryPath,"*.xml"))if(File.ReadAllText(x).Contains(root)){File.Delete(x);File.Delete(Path.ChangeExtension(x,".aaf"));}
      timer.Stop();server.Dispose();Directory.Delete(root,true);Console.WriteLine("UI check-in: aprovado");Quit.Now(0);break;
    }
