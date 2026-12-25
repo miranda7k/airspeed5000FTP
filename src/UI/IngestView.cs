@@ -61,7 +61,7 @@ namespace AirSpeed {
    cards.SelectionChanged+=delegate{ShowClips();ShowPreview();};cards.CheckedChanged+=Refresh2;cards.Removed+=RemoveCard;cards.AllowDrop=true;Drop(cards,AddFolder);return card;
   }
   Control BuildTargets(){
-   TableLayoutPanel side=Stack(118,0,338);side.Margin=new Padding(0);
+   TableLayoutPanel side=Stack(114,0,296);side.Margin=new Padding(0);
    Card kind=new Card{Title="Preset",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(kind,0,0);TableLayoutPanel k=Stack(36,0);kind.Controls.Add(k);
    Presets=new PresetBar(options,"Salvar destinos, verificação, câmera e modelo como preset"){Dock=DockStyle.Fill,Fill=Keep};k.Controls.Add(Presets,0,0);k.Controls.Add(plan,0,1);locked.Add(Presets);Presets.Chosen+=Apply;
    Card card=new Card{Title="Destinos",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(card,0,1);
@@ -181,7 +181,7 @@ namespace AirSpeed {
    ShowPlan();
   }
   void ShowPlan(){
-   IngestPreset p=Presets.Current;plan.Text=p==null?(options.Presets.Count==0?"Use + para guardar o que está na tela":"Escolha um preset ou preencha abaixo"):p.ChecksIn?"Check-in em "+p.Server+" • "+p.Place:"Check-in: escolha e salve na janela de envio";Ui.Tips.SetToolTip(plan,plan.Text);
+   IngestPreset p=Presets.Current;plan.Text=p==null?(options.Presets.Count==0?"Use + para guardar o que está na tela":"Escolha um preset ou preencha abaixo"):p.ChecksIn?"Check-in em "+p.Server+" • "+p.Place:"Check-in: salve na janela de envio";Ui.Tips.SetToolTip(plan,plan.Text);
   }
   void SaveOptions(){options.Destinations.Clear();foreach(RowEntry r in targets.Rows)options.Destinations.Add((string)r.Tag);options.Operator=operatorName.Text.Trim();options.Camera=camera.Text.Trim();options.Template=template.Text.Trim();options.Counter=(int)counter.Value;options.Mode=Mode.ToString();IngestStore.Save(options);}
   IngestMode Mode {get{return mode.SelectedIndex==0?IngestMode.Fast:mode.SelectedIndex==2?IngestMode.Double:IngestMode.Safe;}}
