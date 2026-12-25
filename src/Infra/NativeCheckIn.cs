@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Xml;
 using MmIe.Core.Ingest;
 using MmIe.Core.Interplay;
@@ -20,7 +21,7 @@ namespace AirSpeed {
  // station format, one MXF OP-Atom for each track, AAF, copy to the ISIS and CheckInAAF.
  // Everything that can fail is done on this computer before the first byte goes to the ISIS. The source is only read.
  public sealed class NativeCheckIn {
-  public const int MaxSounds=16;
+  public const int MaxSounds=16;internal static int IndexerDelay=15;
   readonly FfmpegRenderer renderer;readonly OutputProfile profile;readonly TransferControl token;readonly Action<string> stage;readonly IsisTransfer transfer;
   public NativeCheckIn(FfmpegRenderer renderer,OutputProfile profile,TransferControl token,Action<string> stage){
    this.renderer=renderer;this.profile=profile;this.token=token;this.stage=stage??delegate{};transfer=new IsisTransfer(token,this.stage);renderer.Stage=this.stage;renderer.Patient=true;
@@ -102,14 +103,28 @@ namespace AirSpeed {
     stage("Separando o vídeo");Range(70,78,delegate{renderer.Convert(JoinPlanner.Atom(made,clock,picture),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});
    }finally{if(made!=null)try{Directory.Delete(Path.GetDirectoryName(made),true);}catch(IOException){}catch(UnauthorizedAccessException){}}
    if(outputs.Count>0){stage("Separando "+(outputs.Count==1?"1 áudio":outputs.Count+" áudios"));Range(78,86,delegate{renderer.Convert(JoinPlanner.Mono(m,channels,samples,clock,outputs),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});}
-   stage("Montando o AAF");AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};List<string> all=new List<string>(outputs);all.Insert(0,picture);r.Files.Clear();
+   stage("Montando o AAF");List<string> all=new List<string>(outputs);all.Insert(0,picture);r.Files.Clear();
    for(int i=0;i<all.Count;i++){
-    token.Check();byte[] id=Identify(all[i]);long length=Verify(all[i],i==0,id,frames,samples);
-    clip.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=length,Locator=Locator(Path.Combine(r.Target,Path.GetFileName(all[i])))});
+    token.Check();Identify(all[i]);
     r.Files.Add(new IsisFile{Track=i==0?"V1":"A"+i,Source=all[i],Name=Path.GetFileName(all[i]),Bytes=new FileInfo(all[i]).Length});
    }
-   Directory.CreateDirectory(IsisTransfer.DirectoryPath);r.Aaf=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");AafWriter.Save(clip,r.Aaf);r.AafHash=CheckInAaf.Preparar(r.Aaf);
+   Describe(r,all,first,drop,frames);
    r.Sound=channels.Count==0?"sem áudio":m.Unreadable.Count>0?"uma trilha de áudio do original não é legível e ficou de fora":"";IsisTransfer.Save(r);
+  }
+  // Reads each MXF back and writes the AAF of the clip beside the records. An AAF made before stays where it is.
+  void Describe(IsisRecord r,List<string> media,long first,bool drop,long frames){
+   AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};
+   for(int i=0;i<media.Count;i++){
+    token.Check();byte[] id=FilePackage(media[i]);long length=Verify(media[i],i==0,id,frames,JoinPlanner.SamplesAt(frames));
+    clip.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=length,Locator=Locator(Path.Combine(r.Target,Path.GetFileName(media[i])))});
+   }
+   Directory.CreateDirectory(IsisTransfer.DirectoryPath);string path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");for(int n=2;File.Exists(path);n++)path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+"-"+n+".aaf");
+   AafWriter.Save(clip,path);r.Aaf=path;r.AafHash=CheckInAaf.Preparar(path);r.Form=AafWriter.Form;
+  }
+  // The media already at the ISIS is only read: a clip refused with an older AAF gets a new one without a new conversion.
+  void Remake(IsisRecord r){
+   stage("Refazendo o AAF com a mídia da ISIS");List<string> media=new List<string>();foreach(IsisFile f in r.Files)media.Add(Path.Combine(r.Target,f.Name));
+   SourceMedia m=renderer.Source(media[0],token);long first;bool drop;Start(m,out first,out drop);Describe(r,media,first,drop,JoinPlanner.FramesOf(m.Duration));IsisTransfer.Save(r);
   }
   static string Gb(long bytes){return (bytes/1073741824.0).ToString("0.#")+" GB";}
   static readonly byte[] Package=AafWriter.Hex("060a2b340101010501010d0013");
@@ -131,6 +146,13 @@ namespace AirSpeed {
     f.Flush(true);return file;
    }
   }
+  static byte[] FilePackage(string path){
+   using(FileStream f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+    byte[] head=new byte[(int)Math.Min(1<<20,f.Length)];int read=0,n;while(read<head.Length&&(n=f.Read(head,read,head.Length-read))>0)read+=n;
+    for(int i=0;i+32<=read;i++){int k=0;while(k<Package.Length&&head[i+k]==Package[k])k++;if(k==Package.Length&&head[i+31]==1){byte[] id=new byte[32];Buffer.BlockCopy(head,i,id,0,32);return id;}}
+   }
+   throw new InvalidDataException("O MXF "+Path.GetFileName(path)+" não trouxe os identificadores esperados.");
+  }
   // Read back by ffprobe: format, length and identifier must be what the AAF says.
   long Verify(string path,bool video,byte[] id,long frames,long samples){
    XmlDocument d=renderer.Inspect(path,token);XmlNodeList streams=d.SelectNodes("//stream");XmlElement s=streams.Count==1?(XmlElement)streams[0]:null;string name=Path.GetFileName(path);
@@ -149,12 +171,16 @@ namespace AirSpeed {
    try{Prepare(r,folder);token.Check();Range(86,98,delegate{transfer.Copy(r);});}
    finally{try{Directory.Delete(folder,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
    // The media is on the ISIS: from here on cancelling would only leave it without an owner.
+   // Avid considers normal a delay of ten seconds until the indexer is told about a new file. The clip comes after the media.
+   stage("Dando tempo ao Media Indexer");Thread.Sleep(IndexerDelay*1000);
    Register(r,client,seconds);
   }
   public static bool CanRepeat(IsisRecord r){return r.Native&&r.AafHash!=""&&(r.Stage==IsisTransfer.Refused||r.Stage==IsisTransfer.NotSent||r.Stage=="Mídia no destino")&&File.Exists(r.Aaf);}
   public static bool CanVerify(IsisRecord r){return r.Native&&(r.RemoteUri!=""||r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in");}
   public void Register(IsisRecord r,InterplayClient client,int seconds){
    foreach(IsisFile f in r.Files){FileInfo i=new FileInfo(Path.Combine(r.Target,f.Name));if(!i.Exists||i.Length!=f.Bytes)throw new IOException("A mídia não está mais completa em "+r.Target+" ("+f.Name+").");}
+   // The refusal is certain, and it says that the server could not read the AAF: the next attempt goes the other way.
+   bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(r.Form!=AafWriter.Form)Remake(r);else if(unread)r.Inline=!r.Inline;
    r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);
    try{transfer.Online(r,client,seconds);}catch(OperationCanceledException){r.Stage="Check-in feito, mídia ainda não confirmada";}
    IsisTransfer.Save(r);

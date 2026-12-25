@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Xml;
@@ -30,41 +29,51 @@ static class CheckInTests {
   string root=Path.Combine(Path.GetTempPath(),"aaf-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
   try{
    foreach(int n in new int[]{0,1,4,16}){
-    string p=Path.Combine(root,n+".aaf");AafWriter.Save(Sample(n),p);check(CheckInAaf.Preparar(p).Length==64,"AAF com "+n+" áudios");Storage.Open(p,n+2,check);
+    string p=Path.Combine(root,n+".aaf");AafWriter.Save(Sample(n),p);check(CheckInAaf.Preparar(p).Length==64,"AAF com "+n+" áudios");Klv.Open(p,n+3,check);
     if(n==1)check(Throws<IOException>(delegate{AafWriter.Save(Sample(1),p);},""),"AAF existente não é substituído");
    }
    AafClip bad=Sample(2);bad.Tracks[2].Umid=bad.Tracks[1].Umid;check(Throws<ArgumentException>(delegate{AafWriter.Save(bad,Path.Combine(root,"b.aaf"));},"repetido"),"identificador repetido recusado");
    bad=Sample(2);bad.Tracks[2].Length-=48000;check(Throws<ArgumentException>(delegate{AafWriter.Save(bad,Path.Combine(root,"b.aaf"));},"durações"),"trilhas de tamanhos diferentes recusadas");
    bad=Sample(17);check(Throws<ArgumentException>(delegate{AafWriter.Save(bad,Path.Combine(root,"b.aaf"));},"16"),"mais de 16 áudios recusado");
+   byte[] media=File.ReadAllBytes(Path.Combine(root,"1.aaf"));media[25+64+8]=0x0d;string mxf=Path.Combine(root,"m.aaf");File.WriteAllBytes(mxf,media);check(Throws<InvalidOperationException>(delegate{CheckInAaf.Preparar(mxf);},"assinatura"),"MXF com nome de AAF é recusado");
+   byte[] old=new byte[600];AafWriter.Hex("d0cf11e0a1b11ae1").CopyTo(old,0);File.WriteAllBytes(mxf,old);check(CheckInAaf.Preparar(mxf).Length==64,"AAF em arquivo composto continua aceito");
    string p2=Path.Combine(root,"CONTENTS","VIDEO"),audio=Path.Combine(root,"CONTENTS","AUDIO");Directory.CreateDirectory(p2);Directory.CreateDirectory(audio);foreach(string x in new string[]{"0001AB01.MXF","0001AB00.MXF","0001AC00.MXF","0001AB00.XML"})File.WriteAllText(Path.Combine(audio,x),"");
    List<string> sounds=NativeCheckIn.P2Sounds(Path.Combine(p2,"0001AB.MXF"));check(sounds.Count==2&&sounds[0].EndsWith("0001AB00.MXF")&&NativeCheckIn.P2Sounds(Path.Combine(root,"0001AB.MXF")).Count==0,"áudios separados do P2");
   }finally{Directory.Delete(root,true);}
  }
- // The structured storage of Windows itself opens the file: an independent check of the container.
- static class Storage {
-  [DllImport("ole32.dll",CharSet=CharSet.Unicode)]static extern int StgOpenStorageEx(string name,int mode,int format,int attributes,IntPtr options,IntPtr security,ref Guid id,[MarshalAs(UnmanagedType.IUnknown)]out object opened);
-  [ComImport,Guid("0000000B-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  interface IStorage {
-   void CreateStream(string n,int m,int a,int b,out System.Runtime.InteropServices.ComTypes.IStream s);
-   void OpenStream([MarshalAs(UnmanagedType.LPWStr)]string name,IntPtr reserved,int mode,int reserved2,out System.Runtime.InteropServices.ComTypes.IStream stream);
-   void CreateStorage(string n,int m,int a,int b,out IStorage s);
-   void OpenStorage([MarshalAs(UnmanagedType.LPWStr)]string name,IStorage priority,int mode,IntPtr exclude,int reserved,out IStorage storage);
-  }
-  const int Read=0x10;
+ // Reads the AAF back without the writer: every object where the directory says, every reference with an owner.
+ static class Klv {
+  static long N(byte[] b,int at,int n){long v=0;for(int i=0;i<n;i++)v=v<<8|b[at+i];return v;}
+  static string H(byte[] b,int at,int n){return BitConverter.ToString(b,at,n).Replace("-","").ToLowerInvariant();}
   public static void Open(string path,int mobs,Action<bool,string> check){
-   if(Path.DirectorySeparatorChar!='\\')return;Guid id=new Guid("0000000B-0000-0000-C000-000000000046");object o;
-   int hr=StgOpenStorageEx(path,0x20,5,0,IntPtr.Zero,IntPtr.Zero,ref id,out o);if(hr!=0)throw new Exception("O Windows recusou o AAF: 0x"+hr.ToString("x8"));
-   IStorage root=(IStorage)o,header,content,meta;System.Runtime.InteropServices.ComTypes.IStream s;
-   root.OpenStorage("MetaDictionary-1",null,Read,IntPtr.Zero,0,out meta);root.OpenStorage("Header-2",null,Read,IntPtr.Zero,0,out header);header.OpenStorage("Content-3b03",null,Read,IntPtr.Zero,0,out content);
-   for(int i=0;i<mobs;i++){IStorage mob;content.OpenStorage("Mobs-1901{"+i.ToString("x")+"}",null,Read,IntPtr.Zero,0,out mob);mob.OpenStream("properties",IntPtr.Zero,Read,0,out s);byte[] b=new byte[4];s.Read(b,4,IntPtr.Zero);if(b[0]!=0x4c||b[1]!=0x20)throw new Exception("propriedades");Marshal.ReleaseComObject(s);Marshal.ReleaseComObject(mob);}
-   foreach(object x in new object[]{content,header,meta,root})Marshal.ReleaseComObject(x);check(true,"o Windows abre o AAF por dentro");
+   byte[] b=File.ReadAllBytes(path);Dictionary<string,int> at=new Dictionary<string,int>();List<string> strong=new List<string>();Dictionary<string,int> kinds=new Dictionary<string,int>();
+   int directory=-1,entries=0,footer=-1,said=-1,o=0,last=0;string root=null;bool places=true;
+   while(o<b.Length){
+    string key=H(b,o,16);int size=(int)N(b,o+17,8),v=o+25;last=o;if(b[o+16]!=0x88||v+size>b.Length)throw new Exception("KLV inválido em "+o);
+    if(key=="8053080036210804b3b398a51c9011d4"){root=H(b,v+4,16);said=(int)N(b,v+40,8);at[root]=o;strong.Add(H(b,v+size-36,16));strong.Add(H(b,v+size-16,16));}
+    else if(key.StartsWith("060e2b34025301010d010101")){
+     string kind=key.Substring(24,6);int n;kinds.TryGetValue(kind,out n);kinds[kind]=n+1;string id=H(b,v+4,16);if(at.ContainsKey(id))throw new Exception("identificador repetido");at[id]=o;int q=v;
+     while(q<v+size){int tag=(int)N(b,q,2),l=(int)N(b,q+2,2);q+=4;
+      if(tag==0x3b03||tag==0x3b04||tag==0x4701||tag==0x4803)strong.Add(H(b,q,16));
+      else if(tag==0x3b06||tag==0x1901||tag==0x4403||tag==0x1001||tag==0x2f01||tag==0xfffc||tag==0xfff8||tag==0x2603||tag==0x2604||tag==0x2605||tag==0x2607){int count=(int)N(b,q,4);if(l!=8+16*count)throw new Exception("lista");for(int i=0;i<count;i++)strong.Add(H(b,q+8+16*i,16));}
+      q+=l;}
+     if(q!=v+size)throw new Exception("propriedades");
+    }
+    else if(key=="9613b38a87348746f10296f056e04d2a"){directory=o;entries=(int)N(b,v,8);for(int i=0;i<entries;i++){int e=v+9+25*i,where;if(!at.TryGetValue(H(b,e,16),out where)||where!=N(b,e+16,8))places=false;}}
+    else if(key=="060e2b34020501010d01020101040400")footer=o;
+    o=v+size;
+   }
+   check(o==b.Length&&directory==said&&places&&entries==at.Count,"AAF em KLV: diretório confere com "+entries+" objetos");
+   check(footer==N(b,25+24,8)&&footer-256==N(b,25+32,8)&&N(b,last+25+16,8)==footer&&N(b,b.Length-4,4)==b.Length-last,"AAF em KLV: partições");
+   check(strong.TrueForAll(at.ContainsKey)&&kinds["010136"]==1&&kinds["010137"]==mobs-1,"AAF em KLV: "+strong.Count+" referências resolvidas");
   }
  }
  static void Make(string tool,string args){string error;System.Diagnostics.ProcessStartInfo i=new System.Diagnostics.ProcessStartInfo(tool,"-v error -y "+args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true};using(System.Diagnostics.Process p=System.Diagnostics.Process.Start(i)){error=p.StandardError.ReadToEnd();p.WaitForExit();if(p.ExitCode!=0)throw new Exception(error);}}
  static int Count(byte[] all,byte[] what){int n=0;for(int i=0;i+what.Length<=all.Length;i++){int k=0;while(k<what.Length&&all[i+k]==what[k])k++;if(k==what.Length)n++;}return n;}
  // checkin <ffmpeg> [folder that keeps the AAF and the media for an outside reader]
  public static int Media(string tool,string keep,Action<bool,string> check){
-  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>();
+  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>(),extra=new List<string>();
+  NativeCheckIn.IndexerDelay=0;
   int folders=Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length;
   try{
    string phone=Path.Combine(root,"IMG_0001 ção.mov"),camera=Path.Combine(root,"C0001.MXF"),mute=Path.Combine(root,"mudo.mp4"),hd=Path.Combine(root,"XD.mxf");
@@ -81,7 +90,7 @@ static class CheckInTests {
     Func<TransferControl,NativeCheckIn> engine=delegate(TransferControl t){return new NativeCheckIn(renderer,profile,t,null);};
     // Cancelled during the conversion and refused before it: nothing at the ISIS, nothing sent.
     TransferControl stop=new TransferControl();stop.Progress=delegate(long d,long t){if(d>t/2)stop.Cancelled=true;};bool cancelled=false;try{engine(stop).Run(record(phone,"x",""),client,2);}catch(OperationCanceledException){cancelled=true;}
-    check(cancelled&&!Directory.Exists(target)&&server.CheckIns==0,"cancelar na conversão não grava na ISIS");
+    check(cancelled&&!Directory.Exists(target)&&!Directory.Exists(Path.Combine(Path.GetDirectoryName(target),"Creating"))&&server.CheckIns==0,"cancelar na conversão não grava na ISIS");
     IsisRecord wrong=record(phone,"x","");wrong.Bin="interplay://Outro/Projects";check(Throws<InvalidOperationException>(delegate{engine(new TransferControl()).Run(wrong,client,2);},"workgroup")&&!Directory.Exists(target)&&server.CheckIns==0,"pasta de outro Interplay recusada antes de converter");
 
     string[] paths={phone,camera,mute,hd};int[] sounds={2,4,0,2};string[] clocks={"00:00:00;00","10:20:30;05","09:08:07:14","01:00:00;00"};
@@ -114,16 +123,24 @@ static class CheckInTests {
     server.Refuse="OTHER ERROR";IsisRecord no=record(hd,"Recusado","");check(Throws<InterplayException>(delegate{engine(new TransferControl()).Run(no,client,2);},"detalhe do servidor")&&no.Stage==IsisTransfer.Refused&&no.Detail.Contains("OTHER ERROR")&&NativeCheckIn.CanRepeat(no)&&!NativeCheckIn.CanVerify(no),"recusa explica o motivo");
     check(server.CheckIns==sent+1&&Directory.GetFiles(target).Length==media+3,"recusa não repete nem apaga");
     server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+3&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
+    // The server cannot read the AAF: an old one is made again from the media at the destination, and then it goes by the other way.
+    server.Unreadable="em anexo";IsisRecord blank=record(camera,"Ilegível","");try{engine(new TransferControl()).Run(blank,client,2);}catch(InterplayException){}string first=blank.Aaf;media=Directory.GetFiles(target).Length;sent=server.CheckIns;
+    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 3 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
+    blank.Form=0;try{engine(new TransferControl()).Register(blank,client,2);}catch(InterplayException){}string again=blank.Aaf;extra.Add(again);
+    check(again!=first&&File.Exists(first)&&!blank.Inline&&!server.Inside&&blank.Form==AafWriter.Form&&Directory.GetFiles(target).Length==media&&new FileInfo(again).Length==new FileInfo(first).Length,"AAF antigo é refeito sem nova cópia");
+    if(keep!=null){File.Copy(again,Path.Combine(keep,"9.aaf"),true);foreach(IsisFile f in blank.Files)File.Copy(Path.Combine(target,f.Name),Path.Combine(keep,f.Name),true);}
+    engine(new TransferControl()).Register(blank,client,5);check(server.Inside&&blank.Stage=="Online no destino"&&server.CheckIns==sent+2&&Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(again)),"depois da recusa o AAF vai inteiro no corpo da mensagem");server.Unreadable=null;sent=server.CheckIns;
     // The answer is lost: never sent again, only looked for.
     server.Drop=true;IsisRecord lost=record(hd,"Perdido","");bool uncertain=false;try{engine(new TransferControl()).Run(lost,client,2);}catch(ResultadoIncertoException){uncertain=true;}server.Drop=false;
-    check(uncertain&&server.CheckIns==sent+3&&lost.Stage==IsisTransfer.Uncertain&&!NativeCheckIn.CanRepeat(lost)&&NativeCheckIn.CanVerify(lost),"resposta perdida não libera novo envio");
-    check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("não aparece")&&server.CheckIns==sent+3,"verificar só consulta");
+    check(uncertain&&server.CheckIns==sent+1&&lost.Stage==IsisTransfer.Uncertain&&!NativeCheckIn.CanRepeat(lost)&&NativeCheckIn.CanVerify(lost),"resposta perdida não libera novo envio");
+    check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("não aparece")&&server.CheckIns==sent+1,"verificar só consulta");
     lost.Name=FakeInterplay.Named(client,"VT MATERIA 01").Nome;lost.Bin=client.Caminho("Projects/Jornalismo");check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("com este nome")&&lost.RemoteUri=="","nome igual não é tomado como certeza");
     string text=File.ReadAllText(Path.Combine(root,"diag.txt"))+File.ReadAllText(Path.Combine(IsisTransfer.DirectoryPath,no.Id+".xml"));check(!text.Contains("Password")&&!text.Contains(">teste<"),"sem credenciais nos registros");
    }
+   check(Directory.GetFiles(Path.Combine(isis,"Avid MediaFiles","MXF","Creating")).Length==0,"nada fica na pasta Creating");
    check(Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length==folders,"nenhuma pasta temporária esquecida");
    Console.WriteLine("Check-in: aprovado");return 0;
-  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));}
+  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));foreach(string x in extra)File.Delete(x);}
  }
  // Frequency by zero crossings of the first second.
  static double Tone(string tool,string path){

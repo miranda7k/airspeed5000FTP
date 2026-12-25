@@ -176,3 +176,25 @@ Não validado: como um Interplay real descreve o espaço vazio (faltando na list
 - Check-ins recusados, não enviados ou sem confirmação voltam para a lista ao reabrir o programa. O teste de tela repete um deles e aproveita a mídia já copiada.
 
 Não validado: se esta era a única causa da recusa no Interplay real. Se ela continuar, o próximo suspeito é o conteúdo do AAF, que ainda não foi lido por um componente da Avid.
+
+## v0.10.2 • AAF no molde do Media Composer
+
+- O Interplay real recusou outro clipe com a mesma mensagem, "XML returned from getMetadata is empty".
+- O AAF foi comparado com cerca de 35 arquivos públicos gravados pelo Media Composer e pelo Xpress Pro (amostras do otio-aaf-adapter e do SDK da AAF Association). Em quase todos, os arquivos de mídia apontam para um original (importação ou fita), que guarda o timecode; as trilhas de áudio usam a cadência do vídeo; o master clip não tem trilha de timecode e traz `ConvertFrameRate` e `_USER_POS`; a versão declarada é 1.1. O do MM Central terminava no arquivo de mídia. Agora segue esse molde, sem copiar dados de nenhum deles.
+- `check_aaf.py` percorre a cadeia nova: master clip, arquivo de cada trilha, original e timecode.
+- **Repetir envio** refaz um AAF antigo lendo a mídia que já está na ISIS, sem converter nem copiar. Se a recusa continuar, a repetição seguinte manda o AAF dentro da mensagem; o contrato aceita as duas formas. A linha mostra qual foi usada. Nada disso ocorre sem clicar em **Repetir envio**.
+- Na engrenagem da aba Interplay, **Salvar o AAF do clipe selecionado…** grava o AAF que o próprio Interplay entrega, só com leitura.
+
+Não validado: aceitação pelo Interplay real e leitura por um componente da Avid.
+
+## v0.10.3 • AAF em KLV e passagem por Creating
+
+- O Interplay real recusou também o AAF da v0.10.2, com a mesma mensagem.
+- Dois AAF que esse mesmo Interplay recebe de um sistema de ingest comercial foram analisados. Eles não são arquivos compostos da Microsoft, como os do Media Composer: são gravados em KLV, como o cabeçalho de um MXF. A cadeia é master clip, um arquivo por trilha e uma fita, que guarda o timecode na trilha 1.
+- O AAF do MM Central passou a ter esse formato e essa estrutura. Comparadas classe por classe, as propriedades e a ordem delas são as mesmas, menos três do vídeo e uma do áudio, que dizem em que posição da mídia ficam a essência e o índice de quadros: o significado exato não está documentado, e por isso não são escritas.
+- `assets/aaf-base.gz` traz só as definições padrão do formato, com identificadores trocados. Nomes, datas, caminhos e mobs do modelo não entram (`tests/fixtures/aaf_base.py`).
+- `check_aaf.py` lê o KLV por conta própria: toda propriedade tem de estar declarada para a classe do objeto; trilhas, identificadores e descritores têm de bater com a mídia.
+- A mídia é gravada em `Avid MediaFiles\MXF\Creating`, conferida e movida para a pasta final. A Avid informa que o Media Indexer ignora as pastas `creating` e `temp`, e que até 10 segundos de atraso na notificação de arquivos novos é normal ([Media Indexer not seeing new files](https://kb.avid.com/pkb/articles/en_US/troubleshooting/Media-Indexer-not-seeing-new-files)). Por isso o `CheckInAAF` só sai 15 segundos depois da mudança, e essas pastas não são aceitas como destino.
+- **Repetir envio** refaz os AAF recusados antes, com a mídia que já está na ISIS.
+
+Não validado: aceitação pelo Interplay real, indexação na ISIS e abertura no Media Composer.

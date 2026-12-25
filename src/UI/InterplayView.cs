@@ -96,7 +96,7 @@ namespace AirSpeed {
    connect=Ui.Button(login,"Conectar",Connect);head.Controls.Add(state,1,0);state.Padding=new Padding(10,0,0,0);
    FlowLayoutPanel gear=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=new Padding(0)};head.Controls.Add(gear,2,0);
    more=new ContextMenuStrip();more.Items.Add("Servidores do Interplay…",null,delegate{Safe(EditServers);});more.Items.Add("Caminhos da ISIS…",null,delegate{Safe(EditPaths);});more.Items.Add(new ToolStripSeparator());
-   more.Items.Add("Salvar a lista em CSV…",null,delegate{Safe(SaveCsv);});more.Items.Add("Coletar contratos do servidor (WSDL)…",null,delegate{Safe(CollectContracts);});more.Items.Add("Abrir registro das transferências",null,delegate{Safe(delegate{Directory.CreateDirectory(IsisTransfer.DirectoryPath);System.Diagnostics.Process.Start(IsisTransfer.DirectoryPath);});});
+   more.Items.Add("Salvar a lista em CSV…",null,delegate{Safe(SaveCsv);});more.Items.Add("Salvar o AAF do clipe selecionado…",null,delegate{Safe(SaveAaf);});more.Items.Add("Coletar contratos do servidor (WSDL)…",null,delegate{Safe(CollectContracts);});more.Items.Add("Abrir registro das transferências",null,delegate{Safe(delegate{Directory.CreateDirectory(IsisTransfer.DirectoryPath);System.Diagnostics.Process.Start(IsisTransfer.DirectoryPath);});});
    Control tool=null;tool=Ui.Tool(gear,Glyph.Gear,"Servidores, caminhos e ferramentas",delegate{more.Show(tool,new Point(0,tool.Height));});tool.ContextMenuStrip=more;
    password.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;connect.PerformClick();}};
 
@@ -312,6 +312,15 @@ namespace AirSpeed {
     if(d.ShowDialog(this)!=DialogResult.OK)return;string path=Path.ChangeExtension(d.FileName,d.FilterIndex==2?".mp4":".mxf");
     ExportTo(path);Options.ExportFolder=Path.GetDirectoryName(path);Options.ExportFormat=d.FilterIndex==2?"mp4":"mxf";SaveOptions();
    }
+  }
+
+  // Read-only: the AAF that the Interplay itself delivers, to compare with the ones made here.
+  void SaveAaf(){
+   if(session==null)throw new InvalidOperationException("Conecte no Interplay primeiro.");Asset a=list.SelectedItems.Count==1?(Asset)list.SelectedItems[0].Tag:null;if(a==null||a.Tipo!=TipoAsset.MasterClip)throw new InvalidOperationException("Selecione um master clip na lista.");
+   using(SaveFileDialog d=new SaveFileDialog{Title="Salvar o AAF do clipe",Filter="AAF (*.aaf)|*.aaf",FileName=InterplayMedia.FileName(FolderTree.NameOf(a))+".aaf"})if(d.ShowDialog(this)==DialogResult.OK)SaveAafTo(a,d.FileName,delegate(Exception e){if(e!=null)Tell("O AAF não foi salvo. "+e.Message);else Tell("AAF salvo em "+d.FileName+".");});
+  }
+  internal void SaveAafTo(Asset a,string path,Action<Exception> done){
+   InterplayClient client=session.Client;Work(delegate{byte[] aaf=client.CriarGetLatest().Download(a.Uri,CancellationToken.None);using(MemoryStream m=new MemoryStream(aaf))MmIe.Core.Ingest.CheckInAaf.ValidarAssinatura(m);File.WriteAllBytes(path,aaf);},delegate(Exception e){if(!IsDisposed)done(e);});
   }
 
   // ---- ISIS to ISIS ----------------------------------------------------------------------------

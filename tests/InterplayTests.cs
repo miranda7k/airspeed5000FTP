@@ -49,7 +49,7 @@ sealed class ChangedSequence:ITransporteSoap {
 // The same answers over HTTP, plus the two calls that carry an AAF.
 sealed class FakeInterplayServer:IDisposable {
  readonly HttpListener http=new HttpListener();readonly TransporteMock mock=new TransporteMock(FakeInterplay.Folder);
- public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public string Refuse,Attributes="";public int CheckIns;public int Port;
+ public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public string Refuse,Attributes="",Unreadable;public bool Inside;public int CheckIns;public int Port;
  public FakeInterplayServer(int port){
   Port=port;new Random(3).NextBytes(Aaf);new byte[]{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}.CopyTo(Aaf,0);
   http.Prefixes.Add("http://localhost:"+port+"/");http.Start();new Thread(Loop){IsBackground=true}.Start();
@@ -64,12 +64,12 @@ sealed class FakeInterplayServer:IDisposable {
     if(c.Request.HttpMethod=="GET")reply=c.Request.Url.AbsolutePath.EndsWith("/Jobs")?null:"<definitions name='"+c.Request.Url.AbsolutePath+"'/>";
     else if(Regex.IsMatch(text,"<([a-z0-9]+:)?GetLatest[ >]"))reply=Envelope("<GetLatestResponse"+Types+"><File>"+Convert.ToBase64String(Aaf)+"</File></GetLatestResponse>");
     else if(Regex.IsMatch(text,"<([a-z0-9]+:)?CheckInAAF[ >]")){
-     CheckIns++;int at=text.IndexOf("\r\n\r\n",text.IndexOf("Content-ID: <aaf@",StringComparison.OrdinalIgnoreCase))+4;int end=text.LastIndexOf("\r\n--");Received=new byte[end-at];Buffer.BlockCopy(data,at,Received,0,Received.Length);
+     CheckIns++;Match whole=Regex.Match(text,"<([a-z0-9]+:)?AAF>([A-Za-z0-9+/=]+)</");Inside=whole.Success;int at=Inside?text.Length:text.IndexOf("\r\n\r\n",text.IndexOf("Content-ID: <aaf@",StringComparison.OrdinalIgnoreCase))+4;if(Inside){Received=Convert.FromBase64String(whole.Groups[2].Value);}else{int end=text.LastIndexOf("\r\n--");Received=new byte[end-at];Buffer.BlockCopy(data,at,Received,0,Received.Length);}
      Match user=Regex.Match(text.Substring(0,at),"<([a-z0-9]+:)?Attribute Group=\"USER\" Name=\"([^\"]+)\">([^<]*)<");Attributes=user.Success?user.Groups[2].Value+"="+System.Net.WebUtility.HtmlDecode(user.Groups[3].Value):"";
      Into=Regex.Match(text,"InterplayURI>([^<]+)</").Groups[1].Value;if(Drop){c.Response.Abort();continue;}
      // Like the real server: the reference to the attachment has to be the only content of AAF. With anything around it, even a line break, it reads an empty file.
-     bool alone=Regex.IsMatch(text,"<([a-z0-9]+:)?AAF><([a-z0-9]+:)?Include [^>]*href=\"cid:aaf@[^>]*/></([a-z0-9]+:)?AAF>");
-     if(!alone)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\"OTHER_ERROR\"><Message>An unexpected error occurred checking in asset</Message><Details>XML returned from getMetadata is empty</Details></Error></Errors></CheckInAAFResponse>");
+     bool alone=Inside||Regex.IsMatch(text,"<([a-z0-9]+:)?AAF><([a-z0-9]+:)?Include [^>]*href=\"cid:aaf@[^>]*/></([a-z0-9]+:)?AAF>");
+     if(!alone||Unreadable!=null&&Unreadable==(Inside?"no corpo":"em anexo"))reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\"OTHER_ERROR\"><Message>An unexpected error occurred checking in asset</Message><Details>XML returned from getMetadata is empty</Details></Error></Errors></CheckInAAFResponse>");
      else if(Refuse!=null)reply=Envelope("<CheckInAAFResponse"+Types+"><Errors><Error Code=\""+Refuse+"\"><Message>mensagem</Message><Details>detalhe do servidor</Details></Error></Errors></CheckInAAFResponse>");
      else reply=Envelope("<CheckInAAFResponse"+Types+"><InterplayURI>"+FakeInterplay.Named(FakeInterplay.Client(),"VT MATERIA 01").Uri+"</InterplayURI></CheckInAAFResponse>");
     }else{
@@ -123,7 +123,7 @@ static class InterplayTests {
    string whole=dst+"\\Avid MediaFiles\\MXF\\MMCentral\\";string[] parts=IsisTransfer.Split("\""+whole+"\"","X"),up=IsisTransfer.Split("\\\\isis\\ws\\avid mediafiles","X"),plain=IsisTransfer.Split("\\\\isis\\ws"," X "),deep=IsisTransfer.Split("\\\\isis\\ws\\Avid MediaFiles\\MXF\\a\\b","X");
    check(parts[0]==dst&&parts[1]=="MMCentral"&&up[0]=="\\\\isis\\ws"&&up[1]=="X"&&plain[0]=="\\\\isis\\ws"&&plain[1]=="X"&&deep[0].EndsWith("\\b")&&IsisTransfer.Split("Z:\\Avid MediaFiles\\MXF\\Y","X")[0]=="Z:\\","caminho inteiro da pasta de mídia é separado");
    string target=IsisTransfer.Target(dst,"MMCENTRAL");check(target==Path.Combine(dst,"Avid MediaFiles","MXF","MMCENTRAL"),"pasta de mídia do destino");
-   check(Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"1");},"números")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"..");},"Pasta")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"a\\b");},"Pasta")&&Throws<DirectoryNotFoundException>(delegate{IsisTransfer.Target(dst+"x","A");},"não existe"),"pastas perigosas recusadas");
+   check(Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"creating");},"ignora")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"1");},"números")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"..");},"Pasta")&&Throws<ArgumentException>(delegate{IsisTransfer.Target(dst,"a\\b");},"Pasta")&&Throws<DirectoryNotFoundException>(delegate{IsisTransfer.Target(dst+"x","A");},"não existe"),"pastas perigosas recusadas");
    string inner=Path.Combine(dst,"Avid MediaFiles");Directory.CreateDirectory(inner);check(Throws<ArgumentException>(delegate{IsisTransfer.Target(inner,"A");},"raiz"),"raiz dentro de Avid MediaFiles recusada");
    Random random=new Random(4);Func<IsisRecord> make=delegate{IsisRecord r=new IsisRecord{Name="t",Target=target};foreach(string n in new string[]{"V01.mxf","A01.mxf"}){string p=Path.Combine(src,n);if(!File.Exists(p)){byte[] b=new byte[1500007];random.NextBytes(b);File.WriteAllBytes(p,b);}r.Files.Add(new IsisFile{Name=n,Source=p,Bytes=new FileInfo(p).Length});}return r;};
    // Cancelled half way: no trace at the destination.
@@ -136,7 +136,7 @@ DateTime stamp=File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"));IsisReco
    check(again.Files[0].State=="Já estava no destino"&&again.Stage=="Mídia no destino"&&File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"))==stamp,"repetir aproveita a cópia igual sem regravar");
    byte[] other=File.ReadAllBytes(Path.Combine(target,"V01.mxf"));other[700000]^=1;File.WriteAllBytes(Path.Combine(target,"V01.mxf"),other);
    check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},"arquivo diferente")&&File.ReadAllBytes(Path.Combine(target,"V01.mxf"))[700000]==other[700000]&&Directory.GetFiles(target).Length==2,"arquivo diferente no destino não é substituído");
-   File.WriteAllText(Path.Combine(target,"A01.mxf.part"),"x");check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},".part")&&File.Exists(Path.Combine(target,"A01.mxf.part")),"cópia de outro computador não é tocada");
+   string creating=Path.Combine(Path.GetDirectoryName(target),"Creating");check(Directory.Exists(creating)&&Directory.GetFiles(creating).Length==0,"a pasta Creating fica vazia");File.WriteAllText(Path.Combine(creating,"A01.mxf"),"x");check(Throws<IOException>(delegate{new IsisTransfer(new TransferControl(),null).Copy(make());},"interrompida")&&File.ReadAllText(Path.Combine(creating,"A01.mxf"))=="x","cópia de outro computador não é tocada");
    check(Throws<InvalidOperationException>(delegate{IsisTransfer.Files(c,FakeInterplay.Named(c,"ENTREVISTA OFFLINE"),delegate(string p){return p;},new TransferControl());},"não está online"),"material offline não é transferido");
   }finally{Directory.Delete(root,true);}
  }
