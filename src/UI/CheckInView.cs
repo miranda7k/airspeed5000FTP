@@ -17,7 +17,7 @@ namespace AirSpeed {
    public readonly RowEntry Row=new RowEntry();public TransferControl Token=new TransferControl();public IsisRecord Record;public InterplayClient Client;
    public Action<Job> Work;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;public Exception Error;
   }
-  public InterplayHub Hub;InterplayView Interplay {get{return Hub==null?null:Hub.Current;}}public event Action Added;
+  public InterplayHub Hub;InterplayView Interplay {get{return Hub==null?null:Hub.Current;}}public event Action Added,PresetsChanged;public IngestSettings Settings=new IngestSettings();
   internal Func<string,bool> Confirm=delegate(string t){return Theme.Message(t,"Check-in no Interplay",MessageBoxButtons.YesNo)==DialogResult.Yes;};
   internal int OnlineSeconds=300;
   readonly RowList rows=new RowList{Dock=DockStyle.Fill,Empty="Nenhum check-in nesta sessão.\nSelecione clipes de um cartão ou escolha vídeos deste computador."};
@@ -53,8 +53,8 @@ namespace AirSpeed {
   // Asks where the clips go. Nothing is written before the journalist allows it there.
   public void Ask(List<CheckInClip> clips,string note){
    if(Interplay==null)throw new InvalidOperationException("A aba Interplay não está disponível.");
-   using(CheckInDialog d=new CheckInDialog(Interplay,clips,Sessions(),note)){
-    if(d.ShowDialog(this)!=DialogResult.OK)return;own.RemoveAll(delegate(InterplaySession s){return s.Server.Name==d.Session.Server.Name;});own.Add(d.Session);Interplay.SaveOptions();Enqueue(clips,IsisTransfer.Target(d.Root,d.Folder),d.Session,d.Bin);
+   using(CheckInDialog d=new CheckInDialog(Interplay,clips,Sessions(),note,Settings)){
+    bool send=d.ShowDialog(this)==DialogResult.OK;if(PresetsChanged!=null)PresetsChanged();if(!send)return;own.RemoveAll(delegate(InterplaySession s){return s.Server.Name==d.Session.Server.Name;});own.Add(d.Session);Interplay.SaveOptions();Enqueue(clips,IsisTransfer.Target(d.Root,d.Folder),d.Session,d.Bin);
    }
   }
   internal void Enqueue(List<CheckInClip> clips,string target,InterplaySession session,string bin){
@@ -103,7 +103,7 @@ namespace AirSpeed {
   void Show(Job j){
    IsisRecord r=j.Record;string detail=(r.Detail==""?"":" • "+r.Detail)+(r.Sound==""?"":" • "+r.Sound);Exception e=j.Error;
    if(r.Stage=="Online no destino")Paint2(j.Row,"Online",Theme.Go,Theme.GoText,"No Interplay"+detail);
-   else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
+   else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,NativeCheckIn.Old(r)?"Mídia feita por uma versão anterior do MM Central. Se continuar offline, faça um novo check-in do vídeo.":"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
    else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in")Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");
    else if(e is OperationCanceledException)Paint2(j.Row,"Cancelado",Theme.Muted,Theme.Muted,"Nada foi gravado na ISIS.");
    else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e is InterplayException&&r.Detail!=""?r.Detail:e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);
@@ -139,6 +139,8 @@ namespace AirSpeed {
   readonly TextBox name=new TextBox{MaxLength=120},mos=new TextBox{MaxLength=64},root=new TextBox(),folder=new TextBox{MaxLength=40},user=new TextBox(),password=new TextBox{UseSystemPasswordChar=true};
   readonly ComboBox server=new FlatCombo();readonly FolderTree bins=new FolderTree{Dock=DockStyle.Fill};readonly CheckBox allow=new FlatCheck{AutoSize=true};
   readonly Label who=Text2(),chosen=Text2(),full=Text2(),state=Text2();readonly TableLayoutPanel where;readonly FlatButton enter,go;bool filling;
+  // The preset chosen here is the one of the Ingest tab; it says where the check-in goes, and the permission is still asked for.
+  internal readonly PresetBar Presets;
   public InterplaySession Session;public string Bin="";
   public string Root {get{return IsisTransfer.Split(root.Text,folder.Text)[0];}}
   public string Folder {get{return IsisTransfer.Split(root.Text,folder.Text)[1];}}
@@ -146,8 +148,8 @@ namespace AirSpeed {
   static Label Caption(string t){Label l=Text2();l.Text=t;return l;}
   static TableLayoutPanel Grid(int columns,params float[] rows){TableLayoutPanel t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=columns,RowCount=rows.Length,Margin=new Padding(0)};foreach(float h in rows)t.RowStyles.Add(h>=0?new RowStyle(SizeType.Absolute,h):new RowStyle(SizeType.Percent,100));return t;}
   static void Put(TableLayoutPanel t,Control c,int column,int row,int span){c.Dock=DockStyle.Fill;t.Controls.Add(c,column,row);if(span>1)t.SetColumnSpan(c,span);}
-  public CheckInDialog(InterplayView view,List<CheckInClip> clips,List<InterplaySession> open,string note){
-   this.view=view;this.clips=clips;this.open=new List<InterplaySession>(open);options=view.Options;Text="Check-in no Interplay • "+clips.Count+(clips.Count==1?" clipe":" clipes");ClientSize=new Size(900,600);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(820,600);Font=new Font("Segoe UI",9);
+  public CheckInDialog(InterplayView view,List<CheckInClip> clips,List<InterplaySession> open,string note,IngestSettings settings){
+   this.view=view;this.clips=clips;this.open=new List<InterplaySession>(open);options=view.Options;Text="Check-in no Interplay • "+clips.Count+(clips.Count==1?" clipe":" clipes");ClientSize=new Size(900,630);StartPosition=FormStartPosition.CenterParent;MinimizeBox=false;MaximizeBox=false;FormBorderStyle=FormBorderStyle.Sizable;MinimumSize=new Size(820,640);Font=new Font("Segoe UI",9);
    FlowLayoutPanel b=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=54,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(10,6,10,0)};
    TableLayoutPanel page=Grid(2,-1);page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,48));page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,52));page.Padding=new Padding(12,12,12,0);Controls.Add(page);Controls.Add(b);
    Card left=new Card{Title="Clipes",Margin=new Padding(0,0,8,0)},right=new Card{Title="Destino",Margin=new Padding(0)};Put(page,left,0,0,1);Put(page,right,1,0,1);
@@ -162,13 +164,14 @@ namespace AirSpeed {
    list.SelectedIndexChanged+=delegate{CheckInClip c=Current;filling=true;name.Text=c==null?"":c.Name;mos.Text=c==null?"":c.Mos;filling=false;name.Enabled=mos.Enabled=c!=null;};
    name.TextChanged+=delegate{if(!filling&&Current!=null){Current.Name=name.Text;list.SelectedItems[0].Text=name.Text;Fields();}};mos.TextChanged+=delegate{if(!filling&&Current!=null){Current.Mos=mos.Text;list.SelectedItems[0].SubItems[1].Text=mos.Text;}};
 
-   where=Grid(3,30,34,34,34,-1,28,34,34,36,34);where.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));where.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));where.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));right.Controls.Add(where);
-   Put(where,who,0,0,3);int row=1;foreach(KeyValuePair<string,Control> k in new KeyValuePair<string,Control>[]{new KeyValuePair<string,Control>("Servidor",server),new KeyValuePair<string,Control>("Usuário",user),new KeyValuePair<string,Control>("Senha",password)}){Put(where,Caption(k.Key),0,row,1);k.Value.Margin=new Padding(0,4,6,4);Put(where,k.Value,1,row++,1);}
-   enter=Ui.Button(null,"Conectar",Connect);where.Controls.Add(enter,2,3);password.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;enter.PerformClick();}};
-   Label tree=Caption("Pasta");tree.TextAlign=ContentAlignment.TopLeft;tree.Padding=new Padding(0,6,0,0);Put(where,tree,0,4,1);Put(where,bins,1,4,2);Put(where,chosen,1,5,2);
-   Put(where,Caption("Workspace"),0,6,1);root.Margin=new Padding(0,4,6,4);Put(where,root,1,6,1);where.Controls.Add(Ui.Button(null,"Escolher…",delegate{using(FolderBrowserDialog d=new FolderBrowserDialog{Description="Raiz do workspace na ISIS"})if(d.ShowDialog(this)==DialogResult.OK)root.Text=d.SelectedPath;},Tone.Secondary,Glyph.Folder),2,6);
-   Put(where,Caption("Pasta de mídia"),0,7,1);folder.Margin=new Padding(0,4,6,4);Put(where,folder,1,7,1);Ui.Tips.SetToolTip(folder,"Criada dentro de Avid MediaFiles\\MXF. Use uma pasta só para o MM Central.");
-   allow.Text="Autorizo gravar mídia nesta ISIS";allow.Margin=new Padding(0,8,0,0);where.Controls.Add(allow,0,9);full.TextAlign=ContentAlignment.TopLeft;full.Padding=new Padding(0,4,0,0);Put(where,full,1,8,2);Ui.Tips.SetToolTip(root,"Pode colar o caminho inteiro da pasta de mídia: ele é separado sozinho.");
+   where=Grid(3,38,30,34,34,34,-1,28,34,34,36,34);where.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,104));where.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));where.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,118));right.Controls.Add(where);
+   Presets=new PresetBar(settings,"Salvar este destino como preset"){Fill=Keep};Label kind=Caption("Preset");Put(where,kind,0,0,1);Put(where,Presets,1,0,2);
+   Put(where,who,0,1,3);int row=2;foreach(KeyValuePair<string,Control> k in new KeyValuePair<string,Control>[]{new KeyValuePair<string,Control>("Servidor",server),new KeyValuePair<string,Control>("Usuário",user),new KeyValuePair<string,Control>("Senha",password)}){Put(where,Caption(k.Key),0,row,1);k.Value.Margin=new Padding(0,4,6,4);Put(where,k.Value,1,row++,1);}
+   enter=Ui.Button(null,"Conectar",Connect);where.Controls.Add(enter,2,4);password.KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Enter){e.SuppressKeyPress=true;enter.PerformClick();}};
+   Label tree=Caption("Pasta");tree.TextAlign=ContentAlignment.TopLeft;tree.Padding=new Padding(0,6,0,0);Put(where,tree,0,5,1);Put(where,bins,1,5,2);Put(where,chosen,1,6,2);
+   Put(where,Caption("Workspace"),0,7,1);root.Margin=new Padding(0,4,6,4);Put(where,root,1,7,1);where.Controls.Add(Ui.Button(null,"Escolher…",delegate{using(FolderBrowserDialog d=new FolderBrowserDialog{Description="Raiz do workspace na ISIS"})if(d.ShowDialog(this)==DialogResult.OK)root.Text=d.SelectedPath;},Tone.Secondary,Glyph.Folder),2,7);
+   Put(where,Caption("Pasta de mídia"),0,8,1);folder.Margin=new Padding(0,4,6,4);Put(where,folder,1,8,1);Ui.Tips.SetToolTip(folder,"Criada dentro de Avid MediaFiles\\MXF. Use uma pasta só para o MM Central.");
+   allow.Text="Autorizo gravar mídia nesta ISIS";allow.Margin=new Padding(0,8,0,0);where.Controls.Add(allow,0,10);full.TextAlign=ContentAlignment.TopLeft;full.Padding=new Padding(0,4,0,0);Put(where,full,1,9,2);Ui.Tips.SetToolTip(root,"Pode colar o caminho inteiro da pasta de mídia: ele é separado sozinho.");
    root.Leave+=delegate{string r=Root,f=Folder;if(root.Text!=r)root.Text=r;if(folder.Text!=f)folder.Text=f;};where.SetColumnSpan(allow,3);
    CancelButton=Ui.Button(b,"Cancelar",delegate{DialogResult=DialogResult.Cancel;});go=Ui.Button(b,"Fazer check-in",Accept,Tone.Success,Glyph.Send);state.Dock=DockStyle.None;state.Size=new Size(570,40);b.Controls.Add(state);
    foreach(InterplayServer s in options.Servers)server.Items.Add(s);if(server.Items.Count>0)server.SelectedIndex=Math.Max(0,server.FindStringExact(open.Count>0?open[0].Server.Name:options.LastServer));user.Text=options.LastUser;server.SelectedIndexChanged+=delegate{Opened();};
@@ -177,7 +180,7 @@ namespace AirSpeed {
    // Only a choice of the journalist counts: opening the tree selects its top by itself.
    bins.AfterSelect+=delegate(object s,TreeViewEventArgs e){if(e.Action==TreeViewAction.Unknown||Session==null)return;Pick(bins.Uri);};
    allow.CheckedChanged+=delegate{Fields();};root.TextChanged+=delegate{Changed();};folder.TextChanged+=delegate{Changed();};
-   Theme.Apply(this);Opened();if(list.Items.Count>0)list.Items[0].Selected=true;
+   Presets.Chosen+=Choose;Theme.Apply(this);Choose(Presets.Current);if(list.Items.Count>0)list.Items[0].Selected=true;
   }
   CheckInClip Current {get{return list.SelectedItems.Count==0?null:(CheckInClip)list.SelectedItems[0].Tag;}}
   void Tell(string text,bool bad){state.ForeColor=bad?Theme.WarningText:Theme.Muted;state.Text=text;Ui.Tips.SetToolTip(state,text);}
@@ -185,14 +188,20 @@ namespace AirSpeed {
   // Another destination asks for the permission again, and the exact folder is always on screen.
   void Changed(){allow.Checked=false;full.Text=Root==""?"Informe o workspace da ISIS":"Grava em "+Root.TrimEnd('\\','/')+"\\"+IsisTransfer.MediaFolder+"\\MXF\\"+Folder;Ui.Tips.SetToolTip(full,full.Text);Fields();}
   void Fields(){
-   bool on=Session!=null;for(int i=2;i<4;i++)where.RowStyles[i].Height=on?0:34;foreach(Control c in new Control[]{user,password,enter})c.Visible=!on;foreach(Control c in where.Controls)if(c is Label&&where.GetRow(c)>1&&where.GetRow(c)<4)c.Visible=!on;
+   bool on=Session!=null;for(int i=3;i<5;i++)where.RowStyles[i].Height=on?0:34;foreach(Control c in new Control[]{user,password,enter})c.Visible=!on;foreach(Control c in where.Controls)if(c is Label&&where.GetRow(c)>2&&where.GetRow(c)<5)c.Visible=!on;
    bins.Enabled=on;go.Enabled=on&&Bin!=""&&allow.Checked&&Root!=""&&clips.TrueForAll(delegate(CheckInClip c){return NativeCheckIn.CleanName(c.Name)!="";});
   }
   string Server {get{return server.SelectedItem==null?"":server.SelectedItem.ToString();}}
+  void Keep(IngestPreset p){if(Session==null||Bin=="")throw new InvalidOperationException("Conecte e escolha a pasta do Interplay antes de salvar o preset.");IsisTransfer.Target(Root,Folder);p.Server=Session.Server.Name;p.Root=Root;p.Folder=Folder;p.Bin=Bin;}
+  void Choose(IngestPreset p){
+   if(p!=null&&p.ChecksIn&&p.Server!=Server){int at=server.FindStringExact(p.Server);if(at>=0){server.SelectedIndex=at;return;}Opened();Tell("O servidor "+p.Server+" do preset não está cadastrado neste computador.",true);return;}
+   Opened();
+  }
   // Every Interplay has its own folder, workspace and media folder, and choosing another one asks for the permission again.
   void Opened(){
    string name=Server;Session=open.Find(delegate(InterplaySession s){return s.Server.Name==name;});allow.Checked=false;Tell("",false);
-   CheckInPlace place=options.Places.Find(delegate(CheckInPlace p){return p.Server==name;});
+   CheckInPlace place=options.Places.Find(delegate(CheckInPlace p){return p.Server==name;});IngestPreset preset=Presets.Current;
+   if(preset!=null&&preset.ChecksIn&&preset.Server==name)place=new CheckInPlace{Root=preset.Root,Folder=preset.Folder,Bin=preset.Bin};
    if(place==null&&(options.CheckInBin==""||Session!=null&&options.CheckInBin.StartsWith(Session.Client.UriRaiz.TrimEnd('/')+"/",StringComparison.OrdinalIgnoreCase)))place=new CheckInPlace{Root=options.CheckInRoot,Folder=options.CheckInFolder,Bin=options.CheckInBin};
    if(place==null)place=new CheckInPlace();root.Text=place.Root;folder.Text=place.Folder==""?IsisTransfer.DefaultFolder:place.Folder;
    Changed();if(Session==null){bins.Open(null,"");Bin="";who.Text="Conecte ao Interplay. A senha não é gravada.";chosen.Text="";Fields();return;}

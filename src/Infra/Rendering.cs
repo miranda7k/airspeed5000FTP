@@ -221,19 +221,19 @@ namespace AirSpeed {
    return "-nostdin -n -v error -progress pipe:1 "+(m.Channels==0?"":files.Count>0?SoundInputs(m,files,0,m.Duration):Time(m.In,m.Path,m.Duration,"-vn "))+
     "-filter_complex "+Quote(Audio(m,0,files,job.Left,job.Right,job.Profile.Rate,segment.Samples))+" -map [a] -map_metadata -1 -c:a "+job.Profile.Audio+" -ar "+job.Profile.Rate+" -ac "+job.Profile.Channels+" -rf64 auto -f wav "+Quote(output);
   }
-  // Every channel of a whole clip in its own OP-Atom file, on the same time base as the picture. Channels count from 1.
-  public static string Mono(SourceMedia m,List<int> channels,long samples,string timecode,List<string> outputs){
+  // Every channel of a whole clip in its own file of plain samples, on the same time base as the picture. Channels count from 1.
+  public static string Mono(SourceMedia m,List<int> channels,long samples,List<string> outputs){
    List<int> files=new List<int>();if(m.Sounds.Count>0)foreach(int c in channels){int file,track,position;Locate(m,c,out file,out track,out position);if(!files.Contains(file))files.Add(file);}
    StringBuilder graph=new StringBuilder(),maps=new StringBuilder();
    for(int i=0;i<channels.Count;i++){
     graph.Append((i>0?";":"")+Channel(m,0,files,channels[i])+",aresample=48000:async=1:first_pts=0,apad,atrim=end_sample="+samples+",asetpts=N/SR/TB[a"+i+"]");
-    maps.Append(" -map [a"+i+"] -map_metadata -1 -c:a pcm_s24le -ar 48000 -ac 1 -mxf_audio_edit_rate "+FrameRate+" -timecode "+timecode+" -f mxf_opatom "+Quote(outputs[i]));
+    maps.Append(" -map [a"+i+"] -map_metadata -1 -c:a pcm_s24le -ar 48000 -ac 1 -f s24le "+Quote(outputs[i]));
    }
    return "-nostdin -n -v error -progress pipe:1 "+(files.Count>0?SoundInputs(m,files,0,m.Duration):Time(m.In,m.Path,m.Duration,"-vn "))+"-filter_complex "+Quote(graph.ToString())+maps;
   }
-  // The picture of a finished MXF in an OP-Atom file, without compressing it again.
-  public static string Atom(string source,string timecode,string output){
-   return "-nostdin -n -v error -progress pipe:1 -i "+Quote(source)+" -map 0:v:0 -an -c copy -map_metadata -1 -timecode "+timecode+" -f mxf_opatom "+Quote(output);
+  // The picture of a finished MXF as a plain stream, without compressing it again.
+  public static string Plain(string source,string output){
+   return "-nostdin -n -v error -progress pipe:1 -i "+Quote(source)+" -map 0:v:0 -an -c copy -map_metadata -1 -f mpeg2video "+Quote(output);
   }
   // Picture and sound of a short clip in a single step.
   public string Segment(RenderJob job,Segment segment,string output,bool toneMap){

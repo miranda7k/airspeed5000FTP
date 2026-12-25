@@ -198,3 +198,16 @@ Não validado: aceitação pelo Interplay real e leitura por um componente da Av
 - **Repetir envio** refaz os AAF recusados antes, com a mídia que já está na ISIS.
 
 Não validado: aceitação pelo Interplay real, indexação na ISIS e abertura no Media Composer.
+
+## v0.11.0 • Mídia com a estrutura da Avid e presets de ingest
+
+- Com a v0.10.3 o Interplay real aceitou o check-in e mostrou o clipe com os caminhos certos, mas a mídia não ficou online.
+- Os MXF vinham do FFmpeg, que segue só o padrão SMPTE. Comparados com a estrutura das mídias Avid descrita pelo código aberto [bmx](https://github.com/bbc/bmx) (BBC, licença BSD; nenhum código dele foi copiado), faltavam: dicionários e diretório de objetos da Avid, datas, descritor CDCI com `ResolutionID`, chave da essência da Avid, índice por campo e o master clip do AAF. Essa é a causa mais provável; só o teste no sistema real confirma.
+- O AAF também dizia `ResolutionID` 4076, que é 1080p25. O valor de XDCAM HD422 50 Mb/s 1080i59,94 é 4073.
+- `AvidMxf.cs` grava agora cada trilha com essa estrutura, copiando o vídeo e as amostras sem recomprimir. Master clip, arquivos e fita têm os mesmos identificadores no MXF e no AAF.
+- `check_aaf.py` lê cada MXF por conta própria: partições nos lugares fixos, diretório, propriedades declaradas, identificadores iguais aos do AAF e cada quadro do índice procurado de novo na mídia. Um byte trocado no índice é acusado.
+- Vídeo de 130 segundos (3.900 quadros): vídeo e áudio saem idênticos à entrada, e o FFmpeg abre em qualquer ponto o mesmo quadro que abre no arquivo dele.
+- Mídia feita por versões anteriores não é reenviada: o vídeo precisa de um novo check-in. **Verificar resultado** continua consultando os clipes antigos.
+- Presets: testes de tela salvam, trocam, reabrem e excluem presets, e conferem que a autorização de gravar é pedida de novo.
+
+Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.

@@ -20,6 +20,15 @@ Proteções: o cartão nunca é gravado nem apagado; uma pasta que já tem outro
 
 O comportamento foi inspirado no [Ingesto](https://github.com/noar-justedit/ingesto), mas o código é próprio: o Ingesto exige Windows 10 ou mais novo e usa licença GPLv3. Não foram incluídos ejeção do cartão, ASC MHL, modo quiosque nem notificações.
 
+### Presets de ingest
+
+Um preset guarda, com um nome, tudo o que um tipo de ingest repete: destinos da cópia, verificação, câmera, modelo da pasta e, no check-in, servidor, pasta do Interplay, workspace e pasta de mídia.
+
+- Preencha a aba **Ingest** e use **+** em **Preset**. Escolher o preset na lista preenche tudo de novo; a lixeira exclui.
+- O destino do check-in é salvo com o **+** da janela de check-in, depois de conectar e escolher a pasta. O preset escolhido na aba já vem aberto nessa janela.
+- Salvar com um nome que já existe atualiza o preset, depois de confirmar.
+- Usuário e senha nunca entram no preset, e **Autorizo gravar mídia nesta ISIS** continua sendo marcado a cada envio.
+
 ### Check-in no Interplay
 
 Transforma qualquer vídeo em mídia Avid na ISIS e registra um master clip no Interplay. Não passa pelos AirSpeeds nem pelo Media Composer.
@@ -29,7 +38,7 @@ Transforma qualquer vídeo em mídia Avid na ISIS e registra um master clip no I
 3. Conecte, se a aba Interplay ainda não estiver conectada, e escolha a **Pasta** do Interplay, o **Workspace** e a **Pasta de mídia**, criada em `Avid MediaFiles\MXF`, com o nome `MMCentral` se você não mudar. No campo **Workspace** também vale colar o caminho inteiro, como `\\isis\workspace\Avid MediaFiles\MXF\MMCentral`. A janela mostra a pasta exata onde vai gravar. O último destino fica lembrado e aparece na tela.
 4. Marque **Autorizo gravar mídia nesta ISIS** e use **Fazer check-in**. Os clipes entram em fila, um de cada vez.
 
-O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50 Mb/s 1080i59,94; separa o vídeo e cada canal de áudio (até 16) em MXF OP-Atom; confere cada arquivo; monta o AAF; copia para a pasta `MXF\Creating` da ISIS, que o Media Indexer ignora, relê e compara; só então move tudo para a pasta de mídia, espera 15 segundos para a indexação e faz o `CheckInAAF` uma única vez; consulta até a mídia aparecer **Online**. O timecode da câmera é mantido, convertido para 29,97. Material que já está no formato da emissora não é recomprimido. Se o cartão já foi copiado e verificado, a leitura é da cópia. O original nunca é alterado.
+O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50 Mb/s 1080i59,94; separa o vídeo e cada canal de áudio (até 16) em MXF OP-Atom, com a estrutura que a Avid usa na própria mídia; confere cada arquivo; monta o AAF; copia para a pasta `MXF\Creating` da ISIS, que o Media Indexer ignora, relê e compara; só então move tudo para a pasta de mídia, espera 15 segundos para a indexação e faz o `CheckInAAF` uma única vez; consulta até a mídia aparecer **Online**. O timecode da câmera é mantido, convertido para 29,97. Material que já está no formato da emissora não é recomprimido. Se o cartão já foi copiado e verificado, a leitura é da cópia. O original nunca é alterado.
 
 | Situação | O que significa |
 | --- | --- |

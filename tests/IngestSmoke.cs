@@ -24,13 +24,20 @@ class IngestSmoke {
   IngestView view=(IngestView)Field(form,"ingest");view.AutoDetect=false;List<string> asked=new List<string>();view.Confirm=delegate(string t){asked.Add(t);return true;};
   RowList cards=(RowList)Field(view,"cards"),targets=(RowList)Field(view,"targets");ListView list=(ListView)Field(view,"clips");FlatButton start=(FlatButton)Field(view,"start"),pause=(FlatButton)Field(view,"pause");
   targets.Rows.Clear();foreach(string d in new string[]{"RAID_JORNALISMO","BACKUP_USB"})Call(view,"AddTarget",Path.Combine(root,d));((TextBox)Field(view,"operatorName")).Text="João Lima";
+  IngestSettings kept=view.CheckIns.Settings;kept.Presets.Clear();kept.Preset="";view.Presets.Reload();view.Presets.Confirm=delegate{return true;};
   int stage=0,wait=0;DateTime end=DateTime.UtcNow.AddSeconds(150);Timer timer=new Timer{Interval=60};
   Action<bool,string> check=delegate(bool ok,string what){if(!ok)throw new Exception(what);Console.WriteLine("ok "+what);};
   timer.Tick+=delegate{try{
    if(DateTime.UtcNow>end)throw new Exception("Tempo esgotado na etapa "+stage+": "+((Label)Field(view,"headline")).Text+" / "+((Label)Field(view,"detail")).Text);
    if(wait>0){wait--;return;}
    switch(stage){
-    case 0:view.AddFolder(card);stage++;break;
+    case 0:{FlatButton save=(FlatButton)Field(view.Presets,"save"),drop=(FlatButton)Field(view.Presets,"remove");ComboBox combo=(ComboBox)Field(view.Presets,"list");TextBox camera=(TextBox)Field(view,"camera");ComboBox mode=(ComboBox)Field(view,"mode");
+     check(!drop.Enabled,"sem preset não há o que excluir");camera.Text="FX6";mode.SelectedIndex=2;view.Presets.AskName=delegate{return "Externa";};save.PerformClick();
+     camera.Text="Z90";mode.SelectedIndex=1;targets.Rows.RemoveAt(1);view.Presets.AskName=delegate{return "Estúdio";};save.PerformClick();check(combo.Items.Count==3&&view.Presets.Current.Name=="Estúdio","dois presets");
+     combo.SelectedIndex=2;check(camera.Text=="FX6"&&mode.SelectedIndex==2&&targets.Rows.Count==2,"o preset repõe destinos, verificação e câmera");
+     IngestSettings saved=IngestStore.Options();check(saved.Preset=="Externa"&&saved.Presets.Count==2&&saved.Presets[0].Destinations.Count==1,"presets gravados no computador");
+     combo.SelectedIndex=1;drop.PerformClick();check(combo.Items.Count==2&&view.Presets.Current==null,"preset excluído");combo.SelectedIndex=1;check(targets.Rows.Count==2,"dois destinos de novo");mode.SelectedIndex=1;camera.Text="";}
+     view.AddFolder(card);stage++;break;
     case 1:if(list.Items.Count<3)return;check(cards.Rows[0].Checked&&start.Enabled,"cartão lido e marcado sozinho");Raise(start,"OnMouseEnter",null);wait=12;stage++;break;
     case 2:Shot(form,Path.Combine(output,"1-pronto.png"));start.PerformClick();check(view.Busy,"ingest em andamento");wait=5;stage++;break;
     case 3:if(((IngestJob)Field(view,"current"))==null)throw new Exception("terminou antes da captura");pause.PerformClick();wait=12;stage++;break;
@@ -45,7 +52,7 @@ class IngestSmoke {
      List<TransferJob> jobs=(List<TransferJob>)Field(sv,"pending");Call(sv,"TogglePause",jobs[0]);Call(sv,"TogglePause",jobs[1]);Call(sv,"Hover",((TransferJob)jobs[0]).Row,9);
      Raise((Control)Field(sv,"send"),"OnMouseEnter",null);wait=10;stage++;break;}
     case 12:Shot(form,Path.Combine(output,"5-servidores.png"));{ServerView sv=(ServerView)((TabControl)Field(form,"tabs")).TabPages[0].Controls[0];foreach(TransferJob j in new List<TransferJob>((List<TransferJob>)Field(sv,"pending")))Call(sv,"RemoveJob",j);}
-     Directory.Delete(root,true);Console.WriteLine("UI ingest: aprovado");Quit.Now(0);break;
+     kept.Presets.Clear();kept.Preset="";IngestStore.Save(kept);Directory.Delete(root,true);Console.WriteLine("UI ingest: aprovado");Quit.Now(0);break;
    }
   }catch(Exception e){timer.Stop();Console.Error.WriteLine(e);try{Shot(form,Path.Combine(output,"erro.png"));}catch(Exception){}Quit.Now(1);}};
   form.Shown+=delegate{timer.Start();};Application.Run(form);
