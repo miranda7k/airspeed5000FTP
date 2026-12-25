@@ -34,7 +34,7 @@ namespace AirSpeed {
   List<IngestRecord> records=new List<IngestRecord>();
   public bool AutoDetect=true;
   public bool Busy {get{return worker!=null;}}
-  internal readonly CheckInPanel CheckIns=new CheckInPanel{Dock=DockStyle.Fill};DarkTabs lower;FlatButton send;readonly Label sending=Hint("");
+  internal readonly CheckInPanel CheckIns=new CheckInPanel{Dock=DockStyle.Fill};DarkTabs lower;FlatButton send;readonly Label sending=Hint(""),plan=Hint("");internal PresetBar Presets;
 
   public IngestView(){
    TableLayoutPanel page=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=5,RowCount=1,Padding=new Padding(10)};
@@ -43,6 +43,7 @@ namespace AirSpeed {
    operatorName.Text=options.Operator;camera.Text=options.Camera;template.Text=options.Template;counter.Value=Math.Max(1,Math.Min(9999,options.Counter));mode.SelectedIndex=options.Mode=="Fast"?0:options.Mode=="Double"?2:1;
    foreach(string path in options.Destinations)AddTarget(path);
    foreach(Control c in new Control[]{operatorName,camera,template})c.TextChanged+=delegate{ShowPreview();};counter.ValueChanged+=delegate{ShowPreview();};
+   CheckIns.Settings=options;CheckIns.PresetsChanged+=FromCheckIn;ShowPlan();
    LoadHistory();
    clock.Tick+=delegate{Tick();};clock.Start();
    Disposed+=delegate{clock.Dispose();foreach(RowEntry r in cards.Rows)((CardRow)r.Tag).ScanToken.Cancelled=true;if(token!=null)token.Cancelled=true;};
@@ -60,12 +61,14 @@ namespace AirSpeed {
    cards.SelectionChanged+=delegate{ShowClips();ShowPreview();};cards.CheckedChanged+=Refresh2;cards.Removed+=RemoveCard;cards.AllowDrop=true;Drop(cards,AddFolder);return card;
   }
   Control BuildTargets(){
-   TableLayoutPanel side=Stack(0,352);side.Margin=new Padding(0);
-   Card card=new Card{Title="Destinos",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(card,0,0);
+   TableLayoutPanel side=Stack(118,0,338);side.Margin=new Padding(0);
+   Card kind=new Card{Title="Preset",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(kind,0,0);TableLayoutPanel k=Stack(36,0);kind.Controls.Add(k);
+   Presets=new PresetBar(options,"Salvar destinos, verificação, câmera e modelo como preset"){Dock=DockStyle.Fill,Fill=Keep};k.Controls.Add(Presets,0,0);k.Controls.Add(plan,0,1);locked.Add(Presets);Presets.Chosen+=Apply;
+   Card card=new Card{Title="Destinos",Dock=DockStyle.Fill,Margin=new Padding(0,0,0,8)};side.Controls.Add(card,0,1);
    TableLayoutPanel t=Stack(0,42);card.Controls.Add(t);t.Controls.Add(targets,0,0);FlowLayoutPanel bar=Bar();bar.Padding=new Padding(0,4,0,0);t.Controls.Add(bar,0,1);
    locked.Add(Ui.Button(bar,"Adicionar destino",delegate{string p=Browse("Disco ou pasta que recebe a cópia");if(p!=null){AddTarget(p);SaveOptions();Refresh2();}},Tone.Success,Glyph.Plus));
    targets.Removed+=delegate(RowEntry r){if(worker!=null)return;targets.Rows.Remove(r);targets.Sync();SaveOptions();Refresh2();};targets.AllowDrop=true;Drop(targets,delegate(string p){if(worker==null){AddTarget(p);SaveOptions();Refresh2();}});
-   Card form=new Card{Title="Pasta e verificação",Dock=DockStyle.Fill,Margin=new Padding(0)};side.Controls.Add(form,0,1);
+   Card form=new Card{Title="Pasta e verificação",Dock=DockStyle.Fill,Margin=new Padding(0)};side.Controls.Add(form,0,2);
    TableLayoutPanel f=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=8,Margin=new Padding(0)};f.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,88));f.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<6;i++)f.RowStyles.Add(new RowStyle(SizeType.Absolute,32));f.RowStyles.Add(new RowStyle(SizeType.Absolute,20));f.RowStyles.Add(new RowStyle(SizeType.Percent,100));form.Controls.Add(f);
    mode.Items.AddRange(new object[]{"Rápida (sem verificar)","Segura (relê destino)","Dupla (relê cartão também)"});
    string[] names={"Verificação","Operador","Câmera","Observações","Modelo","Contador"};Control[] fields={mode,operatorName,camera,notes,template,counter};
@@ -163,6 +166,23 @@ namespace AirSpeed {
    cards.Rows.Remove(r);cards.Sync();ShowClips();Refresh2();
   }
   void AddTarget(string path){foreach(RowEntry r in targets.Rows)if(String.Equals(((string)r.Tag).TrimEnd('\\'),path.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))return;string name=Path.GetFileName(path.TrimEnd('\\','/'));targets.Rows.Add(new RowEntry{Title=name==""?path:name,Sub=path,Tag=path});targets.Sync();nextVolumes=DateTime.MinValue;}
+  // ---- Presets -----------------------------------------------------------------------------------
+  void Keep(IngestPreset p){p.Destinations.Clear();foreach(RowEntry r in targets.Rows)p.Destinations.Add((string)r.Tag);p.Camera=camera.Text.Trim();p.Template=template.Text.Trim()==""?IngestNames.Default:template.Text.Trim();p.Mode=Mode.ToString();}
+  void Apply(IngestPreset p){
+   if(p!=null&&p.Copies&&worker==null){
+    targets.Rows.Clear();foreach(string d in p.Destinations)AddTarget(d);targets.Sync();camera.Text=p.Camera;template.Text=p.Template;mode.SelectedIndex=p.Mode=="Fast"?0:p.Mode=="Double"?2:1;
+   }
+   SaveOptions();ShowPlan();ShowPreview();Refresh2();
+  }
+  // A preset born in the check-in window also keeps what this tab shows; another one chosen there is used here as well.
+  void FromCheckIn(){
+   IngestPreset before=Presets.Current;Presets.Reload();IngestPreset p=Presets.Current;
+   if(p!=null&&!p.Copies){Keep(p);SaveOptions();}else if(p!=before&&p!=null&&worker==null){Apply(p);return;}
+   ShowPlan();
+  }
+  void ShowPlan(){
+   IngestPreset p=Presets.Current;plan.Text=p==null?(options.Presets.Count==0?"Use + para guardar o que está na tela":"Escolha um preset ou preencha abaixo"):p.ChecksIn?"Check-in em "+p.Server+" • "+p.Place:"Check-in: escolha e salve na janela de envio";Ui.Tips.SetToolTip(plan,plan.Text);
+  }
   void SaveOptions(){options.Destinations.Clear();foreach(RowEntry r in targets.Rows)options.Destinations.Add((string)r.Tag);options.Operator=operatorName.Text.Trim();options.Camera=camera.Text.Trim();options.Template=template.Text.Trim();options.Counter=(int)counter.Value;options.Mode=Mode.ToString();IngestStore.Save(options);}
   IngestMode Mode {get{return mode.SelectedIndex==0?IngestMode.Fast:mode.SelectedIndex==2?IngestMode.Double:IngestMode.Safe;}}
   string CameraOf(CardScan scan){return camera.Text.Trim()!=""?camera.Text.Trim():scan==null?"":scan.Camera;}

@@ -198,7 +198,21 @@ namespace AirSpeed {
   public int Files,Clips;public long Bytes;public double Seconds;public bool Complete,Verified;
   public List<IngestDestinationRecord> Destinations=new List<IngestDestinationRecord>();
  }
+ // Everything that a kind of ingest repeats, under a name: the copy of the card, and where the check-in goes. Never a user nor a password.
+ public class IngestPreset {
+  public string Name="",Camera="",Template="",Mode="";public List<string> Destinations=new List<string>();
+  // The check-in half is empty until it is saved in the check-in window.
+  public string Server="",Root="",Folder="",Bin="";
+  public bool Copies {get{return Template!="";}}
+  public bool ChecksIn {get{return Server!=""&&Bin!="";}}
+  // The folder of the Interplay without the name of the workgroup.
+  public string Place {get{int at=Bin.IndexOf("://");at=at<0?-1:Bin.IndexOf('/',at+3);return Uri.UnescapeDataString(at<0?Bin:Bin.Substring(at+1)).TrimEnd('/');}}
+  public override string ToString(){return Name;}
+  public static string Clean(string name){name=Regex.Replace(name??"",@"[\s\x00-\x1f]+"," ").Trim();if(name=="")throw new ArgumentException("Dê um nome ao preset.");return name.Length>60?name.Substring(0,60).Trim():name;}
+ }
  public class IngestSettings {
+  public List<IngestPreset> Presets=new List<IngestPreset>();public string Preset="";
+  public IngestPreset Find(string name){return Presets.Find(delegate(IngestPreset p){return String.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase);});}
   public List<string> Destinations=new List<string>();
   public string Operator="",Camera="",Template=IngestNames.Default,Mode="Safe";
   public int Counter=1;

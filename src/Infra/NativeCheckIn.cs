@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -94,68 +93,35 @@ namespace AirSpeed {
   public void Prepare(IsisRecord r,string folder){
    stage("Lendo "+Path.GetFileName(r.SourceUri));SourceMedia m=Read(r.SourceUri);List<int> channels=Readable(m);
    long frames=JoinPlanner.FramesOf(m.Duration),samples=JoinPlanner.SamplesAt(frames);if(frames<1)throw new InvalidDataException("O vídeo não tem imagem.");double seconds=JoinPlanner.SecondsAt(frames);
-   long need=(long)(seconds*(profile.Bitrate/8*2.2+channels.Count*144000))+(1L<<29),free=Volumes.Free(Path.GetTempPath());
+   long need=(long)(seconds*(profile.Bitrate/8*2.2+channels.Count*300000))+(1L<<29),free=Volumes.Free(Path.GetTempPath());
    if(free>=0&&free<need)throw new IOException("Espaço insuficiente neste computador para converter: precisa de "+Gb(need)+" livres em "+Path.GetTempPath()+" e há "+Gb(free)+".");
-   long first;bool drop;string clock=Start(m,out first,out drop),stem=Stem(r.Name,r.Id),picture=Path.Combine(folder,stem+"_V01.mxf"),made=null;
-   List<string> outputs=new List<string>();for(int i=1;i<=channels.Count;i++)outputs.Add(Path.Combine(folder,stem+"_A"+i.ToString("00")+".mxf"));
+   long first;bool drop;Start(m,out first,out drop);string stem=Stem(r.Name,r.Id),picture=Path.Combine(folder,"v.m2v"),made=null;
+   List<string> plain=new List<string>();for(int i=1;i<=channels.Count;i++)plain.Add(Path.Combine(folder,"a"+i+".pcm"));
    try{
     Range(0,70,delegate{made=renderer.Render(new RenderJob{Profile=profile,VideoId="CHECKIN",Left=channels.Count==0?1:channels[0],Right=channels.Count==0?1:channels[Math.Min(1,channels.Count-1)],Inputs=new List<SourceMedia>{m}},token);});
-    stage("Separando o vídeo");Range(70,78,delegate{renderer.Convert(JoinPlanner.Atom(made,clock,picture),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});
+    stage("Separando o vídeo");Range(70,74,delegate{renderer.Convert(JoinPlanner.Plain(made,picture),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});
    }finally{if(made!=null)try{Directory.Delete(Path.GetDirectoryName(made),true);}catch(IOException){}catch(UnauthorizedAccessException){}}
-   if(outputs.Count>0){stage("Separando "+(outputs.Count==1?"1 áudio":outputs.Count+" áudios"));Range(78,86,delegate{renderer.Convert(JoinPlanner.Mono(m,channels,samples,clock,outputs),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});}
-   stage("Montando o AAF");List<string> all=new List<string>(outputs);all.Insert(0,picture);r.Files.Clear();
-   for(int i=0;i<all.Count;i++){
-    token.Check();Identify(all[i]);
-    r.Files.Add(new IsisFile{Track=i==0?"V1":"A"+i,Source=all[i],Name=Path.GetFileName(all[i]),Bytes=new FileInfo(all[i]).Length});
+   if(plain.Count>0){stage("Separando "+(plain.Count==1?"1 áudio":plain.Count+" áudios"));Range(74,78,delegate{renderer.Convert(JoinPlanner.Mono(m,channels,samples,plain),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});}
+   // The identifiers are chosen here: the media and the AAF say the same master clip, files and tape.
+   plain.Insert(0,picture);r.Files.Clear();AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};
+   for(int i=0;i<plain.Count;i++){
+    string name=stem+(i==0?"_V01.mxf":"_A"+i.ToString("00")+".mxf");r.Files.Add(new IsisFile{Track=i==0?"V1":"A"+i,Source=Path.Combine(folder,name),Name=name});
+    clip.Tracks.Add(new AafTrack{Video=i==0,Umid=AafWriter.MobId(Guid.NewGuid()),Length=i==0?frames:samples,Locator=Locator(Path.Combine(r.Target,name))});
    }
-   Describe(r,all,first,drop,frames);
+   stage("Gravando a mídia Avid");
+   for(int i=0;i<plain.Count;i++){
+    int from=i==0?78:81+4*(i-1)/plain.Count,to=i==0?81:81+4*i/plain.Count;Range(from,to,delegate{AvidMxf.Write(clip,i,plain[i],r.Files[i].Source,token);});
+    // The plain copy is not needed any more: a long clip would fill the disk with it.
+    File.Delete(plain[i]);r.Files[i].Bytes=new FileInfo(r.Files[i].Source).Length;Verify(r.Files[i].Source,i==0,clip.Tracks[i].Umid,frames,samples);
+   }
+   stage("Montando o AAF");token.Check();Directory.CreateDirectory(IsisTransfer.DirectoryPath);string path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");
+   AafWriter.Save(clip,path);r.Aaf=path;r.AafHash=CheckInAaf.Preparar(path);r.Form=AafWriter.Form;
    r.Sound=channels.Count==0?"sem áudio":m.Unreadable.Count>0?"uma trilha de áudio do original não é legível e ficou de fora":"";IsisTransfer.Save(r);
   }
-  // Reads each MXF back and writes the AAF of the clip beside the records. An AAF made before stays where it is.
-  void Describe(IsisRecord r,List<string> media,long first,bool drop,long frames){
-   AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};
-   for(int i=0;i<media.Count;i++){
-    token.Check();byte[] id=FilePackage(media[i]);long length=Verify(media[i],i==0,id,frames,JoinPlanner.SamplesAt(frames));
-    clip.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=length,Locator=Locator(Path.Combine(r.Target,Path.GetFileName(media[i])))});
-   }
-   Directory.CreateDirectory(IsisTransfer.DirectoryPath);string path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");for(int n=2;File.Exists(path);n++)path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+"-"+n+".aaf");
-   AafWriter.Save(clip,path);r.Aaf=path;r.AafHash=CheckInAaf.Preparar(path);r.Form=AafWriter.Form;
-  }
-  // The media already at the ISIS is only read: a clip refused with an older AAF gets a new one without a new conversion.
-  void Remake(IsisRecord r){
-   stage("Refazendo o AAF com a mídia da ISIS");List<string> media=new List<string>();foreach(IsisFile f in r.Files)media.Add(Path.Combine(r.Target,f.Name));
-   SourceMedia m=renderer.Source(media[0],token);long first;bool drop;Start(m,out first,out drop);Describe(r,media,first,drop,JoinPlanner.FramesOf(m.Duration));IsisTransfer.Save(r);
-  }
   static string Gb(long bytes){return (bytes/1073741824.0).ToString("0.#")+" GB";}
-  static readonly byte[] Package=AafWriter.Hex("060a2b340101010501010d0013");
-  // FFmpeg draws only 32 bits for the identifiers of a file, so two clips of a busy station could end up with the same one.
-  // They are replaced by unique ones, everywhere they appear. Returns the identifier of the file package.
-  internal static byte[] Identify(string path){
-   byte[] fresh=new byte[18];using(RNGCryptoServiceProvider g=new RNGCryptoServiceProvider())g.GetBytes(fresh);Buffer.BlockCopy(Guid.NewGuid().ToByteArray(),0,fresh,3,15);
-   using(FileStream f=new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
-    byte[] head=new byte[(int)Math.Min(1<<20,f.Length)];int read=0,n;while(read<head.Length&&(n=f.Read(head,read,head.Length-read))>0)read+=n;
-    byte[] old=null,file=null;int count=0;
-    for(int i=0;i+32<=read;i++){
-     int k=0;while(k<Package.Length&&head[i+k]==Package[k])k++;if(k<Package.Length)continue;
-     if(old==null){old=new byte[18];Buffer.BlockCopy(head,i+13,old,0,18);}
-     for(k=0;k<18;k++)if(head[i+13+k]!=old[k])throw new InvalidDataException("Identificadores inesperados em "+Path.GetFileName(path)+".");
-     Buffer.BlockCopy(fresh,0,head,i+13,18);f.Position=i+13;f.Write(fresh,0,18);count++;
-     if(head[i+31]==1&&file==null){file=new byte[32];Buffer.BlockCopy(head,i,file,0,32);}
-    }
-    if(file==null||count<3)throw new InvalidDataException("O MXF "+Path.GetFileName(path)+" não trouxe os identificadores esperados.");
-    f.Flush(true);return file;
-   }
-  }
-  static byte[] FilePackage(string path){
-   using(FileStream f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
-    byte[] head=new byte[(int)Math.Min(1<<20,f.Length)];int read=0,n;while(read<head.Length&&(n=f.Read(head,read,head.Length-read))>0)read+=n;
-    for(int i=0;i+32<=read;i++){int k=0;while(k<Package.Length&&head[i+k]==Package[k])k++;if(k==Package.Length&&head[i+31]==1){byte[] id=new byte[32];Buffer.BlockCopy(head,i,id,0,32);return id;}}
-   }
-   throw new InvalidDataException("O MXF "+Path.GetFileName(path)+" não trouxe os identificadores esperados.");
-  }
-  // Read back by ffprobe: format, length and identifier must be what the AAF says.
-  long Verify(string path,bool video,byte[] id,long frames,long samples){
-   XmlDocument d=renderer.Inspect(path,token);XmlNodeList streams=d.SelectNodes("//stream");XmlElement s=streams.Count==1?(XmlElement)streams[0]:null;string name=Path.GetFileName(path);
+  // Read back by ffprobe, which shows the other tracks of the clip as data: format, length and identifier must be what the AAF says.
+  void Verify(string path,bool video,byte[] id,long frames,long samples){
+   XmlDocument d=renderer.Inspect(path,token);XmlNodeList streams=d.SelectNodes("//stream[@codec_type='video' or @codec_type='audio']");XmlElement s=streams.Count==1?(XmlElement)streams[0]:null;string name=Path.GetFileName(path);
    if(s==null||s.GetAttribute("codec_name")!=(video?"mpeg2video":"pcm_s24le"))throw new InvalidDataException(name+": formato inesperado depois da conversão.");
    XmlElement tag=(XmlElement)s.SelectSingleNode(".//tag[@key='file_package_umid']");
    if(tag==null||!String.Equals(tag.GetAttribute("value"),"0x"+BitConverter.ToString(id).Replace("-",""),StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(name+": identificador diferente do gravado.");
@@ -163,7 +129,6 @@ namespace AirSpeed {
    long length=video?JoinPlanner.FramesOf(seconds):(long)Math.Round(seconds*48000);
    if(video){if(length!=frames||s.GetAttribute("width")!="1920"||s.GetAttribute("height")!="1080"||s.GetAttribute("field_order")!="tt"||s.GetAttribute("pix_fmt")!="yuv422p"||s.GetAttribute("bit_rate")!="50000000")throw new InvalidDataException(name+": vídeo fora do esperado ("+length+" de "+frames+" quadros).");}
    else if(Math.Abs(length-samples)>1||s.GetAttribute("sample_rate")!="48000"||s.GetAttribute("channels")!="1")throw new InvalidDataException(name+": áudio fora do esperado ("+length+" de "+samples+" amostras).");
-   return length;
   }
   // ---- The whole way -----------------------------------------------------------------------------
   public void Run(IsisRecord r,InterplayClient client,int seconds){
@@ -175,12 +140,14 @@ namespace AirSpeed {
    stage("Dando tempo ao Media Indexer");Thread.Sleep(IndexerDelay*1000);
    Register(r,client,seconds);
   }
-  public static bool CanRepeat(IsisRecord r){return r.Native&&r.AafHash!=""&&(r.Stage==IsisTransfer.Refused||r.Stage==IsisTransfer.NotSent||r.Stage=="Mídia no destino")&&File.Exists(r.Aaf);}
+  // Media of an older form would be registered and stay offline: that video needs a new check-in.
+  public static bool Old(IsisRecord r){return r.Native&&r.AafHash!=""&&r.Form<AafWriter.Form;}
+  public static bool CanRepeat(IsisRecord r){return r.Native&&r.AafHash!=""&&!Old(r)&&(r.Stage==IsisTransfer.Refused||r.Stage==IsisTransfer.NotSent||r.Stage=="Mídia no destino")&&File.Exists(r.Aaf);}
   public static bool CanVerify(IsisRecord r){return r.Native&&(r.RemoteUri!=""||r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in");}
   public void Register(IsisRecord r,InterplayClient client,int seconds){
    foreach(IsisFile f in r.Files){FileInfo i=new FileInfo(Path.Combine(r.Target,f.Name));if(!i.Exists||i.Length!=f.Bytes)throw new IOException("A mídia não está mais completa em "+r.Target+" ("+f.Name+").");}
    // The refusal is certain, and it says that the server could not read the AAF: the next attempt goes the other way.
-   bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(r.Form!=AafWriter.Form)Remake(r);else if(unread)r.Inline=!r.Inline;
+   bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(unread)r.Inline=!r.Inline;
    r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);
    try{transfer.Online(r,client,seconds);}catch(OperationCanceledException){r.Stage="Check-in feito, mídia ainda não confirmada";}
    IsisTransfer.Save(r);

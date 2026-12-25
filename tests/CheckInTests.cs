@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Xml;
+using System.Xml.Serialization;
 using AirSpeed;
 using MmIe.Core;
 using MmIe.Core.Ingest;
@@ -39,7 +40,28 @@ static class CheckInTests {
    byte[] old=new byte[600];AafWriter.Hex("d0cf11e0a1b11ae1").CopyTo(old,0);File.WriteAllBytes(mxf,old);check(CheckInAaf.Preparar(mxf).Length==64,"AAF em arquivo composto continua aceito");
    string p2=Path.Combine(root,"CONTENTS","VIDEO"),audio=Path.Combine(root,"CONTENTS","AUDIO");Directory.CreateDirectory(p2);Directory.CreateDirectory(audio);foreach(string x in new string[]{"0001AB01.MXF","0001AB00.MXF","0001AC00.MXF","0001AB00.XML"})File.WriteAllText(Path.Combine(audio,x),"");
    List<string> sounds=NativeCheckIn.P2Sounds(Path.Combine(p2,"0001AB.MXF"));check(sounds.Count==2&&sounds[0].EndsWith("0001AB00.MXF")&&NativeCheckIn.P2Sounds(Path.Combine(root,"0001AB.MXF")).Count==0,"áudios separados do P2");
+   Streams(root,check);
+   IngestPreset kind=new IngestPreset{Server="J",Bin="interplay://WG/Projects/Jornal%20Hoje/"};check(IngestPreset.Clean(" a \t b ")=="a b"&&IngestPreset.Clean(new string('x',90)).Length==60&&Throws<ArgumentException>(delegate{IngestPreset.Clean(" ");},"nome")&&kind.Place=="Projects/Jornal Hoje"&&kind.ChecksIn&&!kind.Copies&&!new IngestPreset().ChecksIn,"preset: nome e pasta");
+   IngestSettings all=new IngestSettings();all.Presets.Add(kind);kind.Name="Externa";kind.Destinations.Add("D:\\A");XmlSerializer x2=new XmlSerializer(typeof(IngestSettings));StringWriter w2=new StringWriter();x2.Serialize(w2,all);IngestSettings back=(IngestSettings)x2.Deserialize(new StringReader(w2.ToString()));
+   check(back.Find("EXTERNA").Bin==kind.Bin&&back.Find("EXTERNA").Destinations.Count==1&&((IngestSettings)x2.Deserialize(new StringReader("<IngestSettings><Camera>FX6</Camera></IngestSettings>"))).Presets.Count==0,"presets gravados e configuração antiga aceita");
   }finally{Directory.Delete(root,true);}
+ }
+ // One frame of a made-up MPEG-2 stream. `head`: 1 sequence, 2 open group, 3 closed group.
+ static void Frame(List<byte> b,int head,int reference,int type){
+  if(head>0){b.AddRange(new byte[]{0,0,1,0xb3,1,2,3});b.AddRange(new byte[]{0,0,1,0xb8,0,8,0,(byte)(head==3?0x40:0)});}
+  b.AddRange(new byte[]{0,0,1,0,(byte)(reference>>2),(byte)(reference<<6|type<<3),0,0});b.AddRange(new byte[]{0,0,1,1,9,9,9});
+ }
+ static void Streams(string root,Action<bool,string> check){
+  // Closed group I P B B, then an open one whose first B frames still need the group before.
+  List<byte> b=new List<byte>();Frame(b,3,0,1);Frame(b,0,3,2);Frame(b,0,1,3);Frame(b,0,2,3);int second=b.Count;Frame(b,2,2,1);Frame(b,0,0,3);Frame(b,0,1,3);b.AddRange(new byte[]{0,0,1,0xb7});byte[] all=b.ToArray();
+  foreach(int step in new int[]{1,3,all.Length}){
+   AvidMxf.PictureIndex p=new AvidMxf.PictureIndex();for(int i=0;i<all.Length;i+=step){byte[] part=new byte[Math.Min(step,all.Length-i)];Buffer.BlockCopy(all,i,part,0,part.Length);p.Add(part,part.Length);}
+   byte[] e=p.Entries(all.Length);string got="";for(int i=0;i<e.Length;i+=22)got+=(sbyte)e[i]+","+(sbyte)e[i+1]+","+e[i+2].ToString("x2")+" ";
+   check(p.Count==7&&p.At[4]==second&&got=="0,0,c0 2,-2,20 2,-4,30 -4,-6,30 2,0,c0 2,-10,30 -4,-12,30 0,0,c0 ","índice dos quadros em blocos de "+step+": "+got);
+  }
+  AafClip c=Sample(1);string essence=Path.Combine(root,"v.m2v"),o=Path.Combine(root,"v.mxf");File.WriteAllBytes(essence,all);
+  check(Throws<InvalidDataException>(delegate{AvidMxf.Write(c,0,essence,o,new TransferControl());},"7 quadros"),"mídia mais curta que o clipe é recusada");File.Delete(o);
+  c.Tracks[0].Length=7;c.Tracks[1].Length=11211;AvidMxf.Write(c,0,essence,o,new TransferControl());check(Throws<IOException>(delegate{AvidMxf.Write(c,0,essence,o,new TransferControl());},""),"MXF existente não é substituído");
  }
  // Reads the AAF back without the writer: every object where the directory says, every reference with an owner.
  static class Klv {
@@ -72,7 +94,7 @@ static class CheckInTests {
  static int Count(byte[] all,byte[] what){int n=0;for(int i=0;i+what.Length<=all.Length;i++){int k=0;while(k<what.Length&&all[i+k]==what[k])k++;if(k==what.Length)n++;}return n;}
  // checkin <ffmpeg> [folder that keeps the AAF and the media for an outside reader]
  public static int Media(string tool,string keep,Action<bool,string> check){
-  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>(),extra=new List<string>();
+  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>();
   NativeCheckIn.IndexerDelay=0;
   int folders=Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length;
   try{
@@ -104,11 +126,8 @@ static class CheckInTests {
      check(server.Attributes==(i==1?"Video ID=MOS&787879":""),name+": MOS enviado só quando preenchido");
      Dictionary<string,bool> ids=new Dictionary<string,bool>();
      foreach(IsisFile f in r.Files){
-      string p=Path.Combine(target,f.Name);XmlDocument x=renderer.Inspect(p,new TransferControl());string id=((XmlElement)x.SelectSingleNode("//stream//tag[@key='file_package_umid']")).GetAttribute("value"),clock=((XmlElement)x.SelectSingleNode("//tag[@key='timecode']")).GetAttribute("value");
-      ids[id]=true;byte[] raw=File.ReadAllBytes(p);check(clock==clocks[i],f.Name+": timecode "+clock);
-      // FFmpeg's own identifiers always carry this constant.
-      byte[] old=AafWriter.Hex("52947134");int prefix=Count(raw,AafWriter.Hex("060a2b340101010501010d0013")),same=Count(raw,AafWriter.Hex(id.Substring(28,36)));check(prefix==same&&prefix>=4,f.Name+": identificador trocado em todos os lugares ("+same+" de "+prefix+")");
-      if(prefix>0&&id.IndexOf("52947134",StringComparison.Ordinal)>=0)throw new Exception("identificador do FFmpeg");
+      string p=Path.Combine(target,f.Name);XmlDocument x=renderer.Inspect(p,new TransferControl());string id=((XmlElement)x.SelectSingleNode("//stream[@codec_type!='data']//tag[@key='file_package_umid']")).GetAttribute("value"),clock=((XmlElement)x.SelectSingleNode("//tag[@key='timecode']")).GetAttribute("value");
+      ids[id]=true;check(clock==clocks[i]&&id.StartsWith("0x060A2B340101010101010F0013000000"),f.Name+": timecode "+clock);
      }
      check(ids.Count==r.Files.Count,name+": um identificador para cada arquivo");
      if(keep!=null){Directory.CreateDirectory(keep);File.Copy(r.Aaf,Path.Combine(keep,i+".aaf"),true);foreach(IsisFile f in r.Files)File.Copy(Path.Combine(target,f.Name),Path.Combine(keep,f.Name),true);}
@@ -125,9 +144,11 @@ static class CheckInTests {
     server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+3&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
     // The server cannot read the AAF: an old one is made again from the media at the destination, and then it goes by the other way.
     server.Unreadable="em anexo";IsisRecord blank=record(camera,"Ilegível","");try{engine(new TransferControl()).Run(blank,client,2);}catch(InterplayException){}string first=blank.Aaf;media=Directory.GetFiles(target).Length;sent=server.CheckIns;
-    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 3 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
-    blank.Form=0;try{engine(new TransferControl()).Register(blank,client,2);}catch(InterplayException){}string again=blank.Aaf;extra.Add(again);
-    check(again!=first&&File.Exists(first)&&!blank.Inline&&!server.Inside&&blank.Form==AafWriter.Form&&Directory.GetFiles(target).Length==media&&new FileInfo(again).Length==new FileInfo(first).Length,"AAF antigo é refeito sem nova cópia");
+    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 4 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
+    try{engine(new TransferControl()).Register(blank,client,2);}catch(InterplayException){}string again=blank.Aaf;
+    check(again==first&&blank.Inline&&server.Inside&&Directory.GetFiles(target).Length==media,"repetir usa o outro modo de envio sem nova cópia");
+    // Media of an older version stays offline at the Interplay: it is never sent again.
+    blank.Form=AafWriter.Form-1;check(NativeCheckIn.Old(blank)&&!NativeCheckIn.CanRepeat(blank),"mídia de versão anterior pede novo check-in");blank.Form=AafWriter.Form;
     if(keep!=null){File.Copy(again,Path.Combine(keep,"9.aaf"),true);foreach(IsisFile f in blank.Files)File.Copy(Path.Combine(target,f.Name),Path.Combine(keep,f.Name),true);}
     engine(new TransferControl()).Register(blank,client,5);check(server.Inside&&blank.Stage=="Online no destino"&&server.CheckIns==sent+2&&Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(again)),"depois da recusa o AAF vai inteiro no corpo da mensagem");server.Unreadable=null;sent=server.CheckIns;
     // The answer is lost: never sent again, only looked for.
@@ -140,7 +161,7 @@ static class CheckInTests {
    check(Directory.GetFiles(Path.Combine(isis,"Avid MediaFiles","MXF","Creating")).Length==0,"nada fica na pasta Creating");
    check(Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length==folders,"nenhuma pasta temporária esquecida");
    Console.WriteLine("Check-in: aprovado");return 0;
-  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));foreach(string x in extra)File.Delete(x);}
+  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));}
  }
  // Frequency by zero crossings of the first second.
  static double Tone(string tool,string path){
