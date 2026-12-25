@@ -61,7 +61,9 @@ namespace MmIe.Core.Interplay
         {
             using (var w = new EscritorUtf8())
             {
-                doc.Save(w);
+                // Sem indentação: no XOP o Include precisa ser o único conteúdo do elemento. Com uma quebra de linha
+                // em volta dele, o servidor lê o texto em branco no lugar do anexo e recebe um arquivo vazio.
+                doc.Save(w, SaveOptions.DisableFormatting);
                 return w.ToString();
             }
         }

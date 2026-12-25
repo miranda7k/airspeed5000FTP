@@ -167,3 +167,12 @@ Não validado: CheckInAAF em Interplay real, gravação em ISIS, indexação, Me
 - Telas conferidas em 1280 × 820 e no mínimo de 1024 × 700.
 
 Não validado: como um Interplay real descreve o espaço vazio (faltando na lista ou como pedaço sem clipe; os dois casos são aceitos), duas conexões a sistemas reais e Windows 7.
+
+## v0.10.1 • Check-in recusado com "XML returned from getMetadata is empty"
+
+- Primeiro check-in em sistema real: conversão, gravação na ISIS e conexão funcionaram, e o Interplay recusou o AAF com essa mensagem.
+- Defeito encontrado: o pedido saía indentado, com quebras de linha em volta da referência ao anexo (`xop:Include`), que precisa ser o único conteúdo do elemento `AAF`. Um servidor que lê só o primeiro texto recebe um arquivo vazio. O pedido agora sai sem indentação, também na transferência entre ISIS.
+- O Interplay simulado passou a recusar do mesmo jeito qualquer coisa em volta da referência. Com o código anterior, o teste falha.
+- Check-ins recusados, não enviados ou sem confirmação voltam para a lista ao reabrir o programa. O teste de tela repete um deles e aproveita a mídia já copiada.
+
+Não validado: se esta era a única causa da recusa no Interplay real. Se ela continuar, o próximo suspeito é o conteúdo do AAF, que ainda não foi lido por um componente da Avid.

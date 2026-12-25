@@ -71,7 +71,7 @@ namespace MmIe.Core.Ingest
                 ValidarAssinatura(f);
                 if(Hash(f)!=hashEsperado)throw new InvalidOperationException("O AAF mudou depois de entrar na fila. Adicione o arquivo novamente.");
                 XNamespace n=EnvelopeSoap.NsAssets,xop="http://www.w3.org/2004/08/xop/include";
-                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",new XElement(xop+"Include",new XAttribute("href","cid:aaf@interplay-explorer"))));
+                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",new XElement(xop+"Include",new XAttribute(XNamespace.Xmlns+"xop",xop.NamespaceName),new XAttribute("href","cid:aaf@interplay-explorer"))));
                 if(!string.IsNullOrEmpty(videoId))body.Add(new XElement(n+"Attributes",new XElement(n+"Attribute",new XAttribute("Group","USER"),new XAttribute("Name","Video ID"),videoId)));
                 body.Add(new XElement(n+"OverrideUserProp",false));
                 string xml=envio.Enviar(EnvelopeSoap.Montar(EnvelopeSoap.NsAssets,cred,body),f,token,progresso);

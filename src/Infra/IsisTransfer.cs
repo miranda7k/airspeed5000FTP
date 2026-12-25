@@ -15,7 +15,7 @@ namespace AirSpeed {
  public class IsisRecord {
   public string Id=Guid.NewGuid().ToString("N"),Name="",Mos="",SourceUri="",SourceServer="",Target="",Bin="",TargetServer="",Aaf="",RemoteUri="",Stage="Preparado",Detail="";
   // Filled only for a check-in made from a video of this computer; Mob is the identifier of the master clip.
-  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Native {get{return Mob!="";}}
+  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Hidden;public bool Native {get{return Mob!="";}}
   public DateTime Started=DateTime.UtcNow;public List<IsisFile> Files=new List<IsisFile>();
  }
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
