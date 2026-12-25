@@ -16,7 +16,7 @@ namespace MmIe.Core.Ingest
     public sealed class ResultadoCheckIn
     { public string Uri; }
     public interface IEnvioAaf
-    { string Enviar(string envelope, Stream aaf, CancellationToken token, Action<int> progresso); }
+    { /* aaf nulo: já vai dentro do envelope. */ string Enviar(string envelope, Stream aaf, CancellationToken token, Action<int> progresso); }
 
     // Fonte: Interplay WS Reference 3.1.3, Assets/CheckInAAF (MTOM SOAP 1.1).
     // Não transporta MXF nem gera AAF. A mídia deve ter sido publicada/indexada por um fluxo Avid.
@@ -57,13 +57,15 @@ namespace MmIe.Core.Ingest
         { stream.Position=0; using(var h=SHA256.Create()){string result=BitConverter.ToString(h.ComputeHash(stream)).Replace("-","");stream.Position=0;return result;} }
         public static string Preparar(string arquivo)
         { using(var f=new FileStream(ResolverAaf(arquivo),FileMode.Open,FileAccess.Read,FileShare.Read)){ValidarAssinatura(f);return Hash(f);} }
+        // xs:base64Binary sem MTOM: maior, mas não depende de como o servidor junta o anexo.
+        static string Base64(Stream s){using(var m=new MemoryStream()){s.CopyTo(m);return Convert.ToBase64String(m.ToArray());}}
         public void ValidarDestino(string destino)
         {
             string prefix="interplay://"+workgroup+"/";
             if(string.IsNullOrWhiteSpace(destino)||!destino.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)||destino.Contains("?")||destino.Contains("#")||destino.Contains("\\")||destino.Substring(prefix.Length).Split('/').Any(p=>p==".."||p=="."))
                 throw new InvalidOperationException("Informe a URI de uma pasta do workgroup conectado: "+prefix+"Projects/Entrada");
         }
-        public ResultadoCheckIn Executar(string arquivo,string destino,string hashEsperado,CancellationToken token,Action<int> progresso,string videoId=null)
+        public ResultadoCheckIn Executar(string arquivo,string destino,string hashEsperado,CancellationToken token,Action<int> progresso,string videoId=null,bool noCorpo=false)
         {
             ValidarDestino(destino); token.ThrowIfCancellationRequested();validarPasta(destino);
             using(var f=new FileStream(ResolverAaf(arquivo),FileMode.Open,FileAccess.Read,FileShare.Read))
@@ -71,10 +73,10 @@ namespace MmIe.Core.Ingest
                 ValidarAssinatura(f);
                 if(Hash(f)!=hashEsperado)throw new InvalidOperationException("O AAF mudou depois de entrar na fila. Adicione o arquivo novamente.");
                 XNamespace n=EnvelopeSoap.NsAssets,xop="http://www.w3.org/2004/08/xop/include";
-                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",new XElement(xop+"Include",new XAttribute(XNamespace.Xmlns+"xop",xop.NamespaceName),new XAttribute("href","cid:aaf@interplay-explorer"))));
+                var body=new XElement(n+"CheckInAAF",new XElement(n+"InterplayURI",destino),new XElement(n+"AAF",noCorpo?(object)Base64(f):new XElement(xop+"Include",new XAttribute(XNamespace.Xmlns+"xop",xop.NamespaceName),new XAttribute("href","cid:aaf@interplay-explorer"))));
                 if(!string.IsNullOrEmpty(videoId))body.Add(new XElement(n+"Attributes",new XElement(n+"Attribute",new XAttribute("Group","USER"),new XAttribute("Name","Video ID"),videoId)));
                 body.Add(new XElement(n+"OverrideUserProp",false));
-                string xml=envio.Enviar(EnvelopeSoap.Montar(EnvelopeSoap.NsAssets,cred,body),f,token,progresso);
+                string xml=envio.Enviar(EnvelopeSoap.Montar(EnvelopeSoap.NsAssets,cred,body),noCorpo?null:f,token,progresso);
                 RespostaSoap resp;
                 try { resp=RespostaSoap.Ler(xml); }
                 catch(InterplayException e){throw new InterplayException(e.Codigo,"O Interplay recusou o check-in ("+e.Codigo+")."+Motivo(e.Message,e.Detalhes),e.Detalhes);}
@@ -99,9 +101,10 @@ namespace MmIe.Core.Ingest
         public string Enviar(string envelope,Stream aaf,CancellationToken token,Action<int> progresso)
         {
             string boundary="ix_"+Guid.NewGuid().ToString("N");
-            byte[] head=Cabecalho(boundary,envelope),tail=Encoding.ASCII.GetBytes("\r\n--"+boundary+"--\r\n");
+            bool inteiro=aaf==null;if(inteiro)aaf=Stream.Null;
+            byte[] head=inteiro?new UTF8Encoding(false).GetBytes(envelope):Cabecalho(boundary,envelope),tail=inteiro?new byte[0]:Encoding.ASCII.GetBytes("\r\n--"+boundary+"--\r\n");
             var req=(HttpWebRequest)WebRequest.Create("http://"+host+"/services/Assets");
-            req.Method="POST";req.ContentType="multipart/related; type=\"application/xop+xml\"; boundary=\""+boundary+"\"; start=\"<root@interplay-explorer>\"; start-info=\"text/xml\"";
+            req.Method="POST";req.ContentType=inteiro?"text/xml; charset=utf-8":"multipart/related; type=\"application/xop+xml\"; boundary=\""+boundary+"\"; start=\"<root@interplay-explorer>\"; start-info=\"text/xml\"";
             req.Headers.Add("SOAPAction","\"\""); req.Accept="text/xml, multipart/related";
             req.KeepAlive=false;req.Pipelined=false;req.AllowAutoRedirect=false;req.AllowWriteStreamBuffering=false;req.SendChunked=false;req.Proxy=null;
             req.ContentLength=checked(head.LongLength+aaf.Length+tail.LongLength);req.Timeout=120000;req.ReadWriteTimeout=120000;req.ServicePoint.Expect100Continue=false;

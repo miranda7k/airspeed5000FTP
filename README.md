@@ -35,7 +35,7 @@ O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50
 | --- | --- |
 | **Online** | O Interplay informou toda a mídia do clipe como online. |
 | **Registrado** | O check-in foi aceito, mas a ISIS ainda está indexando. **Verificar resultado** consulta de novo. |
-| **Recusado** / **Não enviado** | O Interplay disse não, ou a conexão não abriu. O motivo aparece na linha. **Repetir envio** aproveita a mídia já copiada. |
+| **Recusado** / **Não enviado** | O Interplay disse não, ou a conexão não abriu. O motivo aparece na linha. **Repetir envio** aproveita a mídia já copiada. Se o Interplay disser que não conseguiu ler o AAF (`getMetadata is empty`), ele é refeito quando a versão do programa mudou e, na repetição seguinte, vai dentro da mensagem em vez de anexado. |
 | **Sem confirmação** | A resposta se perdeu. O programa não envia de novo: **Verificar resultado** procura o clipe na pasta, só com leitura. |
 | **Cancelado** / **Falhou** | Parou antes do envio. |
 

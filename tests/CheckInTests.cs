@@ -14,7 +14,7 @@ using MmIe.Core.Interplay;
 static class CheckInTests {
  static bool Throws<T>(Action a,string part) where T:Exception{try{a();}catch(T e){if(!e.Message.Contains(part))Console.Error.WriteLine("mensagem: "+e.Message);return e.Message.Contains(part);}return false;}
  static AafClip Sample(int sounds){
-  AafClip c=new AafClip{Name="Á teste \"1\"",Start=107892,Drop=true};for(int i=0;i<=sounds;i++){byte[] id=AafWriter.Hex("060a2b340101010501010d001300000000000000000000000000000000000001");id[20]=(byte)(i+1);c.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=i==0?120:192192,Locator="file://isis/ws/Avid%20MediaFiles/MXF/MM/x"+i+".mxf"});}return c;
+  AafClip c=new AafClip{Name="Á teste \"1\"",Start=107892,Drop=true,Origin="file:///C:/v/C0001.MP4"};for(int i=0;i<=sounds;i++){byte[] id=AafWriter.Hex("060a2b340101010501010d001300000000000000000000000000000000000001");id[20]=(byte)(i+1);c.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=i==0?120:192192,Locator="file://isis/ws/Avid%20MediaFiles/MXF/MM/x"+i+".mxf"});}return c;
  }
  public static void Run(Action<bool,string> check){
   long f;bool d;Func<string,double,string> start=delegate(string t,double rate){return NativeCheckIn.Start(new SourceMedia{Timecode=t,Rate=rate},out f,out d);};
@@ -30,7 +30,7 @@ static class CheckInTests {
   string root=Path.Combine(Path.GetTempPath(),"aaf-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
   try{
    foreach(int n in new int[]{0,1,4,16}){
-    string p=Path.Combine(root,n+".aaf");AafWriter.Save(Sample(n),p);check(CheckInAaf.Preparar(p).Length==64,"AAF com "+n+" áudios");Storage.Open(p,n+2,check);
+    string p=Path.Combine(root,n+".aaf");AafWriter.Save(Sample(n),p);check(CheckInAaf.Preparar(p).Length==64,"AAF com "+n+" áudios");Storage.Open(p,n+3,check);
     if(n==1)check(Throws<IOException>(delegate{AafWriter.Save(Sample(1),p);},""),"AAF existente não é substituído");
    }
    AafClip bad=Sample(2);bad.Tracks[2].Umid=bad.Tracks[1].Umid;check(Throws<ArgumentException>(delegate{AafWriter.Save(bad,Path.Combine(root,"b.aaf"));},"repetido"),"identificador repetido recusado");
@@ -64,7 +64,7 @@ static class CheckInTests {
  static int Count(byte[] all,byte[] what){int n=0;for(int i=0;i+what.Length<=all.Length;i++){int k=0;while(k<what.Length&&all[i+k]==what[k])k++;if(k==what.Length)n++;}return n;}
  // checkin <ffmpeg> [folder that keeps the AAF and the media for an outside reader]
  public static int Media(string tool,string keep,Action<bool,string> check){
-  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>();
+  string root=Path.Combine(Path.GetTempPath(),"checkin-"+Guid.NewGuid().ToString("N")),isis=Path.Combine(root,"ISIS");Directory.CreateDirectory(isis);List<string> records=new List<string>(),extra=new List<string>();
   int folders=Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length;
   try{
    string phone=Path.Combine(root,"IMG_0001 ção.mov"),camera=Path.Combine(root,"C0001.MXF"),mute=Path.Combine(root,"mudo.mp4"),hd=Path.Combine(root,"XD.mxf");
@@ -114,16 +114,23 @@ static class CheckInTests {
     server.Refuse="OTHER ERROR";IsisRecord no=record(hd,"Recusado","");check(Throws<InterplayException>(delegate{engine(new TransferControl()).Run(no,client,2);},"detalhe do servidor")&&no.Stage==IsisTransfer.Refused&&no.Detail.Contains("OTHER ERROR")&&NativeCheckIn.CanRepeat(no)&&!NativeCheckIn.CanVerify(no),"recusa explica o motivo");
     check(server.CheckIns==sent+1&&Directory.GetFiles(target).Length==media+3,"recusa não repete nem apaga");
     server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+3&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
+    // The server cannot read the AAF: an old one is made again from the media at the destination, and then it goes by the other way.
+    server.Unreadable="em anexo";IsisRecord blank=record(camera,"Ilegível","");try{engine(new TransferControl()).Run(blank,client,2);}catch(InterplayException){}string first=blank.Aaf;media=Directory.GetFiles(target).Length;sent=server.CheckIns;
+    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 2 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
+    blank.Form=0;try{engine(new TransferControl()).Register(blank,client,2);}catch(InterplayException){}string again=blank.Aaf;extra.Add(again);
+    check(again!=first&&File.Exists(first)&&!blank.Inline&&!server.Inside&&blank.Form==AafWriter.Form&&Directory.GetFiles(target).Length==media&&new FileInfo(again).Length==new FileInfo(first).Length,"AAF antigo é refeito sem nova cópia");
+    if(keep!=null){File.Copy(again,Path.Combine(keep,"9.aaf"),true);foreach(IsisFile f in blank.Files)File.Copy(Path.Combine(target,f.Name),Path.Combine(keep,f.Name),true);}
+    engine(new TransferControl()).Register(blank,client,5);check(server.Inside&&blank.Stage=="Online no destino"&&server.CheckIns==sent+2&&Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(again)),"depois da recusa o AAF vai inteiro no corpo da mensagem");server.Unreadable=null;sent=server.CheckIns;
     // The answer is lost: never sent again, only looked for.
     server.Drop=true;IsisRecord lost=record(hd,"Perdido","");bool uncertain=false;try{engine(new TransferControl()).Run(lost,client,2);}catch(ResultadoIncertoException){uncertain=true;}server.Drop=false;
-    check(uncertain&&server.CheckIns==sent+3&&lost.Stage==IsisTransfer.Uncertain&&!NativeCheckIn.CanRepeat(lost)&&NativeCheckIn.CanVerify(lost),"resposta perdida não libera novo envio");
-    check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("não aparece")&&server.CheckIns==sent+3,"verificar só consulta");
+    check(uncertain&&server.CheckIns==sent+1&&lost.Stage==IsisTransfer.Uncertain&&!NativeCheckIn.CanRepeat(lost)&&NativeCheckIn.CanVerify(lost),"resposta perdida não libera novo envio");
+    check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("não aparece")&&server.CheckIns==sent+1,"verificar só consulta");
     lost.Name=FakeInterplay.Named(client,"VT MATERIA 01").Nome;lost.Bin=client.Caminho("Projects/Jornalismo");check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("com este nome")&&lost.RemoteUri=="","nome igual não é tomado como certeza");
     string text=File.ReadAllText(Path.Combine(root,"diag.txt"))+File.ReadAllText(Path.Combine(IsisTransfer.DirectoryPath,no.Id+".xml"));check(!text.Contains("Password")&&!text.Contains(">teste<"),"sem credenciais nos registros");
    }
    check(Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length==folders,"nenhuma pasta temporária esquecida");
    Console.WriteLine("Check-in: aprovado");return 0;
-  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));}
+  }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));foreach(string x in extra)File.Delete(x);}
  }
  // Frequency by zero crossings of the first second.
  static double Tone(string tool,string path){

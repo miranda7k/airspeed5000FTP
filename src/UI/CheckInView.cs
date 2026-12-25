@@ -106,7 +106,7 @@ namespace AirSpeed {
    else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
    else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in")Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");
    else if(e is OperationCanceledException)Paint2(j.Row,"Cancelado",Theme.Muted,Theme.Muted,"Nada foi gravado na ISIS.");
-   else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);
+   else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e is InterplayException&&r.Detail!=""?r.Detail:e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);
   }
   void Details(Job j){
    IsisRecord r=j.Record;string t=r.Name+"\n\n"+(j.Ended?j.Row.Badge+": "+j.Row.Note:j.Note)+"\n\nOriginal: "+r.SourceUri+"\nPasta do Interplay: "+r.Bin+"\nMídia: "+r.Target;

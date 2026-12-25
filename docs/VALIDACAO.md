@@ -176,3 +176,13 @@ Não validado: como um Interplay real descreve o espaço vazio (faltando na list
 - Check-ins recusados, não enviados ou sem confirmação voltam para a lista ao reabrir o programa. O teste de tela repete um deles e aproveita a mídia já copiada.
 
 Não validado: se esta era a única causa da recusa no Interplay real. Se ela continuar, o próximo suspeito é o conteúdo do AAF, que ainda não foi lido por um componente da Avid.
+
+## v0.10.2 • AAF no molde do Media Composer
+
+- O Interplay real recusou outro clipe com a mesma mensagem, "XML returned from getMetadata is empty".
+- O AAF foi comparado com cerca de 35 arquivos públicos gravados pelo Media Composer e pelo Xpress Pro (amostras do otio-aaf-adapter e do SDK da AAF Association). Em quase todos, os arquivos de mídia apontam para um original (importação ou fita), que guarda o timecode; as trilhas de áudio usam a cadência do vídeo; o master clip não tem trilha de timecode e traz `ConvertFrameRate` e `_USER_POS`; a versão declarada é 1.1. O do MM Central terminava no arquivo de mídia. Agora segue esse molde, sem copiar dados de nenhum deles.
+- `check_aaf.py` percorre a cadeia nova: master clip, arquivo de cada trilha, original e timecode.
+- **Repetir envio** refaz um AAF antigo lendo a mídia que já está na ISIS, sem converter nem copiar. Se a recusa continuar, a repetição seguinte manda o AAF dentro da mensagem; o contrato aceita as duas formas. A linha mostra qual foi usada. Nada disso ocorre sem clicar em **Repetir envio**.
+- Na engrenagem da aba Interplay, **Salvar o AAF do clipe selecionado…** grava o AAF que o próprio Interplay entrega, só com leitura.
+
+Não validado: aceitação pelo Interplay real e leitura por um componente da Avid.

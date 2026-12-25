@@ -30,6 +30,14 @@ def props(obj):
     return out
 
 
+EXTRA = ('SampledXOffset', 'SampledYOffset', 'DisplayWidth', 'DisplayHeight', 'DisplayXOffset', 'DisplayYOffset',
+         'BlackReferenceLevel', 'WhiteReferenceLevel', 'ColorRange')
+
+
+def clock_rate(mob):
+    return [s.edit_rate for s in mob.slots if s.media_kind == 'Timecode'][0]
+
+
 def check(ok, what):
     if not ok:
         raise SystemExit('FALHOU: ' + what)
@@ -41,13 +49,15 @@ def one(path, folder):
         masters = list(f.content.mastermobs())
         check(len(masters) == 1, 'um master clip')
         master = masters[0]
-        check(len(list(f.content.sourcemobs())) == len(list(master.slots)) - 1, 'um source mob por trilha')
-        clock, counts = None, {}
+        files = [m for m in f.content.sourcemobs() if type(m.descriptor).__name__ != 'ImportDescriptor']
+        origins = [m for m in f.content.sourcemobs() if m not in files]
+        check(len(files) == len(list(master.slots)) and len(origins) == 1, 'um source mob por trilha e um original')
+        origin = origins[0]
+        clocks = [s.segment for s in origin.slots if s.media_kind == 'Timecode']
+        check(len(clocks) == 1, 'timecode no original')
+        clock, counts = clocks[0], {}
         for slot in master.slots:
             kind = slot.media_kind
-            if kind == 'Timecode':
-                clock = slot.segment.components[0] if hasattr(slot.segment, 'components') else slot.segment
-                continue
             counts[kind] = counts.get(kind, 0) + 1
             check(slot.name == ('V' if kind == 'Picture' else 'A') + str(counts[kind]), 'nome da trilha ' + slot.name)
             check(slot['PhysicalTrackNumber'].value == counts[kind], 'numero da trilha')
@@ -56,6 +66,11 @@ def one(path, folder):
             check(isinstance(source, SourceMob), 'referencia da trilha ' + slot.name)
             target = source.slot_at(clip.slot_id)
             check(target.media_kind == kind and target.length == clip.length == slot.length, 'duracao da trilha ' + slot.name)
+            check(target.edit_rate == slot.edit_rate == clock_rate(origin), 'cadencia da trilha ' + slot.name)
+            back = target.segment.mob
+            check(back is not None and back.mob_id == origin.mob_id, 'original da trilha ' + slot.name)
+            end = origin.slot_at(target.segment.slot_id)
+            check(end.media_kind == kind and end.length == clip.length and end.segment.mob_id.int == 0, 'fim da trilha ' + slot.name)
             url = [x['URLString'].value for x in source.descriptor['Locator']][0]
             name = unquote(url).split('/')[-1]
             media = os.path.join(folder, name)
@@ -70,7 +85,13 @@ def one(path, folder):
             # O FFmpeg deixa a duracao do video em zero no cabecalho; o MM Central grava a real.
             if kind == 'Picture':
                 check(int(mine['Length']) == clip.length, 'duracao no descritor')
+                for extra in EXTRA:
+                    check(mine.pop(extra, None) is not None, extra)
+                    theirs.pop(extra, None)
                 theirs['Length'] = mine['Length']
+            else:
+                check(mine.pop('ContainerFormat', None) is not None, 'ContainerFormat')
+                theirs.pop('ContainerFormat', None)
             check(mine == theirs, 'descritor de %s: %s' % (name, sorted(set(mine.items()) ^ set(theirs.items()))))
             tracks.append('%s=%d' % (slot.name, clip.length))
         check(clock is not None and clock.fps == 30, 'timecode')

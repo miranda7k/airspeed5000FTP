@@ -15,7 +15,10 @@ namespace AirSpeed {
  public class IsisRecord {
   public string Id=Guid.NewGuid().ToString("N"),Name="",Mos="",SourceUri="",SourceServer="",Target="",Bin="",TargetServer="",Aaf="",RemoteUri="",Stage="Preparado",Detail="";
   // Filled only for a check-in made from a video of this computer; Mob is the identifier of the master clip.
-  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Hidden;public bool Native {get{return Mob!="";}}
+  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Hidden;
+  // Form of the AAF that was made (0 before 0.10.2), and if it goes inside the message instead of attached to it.
+  public int Form;public bool Inline;public const string Unread="getMetadata";
+  public bool Native {get{return Mob!="";}}
   public DateTime Started=DateTime.UtcNow;public List<IsisFile> Files=new List<IsisFile>();
  }
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
@@ -149,9 +152,9 @@ namespace AirSpeed {
   // One attempt. Only an answer that says no, or a connection that never opened, leaves the record free to be sent again.
   internal void Send(IsisRecord r,CheckInAaf sender,string hash,string videoId){
    Stage(r,"Enviando check-in");
-   try{r.RemoteUri=sender.Executar(r.Aaf,r.Bin,hash,CancellationToken.None,null,videoId).Uri;}
+   try{r.RemoteUri=sender.Executar(r.Aaf,r.Bin,hash,CancellationToken.None,null,videoId,r.Inline).Uri;}
    catch(ResultadoIncertoException){Stage(r,Uncertain);throw;}
-   catch(InterplayException e){r.Detail=e.Message;Stage(r,Refused);throw;}
+   catch(InterplayException e){r.Detail=e.Message+(r.Native&&e.Message.Contains(IsisRecord.Unread)?" [AAF "+r.Form+(r.Inline?" no corpo":" em anexo")+", MM Central "+Release.Version+"]":"");Stage(r,Refused);throw;}
    catch(ConexaoException e){r.Detail=e.Message;Stage(r,NotSent);throw;}
    Stage(r,"Check-in feito");
   }

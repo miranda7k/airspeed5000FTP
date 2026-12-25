@@ -9,13 +9,18 @@ namespace AirSpeed {
  // One file of the clip: Umid is the file package identifier read from the MXF, in the order of the bytes in the file.
  public class AafTrack {public bool Video;public byte[] Umid;public long Length;public string Locator;}
  public class AafClip {
-  public string Name="";public Guid Mob=Guid.NewGuid();public long Start;public bool Drop;public DateTime When=DateTime.UtcNow;
+  // Origin is the locator of the original video; Import identifies it inside the AAF.
+  public string Name="",Origin="";public Guid Mob=Guid.NewGuid(),Import=Guid.NewGuid();public long Start;public bool Drop;public DateTime When=DateTime.UtcNow;
   public List<AafTrack> Tracks=new List<AafTrack>();
  }
  // Writes the AAF that describes one master clip in the station's format: XDCAM HD422 50 Mb/s 1080i59.94 and mono 24-bit sounds.
+ // The chain is the one found in the files that Media Composer writes: master clip, one file for each track, and the
+ // imported original, which holds the timecode. A file that points to no origin does not appear in any of them.
  // The dictionaries that every AAF carries come ready in assets/aaf-base.gz; only the clip is built here.
  public static class AafWriter {
   public const string Base="AirSpeed.aaf-base.gz";
+  // Changes with the content of the AAF, so a clip refused with an older one gets a new AAF before it is sent again.
+  public const int Form=2;
   const int Rate=30000,Scale=1001;
   sealed class Entry {
    public string Name;public byte[] Class,Data;public List<Entry> Children=new List<Entry>();
@@ -58,35 +63,42 @@ namespace AirSpeed {
    Entry e=new Entry{Name=name,Class=Class(0x11)};
    e.Add(new Props().Weak(0x0201,kind).Long(0x0202,length).Long(0x1201,0).Raw(0x1101,mob??new byte[32]).Int(0x1102,slot).Stream());return e;
   }
-  static Entry Sequence(string kind,long length,Entry only){
-   Entry e=new Entry{Name="Segment-4803",Class=Class(0x0f)};only.Name="Components-1001{0}";
-   e.Add(new Props().Weak(0x0201,kind).Long(0x0202,length).Vector(0x1001,"Components-1001").Stream());e.Add(Index("Components-1001",1));e.Add(only);return e;
-  }
   static Entry Timecode(AafClip c,long frames){
-   Entry e=new Entry{Class=Class(0x14)};
-   e.Add(new Props().Weak(0x0201,Clock).Long(0x0202,frames).Long(0x1501,c.Start).Short(0x1502,30).Byte(0x1503,c.Drop?1:0).Stream());return Sequence(Clock,frames,e);
+   Entry e=new Entry{Name="Segment-4803",Class=Class(0x14)};
+   e.Add(new Props().Weak(0x0201,Clock).Long(0x0202,frames).Long(0x1501,c.Start).Short(0x1502,30).Byte(0x1503,c.Drop?1:0).Stream());return e;
   }
-  static void Slot(Entry mob,int index,string name,int track,int rate,int scale,Entry segment){
+  static void Slot(Entry mob,int index,int id,string name,int track,Entry segment){
    Entry e=mob.Add(new Entry{Name="Slots-4403{"+index.ToString("x")+"}",Class=Class(0x3b)});
-   e.Add(new Props().Int(0x4801,index+1).Text(0x4802,name).Int(0x4804,track).Long(0x4b02,0).Int(0x4b01,rate,scale).Object(0x4803,"Segment-4803").Stream());e.Add(segment);
+   e.Add(new Props().Int(0x4801,id).Text(0x4802,name).Int(0x4804,track).Long(0x4b02,0).Int(0x4b01,Rate,Scale).Object(0x4803,"Segment-4803").Stream());e.Add(segment);
   }
   static Props Mob(string name,byte[] id,byte[] stamp){return new Props().Text(0x4402,name).Raw(0x4401,id).Raw(0x4405,stamp).Raw(0x4404,stamp).Vector(0x4403,"Slots-4403");}
-  static Entry FileMob(string name,AafClip c,AafTrack t,byte[] id,long frames){
+  // The original: one slot for each track, which ends there, and the timecode.
+  static Entry ImportMob(string name,AafClip c,byte[] id,long frames){
+   Entry m=new Entry{Name=name,Class=Class(0x37)};int n=c.Tracks.Count,sounds=0;
+   m.Add(Mob(c.Name,id,Stamp(c.When)).Object(0x4701,"EssenceDescription-4701").Stream());m.Add(Index("Slots-4403",n+1));
+   for(int i=0;i<n;i++){bool v=c.Tracks[i].Video;Slot(m,i,i+1,"",v?1:++sounds,Source("Segment-4803",v?Picture:Sound,frames,null,0));}
+   Slot(m,n,n+1,"",1,Timecode(c,frames));
+   Entry d=m.Add(new Entry{Name="EssenceDescription-4701",Class=Class(0x4a)});d.Add(new Props().Vector(0x2f01,"Locator-2f01").Stream());Locate(d,c.Origin);return m;
+  }
+  static void Locate(Entry d,string url){
+   d.Add(Index("Locator-2f01",1));d.Add(new Entry{Name="Locator-2f01{0}",Class=Class(0x32)}).Add(new Props().Text(0x4001,url).Stream());
+  }
+  // Slot 2 is the number of the track inside the MXF.
+  static Entry FileMob(string name,AafClip c,AafTrack t,int track,byte[] id,byte[] origin,int slot,long frames){
    Entry m=new Entry{Name=name,Class=Class(0x37)};
-   m.Add(Mob(c.Name,id,Stamp(c.When)).Object(0x4701,"EssenceDescription-4701").Stream());m.Add(Index("Slots-4403",2));
-   Slot(m,0,"",1,Rate,Scale,Timecode(c,frames));
-   Slot(m,1,"",1,t.Video?Rate:48000,t.Video?Scale:1,Sequence(t.Video?Picture:Sound,t.Length,Source("",t.Video?Picture:Sound,t.Length,null,0)));
+   m.Add(Mob(c.Name,id,Stamp(c.When)).Object(0x4701,"EssenceDescription-4701").Stream());m.Add(Index("Slots-4403",1));
+   Slot(m,0,2,"",track,Source("Segment-4803",t.Video?Picture:Sound,frames,origin,slot));
    Entry d=m.Add(new Entry{Name="EssenceDescription-4701",Class=Class(t.Video?0x28:0x48)});Props p=new Props();
    if(t.Video)p.Int(0x3301,8).Int(0x3302,2).Int(0x320e,16,9).Int(0x3203,1920).Int(0x320d,21,584).Int(0x3202,544).Int(0x3001,Rate,Scale).Byte(0x320c,1).Long(0x3002,t.Length)
     // ResolutionID of XDCAM HD422 50 Mb/s in the Avid systems, and its compression label.
-    .Int(0xffa5,4076).Raw(0x3201,Hex("0202010404010003060e2b3404010103")).Int(0x3308,1).Int(0x3205,1920).Int(0x3204,540).Int(0x3006,2).Weak(0x3004,Container);
-   else p.Short(0x3d0a,3).Int(0x3d09,144000).Int(0x3d07,1).Int(0x3d01,24).Int(0x3d03,48000,1).Int(0x3001,48000,1).Long(0x3002,t.Length).Int(0x3006,2);
-   d.Add(p.Vector(0x2f01,"Locator-2f01").Stream());d.Add(Index("Locator-2f01",1));
-   d.Add(new Entry{Name="Locator-2f01{0}",Class=Class(0x32)}).Add(new Props().Text(0x4001,t.Locator).Stream());return m;
+    .Int(0xffa5,4076).Raw(0x3201,Hex("0202010404010003060e2b3404010103")).Int(0x3308,1).Int(0x3205,1920).Int(0x3204,540).Int(0x3206,0).Int(0x3207,0).Int(0x3209,1920).Int(0x3208,540).Int(0x320a,0).Int(0x320b,0).Int(0x3304,16).Int(0x3305,235).Int(0x3306,225).Int(0x3006,2).Weak(0x3004,Container);
+   else p.Short(0x3d0a,3).Int(0x3d09,144000).Int(0x3d07,1).Int(0x3d01,24).Int(0x3d03,48000,1).Int(0x3001,48000,1).Long(0x3002,t.Length).Int(0x3006,2).Weak(0x3004,Container);
+   d.Add(p.Vector(0x2f01,"Locator-2f01").Stream());Locate(d,t.Locator);return m;
   }
   static void Check(AafClip c){
    if(String.IsNullOrEmpty(c.Name)||c.Name.IndexOf('\0')>=0)throw new ArgumentException("O clipe precisa de um nome.");
    if(c.Tracks.Count<1||c.Tracks.Count>17||!c.Tracks[0].Video||c.Tracks.FindAll(delegate(AafTrack t){return t.Video;}).Count!=1)throw new ArgumentException("O clipe precisa de um vídeo e de até 16 áudios.");
+   if(String.IsNullOrEmpty(c.Origin)||c.Origin.Length>4000)throw new ArgumentException("Localização do original inválida.");
    Dictionary<string,bool> seen=new Dictionary<string,bool>();double seconds=c.Tracks[0].Length*(double)Scale/Rate;
    foreach(AafTrack t in c.Tracks){
     if(t.Umid==null||t.Umid.Length!=32||seen.ContainsKey(Convert.ToBase64String(t.Umid)))throw new ArgumentException("Identificador de mídia ausente ou repetido.");seen[Convert.ToBase64String(t.Umid)]=true;
@@ -97,19 +109,23 @@ namespace AirSpeed {
   }
   public static byte[] Write(AafClip c,Stream gz){
    Check(c);Entry root=Load(gz),header=root.Find("Header-2");byte[] stamp=Stamp(c.When);
-   header.Add(new Props().Object(0x3b04,"Dictionary-3b04").Object(0x3b03,"Content-3b03").Raw(0x3b09,Hex("0112010d00010000060e2b3404010105")).Int(0x3b07,1).Raw(0x3b05,new byte[]{1,2}).Vector(0x3b06,"Identifi-ionList-3b06").Raw(0x3b02,stamp).Raw(0x3b01,new byte[]{0x49,0x49}).Stream());
+   header.Add(new Props().Object(0x3b04,"Dictionary-3b04").Object(0x3b03,"Content-3b03").Raw(0x3b09,Hex("0112010d00010000060e2b3404010105")).Int(0x3b07,1).Raw(0x3b05,new byte[]{1,1}).Vector(0x3b06,"Identifi-ionList-3b06").Raw(0x3b02,stamp).Raw(0x3b01,new byte[]{0x49,0x49}).Stream());
    header.Add(Index("Identifi-ionList-3b06",1));
    header.Add(new Entry{Name="Identifi-ionList-3b06{0}",Class=Class(0x30)}).Add(new Props().Text(0x3c02,"MM Central").Text(0x3c01,"MM Central").Text(0x3c04,Release.Version).Raw(0x3c05,new Guid("b1f3b9d8-51f0-4b0e-9a55-6d1c64f0c2a7").ToByteArray()).Raw(0x3c06,stamp).Text(0x3c08,"Windows").Raw(0x3c09,Guid.NewGuid().ToByteArray()).Stream());
    Entry content=header.Add(new Entry{Name="Content-3b03",Class=Class(0x18)});content.Add(new Props().Add(0x1901,0x3a,Wide("Mobs-1901")).Stream());
    long frames=c.Tracks[0].Length;byte[] master=MasterId(c.Mob);List<byte[]> ids=new List<byte[]>();ids.Add(master);
-   Entry m=content.Add(new Entry{Name="Mobs-1901{0}",Class=Class(0x36)});m.Add(Mob(c.Name,master,stamp).Stream());m.Add(Index("Slots-4403",c.Tracks.Count+1));
-   Slot(m,0,"",1,Rate,Scale,Timecode(c,frames));int sounds=0;
+   byte[] origin=MasterId(c.Import);Entry m=content.Add(new Entry{Name="Mobs-1901{0}",Class=Class(0x36)});
+   // ConvertFrameRate and the attribute of the position, as every clip of the editor has.
+   m.Add(Mob(c.Name,master,stamp).Byte(0xff94,0).Vector(0xff92,"MobAttributeList-ff92").Stream());m.Add(Index("MobAttributeList-ff92",1));
+   m.Add(new Entry{Name="MobAttributeList-ff92{0}",Class=Class(0x3f)}).Add(new Props().Text(0x5001,"_USER_POS").Raw(0x5003,Hex("4c0007010100000000060e2b340104010100000000")).Stream());
+   m.Add(Index("Slots-4403",c.Tracks.Count));int sounds=0;
    for(int i=0;i<c.Tracks.Count;i++){
     AafTrack t=c.Tracks[i];byte[] id=Stored(t.Umid);ids.Add(id);int number=t.Video?1:++sounds;
     // Each kind has its own count, as in the editor: V1, A1, A2.
-    Slot(m,i+1,(t.Video?"V":"A")+number,number,t.Video?Rate:48000,t.Video?Scale:1,Source("Segment-4803",t.Video?Picture:Sound,t.Length,id,2));
-    content.Add(FileMob("Mobs-1901{"+(i+1).ToString("x")+"}",c,t,id,frames));
+    Slot(m,i,i+1,(t.Video?"V":"A")+number,number,Source("Segment-4803",t.Video?Picture:Sound,frames,id,2));
+    content.Add(FileMob("Mobs-1901{"+(i+1).ToString("x")+"}",c,t,number,id,origin,i+1,frames));
    }
+   ids.Add(origin);content.Add(ImportMob("Mobs-1901{"+(c.Tracks.Count+1).ToString("x")+"}",c,origin,frames));
    MemoryStream x=new MemoryStream();BinaryWriter w=new BinaryWriter(x);w.Write(ids.Count);w.Write(ids.Count);w.Write(-1);w.Write((ushort)0x4401);w.Write((byte)32);
    for(int i=0;i<ids.Count;i++){w.Write(i);w.Write(1);w.Write(ids[i]);}w.Flush();content.Add(new Entry{Name="Mobs-1901 index",Data=x.ToArray()});
    return Compound(root);
