@@ -58,8 +58,7 @@ jobs:
           Copy-Item FFmpeg-LICENSE.txt bin\Release\
           Copy-Item config.example.xml bin\Release\
           Copy-Item README.md bin\Release\
-          Copy-Item pyaaf2-LICENSE.txt bin\Release\
-          Compress-Archive -Path bin\Release\MMCentral.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml,bin\Release\FFmpeg-LICENSE.txt,bin\Release\pyaaf2-LICENSE.txt -DestinationPath MMCentral.zip
+          Compress-Archive -Path bin\Release\MMCentral.exe,bin\Release\config.example.xml,bin\Release\README.md,bin\Release\xdcam.xml,bin\Release\FFmpeg-LICENSE.txt -DestinationPath MMCentral.zip
       - name: Render, join and preview with portable FFmpeg 4.4.1
         shell: pwsh
         run: |

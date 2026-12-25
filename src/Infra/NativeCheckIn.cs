@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Xml;
 using MmIe.Core.Ingest;
 using MmIe.Core.Interplay;
@@ -20,7 +21,7 @@ namespace AirSpeed {
  // station format, one MXF OP-Atom for each track, AAF, copy to the ISIS and CheckInAAF.
  // Everything that can fail is done on this computer before the first byte goes to the ISIS. The source is only read.
  public sealed class NativeCheckIn {
-  public const int MaxSounds=16;
+  public const int MaxSounds=16;internal static int IndexerDelay=15;
   readonly FfmpegRenderer renderer;readonly OutputProfile profile;readonly TransferControl token;readonly Action<string> stage;readonly IsisTransfer transfer;
   public NativeCheckIn(FfmpegRenderer renderer,OutputProfile profile,TransferControl token,Action<string> stage){
    this.renderer=renderer;this.profile=profile;this.token=token;this.stage=stage??delegate{};transfer=new IsisTransfer(token,this.stage);renderer.Stage=this.stage;renderer.Patient=true;
@@ -112,7 +113,7 @@ namespace AirSpeed {
   }
   // Reads each MXF back and writes the AAF of the clip beside the records. An AAF made before stays where it is.
   void Describe(IsisRecord r,List<string> media,long first,bool drop,long frames){
-   AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop,Origin=Locator(r.SourceUri)};
+   AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};
    for(int i=0;i<media.Count;i++){
     token.Check();byte[] id=FilePackage(media[i]);long length=Verify(media[i],i==0,id,frames,JoinPlanner.SamplesAt(frames));
     clip.Tracks.Add(new AafTrack{Video=i==0,Umid=id,Length=length,Locator=Locator(Path.Combine(r.Target,Path.GetFileName(media[i])))});
@@ -170,6 +171,8 @@ namespace AirSpeed {
    try{Prepare(r,folder);token.Check();Range(86,98,delegate{transfer.Copy(r);});}
    finally{try{Directory.Delete(folder,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
    // The media is on the ISIS: from here on cancelling would only leave it without an owner.
+   // Avid considers normal a delay of ten seconds until the indexer is told about a new file. The clip comes after the media.
+   stage("Dando tempo ao Media Indexer");Thread.Sleep(IndexerDelay*1000);
    Register(r,client,seconds);
   }
   public static bool CanRepeat(IsisRecord r){return r.Native&&r.AafHash!=""&&(r.Stage==IsisTransfer.Refused||r.Stage==IsisTransfer.NotSent||r.Stage=="Mídia no destino")&&File.Exists(r.Aaf);}

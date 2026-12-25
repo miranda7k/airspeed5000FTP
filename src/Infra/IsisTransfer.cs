@@ -24,8 +24,8 @@ namespace AirSpeed {
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
  // Experimental: made from the public Avid documentation and never run on a real pair of systems.
  // Rules: every source file must be online; nothing is replaced, and a file that is already there is accepted only when
- // its content is the same, so a refused check-in can be tried again; files get their final name only after all were read back
- // and compared; nothing is deleted or repeated after the check-in starts.
+ // its content is the same, so a refused check-in can be tried again; files are written in MXF\Creating, which the Avid indexer
+ // ignores, and move to the final folder only after all were read back and compared; nothing is deleted or repeated after the check-in starts.
  public sealed class IsisTransfer {
   public const string MediaFolder="Avid MediaFiles";
   readonly TransferControl token;readonly Action<string> stage;
@@ -48,6 +48,9 @@ namespace AirSpeed {
    return m.Success?new string[]{m.Groups[1].Value,m.Groups[2].Success?m.Groups[2].Value:folder}:new string[]{root,folder};
   }
   // \\isis\workspace\Avid MediaFiles\MXF\folder. The workspace must exist; Avid's own folders are refused.
+  public const string CreatingFolder="Creating";
+  // Beside the final folder, in the same workspace, so the move is only a change of name.
+  static string Staging(string target){return Path.Combine(Path.GetDirectoryName(target),CreatingFolder);}
   public static string Target(string root,string folder){
    root=(root??"").Trim();folder=(folder??"").Trim();
    if(root==""||!Path.IsPathRooted(root)||!Directory.Exists(root))throw new DirectoryNotFoundException("O workspace de destino não existe ou não está acessível: "+root);
@@ -57,6 +60,7 @@ namespace AirSpeed {
    if(!Regex.IsMatch(folder,@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,39}\z")||folder.EndsWith(".")||Regex.IsMatch(folder,"^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])([.]|$)",RegexOptions.IgnoreCase))throw new ArgumentException("Pasta de mídia: até 40 letras sem acento, números, ponto, _ ou -.");
    // Media Composer and the ingest devices write in numbered folders and in folders named after the machine.
    if(Regex.IsMatch(folder,@"\A[0-9]+\z"))throw new ArgumentException("Pastas só com números são usadas pelo Media Composer. Escolha outro nome.");
+   if(Regex.IsMatch(folder,@"\A(creating|temp)\z",RegexOptions.IgnoreCase))throw new ArgumentException("O Media Indexer ignora a pasta "+folder+". Escolha outro nome.");
    return Path.Combine(Path.Combine(Path.Combine(root,MediaFolder),"MXF"),folder);
   }
   // Every file of the material. A sequence brings the files of all its clips.
@@ -87,11 +91,12 @@ namespace AirSpeed {
    foreach(IsisFile f in files){FileInfo old=new FileInfo(Path.Combine(target,f.Name));if(old.Exists&&old.Length!=f.Bytes)throw new IOException("Já existe no destino um arquivo diferente com o nome "+f.Name+". Nada foi substituído.");f.State=old.Exists?There:"Aguardando";if(!old.Exists)need+=f.Bytes;}
    string root=target;while(!Directory.Exists(root))root=Path.GetDirectoryName(root);
    for(DirectoryInfo d=new DirectoryInfo(root);d!=null;d=d.Parent)if((d.Attributes&FileAttributes.ReparsePoint)!=0&&d.Parent!=null)throw new InvalidOperationException("O destino passa por um atalho de pasta ("+d.FullName+"). Informe o caminho direto.");
+   string staging=Staging(target);if(Directory.Exists(staging)&&(File.GetAttributes(staging)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("A pasta "+staging+" é um atalho. Informe outro workspace.");
+   foreach(IsisFile f in files)if(File.Exists(Path.Combine(staging,f.Name)))throw new IOException("Há uma cópia interrompida ou em andamento em "+staging+" ("+f.Name+"). Confira se nenhum outro computador está transferindo este material e apague esse arquivo.");
    long free=Volumes.Free(root);
    if(free>=0&&free<need+(1L<<30))throw new IOException("Espaço insuficiente no destino: precisa de "+Gb(need)+" e há "+Gb(free)+".");
    if(free<0)warnings.Add("O espaço livre do destino não pôde ser lido.");
    if(Directory.Exists(target)){
-    foreach(IsisFile f in files)if(File.Exists(Path.Combine(target,f.Name+".part")))throw new IOException("Há uma cópia interrompida ou em andamento no destino ("+f.Name+".part). Confira se nenhum outro computador está transferindo este material e apague esse arquivo.");
     int count=Directory.GetFiles(target,"*.mxf").Length;if(count+files.Count>5000)warnings.Add("A pasta do destino já tem "+count+" arquivos. Pastas muito cheias deixam o sistema Avid lento; use outra pasta.");
    }
    return warnings;
@@ -100,7 +105,7 @@ namespace AirSpeed {
 
   public void Copy(IsisRecord r){
    long total=0,done=0;foreach(IsisFile f in r.Files)total+=f.Bytes*2;
-   Check(r.Files,r.Target);Stage(r,"Copiando");Directory.CreateDirectory(r.Target);
+   Check(r.Files,r.Target);Stage(r,"Copiando");string staging=Staging(r.Target);Directory.CreateDirectory(r.Target);Directory.CreateDirectory(staging);
    List<string> parts=new List<string>();
    try{
     byte[] block=new byte[DiskReader.Block];
@@ -110,7 +115,7 @@ namespace AirSpeed {
     }
     foreach(IsisFile f in r.Files){
      if(f.State==There)continue;
-     stage("Copiando "+f.Name);string part=Path.Combine(r.Target,f.Name+".part");XxHash64 hash=new XxHash64();long size=0;
+     stage("Copiando "+f.Name);string part=Path.Combine(staging,f.Name);XxHash64 hash=new XxHash64();long size=0;
      using(FileStream input=new FileStream(f.Source,FileMode.Open,FileAccess.Read,FileShare.Read,1<<16,FileOptions.SequentialScan))
      using(FileStream output=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None,1<<16)){
       parts.Add(part);int n;while((n=input.Read(block,0,block.Length))>0){token.Check();output.Write(block,0,n);hash.Add(block,0,n);size+=n;done+=n;Report(done,total);}
@@ -122,18 +127,18 @@ namespace AirSpeed {
     Stage(r,"Conferindo");
     foreach(IsisFile f in r.Files){
      if(f.State==There)continue;stage("Conferindo "+f.Name);
-     if(Hash(Path.Combine(r.Target,f.Name+".part"),block,ref done,total)!=f.Hash)throw new IOException(f.Name+": o arquivo gravado é diferente da origem.");
+     if(Hash(Path.Combine(staging,f.Name),block,ref done,total)!=f.Hash)throw new IOException(f.Name+": o arquivo gravado é diferente da origem.");
      f.State="Conferido";
     }
     token.Check();
    }catch{
-    // Only what this copy created under a temporary name is removed.
+    // Only what this copy created in the temporary folder is removed.
     foreach(string part in parts)try{File.Delete(part);}catch(IOException){}catch(UnauthorizedAccessException){}
     throw;
    }
    Stage(r,"Publicando");
    // From here on files are visible to the Avid indexer: whatever happens, they stay.
-   foreach(IsisFile f in r.Files){if(f.State==There)continue;File.Move(Path.Combine(r.Target,f.Name+".part"),Path.Combine(r.Target,f.Name));f.State="No destino";}
+   foreach(IsisFile f in r.Files){if(f.State==There)continue;File.Move(Path.Combine(staging,f.Name),Path.Combine(r.Target,f.Name));f.State="No destino";}
    Stage(r,"Mídia no destino");
   }
   string Hash(string path,byte[] block,ref long done,long total){XxHash64 hash=new XxHash64();using(DiskReader reader=new DiskReader(path)){int n;while((n=reader.Read(block))>0){token.Check();hash.Add(block,0,n);done+=n;Report(done,total);}}return hash.Hex;}

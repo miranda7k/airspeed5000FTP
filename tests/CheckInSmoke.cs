@@ -13,6 +13,7 @@ class CheckInSmoke {
  static object Call(object o,string n,params object[] a){return o.GetType().GetMethod(n,BindingFlags.NonPublic|BindingFlags.Instance).Invoke(o,a);}
  static void Shot(Form form,string file){form.Refresh();using(Bitmap b=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)){using(Graphics g=Graphics.FromImage(b))g.CopyFromScreen(form.PointToScreen(Point.Empty),Point.Empty,b.Size);b.Save(file);}}
  public static void Run(string tool,string clip,string output){
+  NativeCheckIn.IndexerDelay=0;
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Directory.CreateDirectory(output);
   string root=Path.Combine(Path.GetTempPath(),"checkin-ui-"+Guid.NewGuid().ToString("N")),card=Path.Combine(root,"CARTAO_A"),clips=Path.Combine(card,"PRIVATE","M4ROOT","CLIP"),isis=Path.Combine(root,"ISIS"),copy=Path.Combine(root,"COPIA");
   Directory.CreateDirectory(clips);Directory.CreateDirectory(isis);Directory.CreateDirectory(copy);for(int i=1;i<4;i++)File.Copy(clip,Path.Combine(clips,"C000"+i+".MP4"));

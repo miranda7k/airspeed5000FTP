@@ -46,12 +46,14 @@ namespace MmIe.Core.Ingest
             if(!string.Equals(Path.GetExtension(caminho),".aaf",StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("Selecione um AAF binário ou MXF acompanhado do AAF correspondente.");
             return Path.GetFullPath(caminho);
         }
+        static int Medida(byte b){return b>=0x80?b&0x0f:0;}
+        static bool Igual(byte[] h,int em,string hex){return em+hex.Length/2<=h.Length&&BitConverter.ToString(h,em,hex.Length/2).Replace("-","")==hex;}
         public static void ValidarAssinatura(Stream stream)
         {
-            byte[] sig={0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1};
             if(stream.Length<512)throw new InvalidOperationException("AAF vazio ou incompleto.");
-            for(int i=0;i<sig.Length;i++)if(stream.ReadByte()!=sig[i])throw new InvalidOperationException("O arquivo não tem assinatura binária AAF/Compound File. XML e MXF não são AAF.");
-            stream.Position=0;
+            byte[] h=new byte[105];int n=0,r;while(n<h.Length&&(r=stream.Read(h,n,h.Length-n))>0)n+=r;stream.Position=0;
+            // As duas formas de AAF: arquivo composto da Microsoft e KLV. A segunda começa como um MXF; o que a separa é o rótulo do padrão operacional.
+            if(!Igual(h,0,"D0CF11E0A1B11AE1")&&!(Igual(h,0,"060E2B34020501010D010201")&&Igual(h,17+Medida(h[16])+64,"060E2B34040101030E040201")))throw new InvalidOperationException("O arquivo não tem assinatura binária de AAF. XML e MXF não são AAF.");
         }
         public static string Hash(Stream stream)
         { stream.Position=0; using(var h=SHA256.Create()){string result=BitConverter.ToString(h.ComputeHash(stream)).Replace("-","");stream.Position=0;return result;} }
