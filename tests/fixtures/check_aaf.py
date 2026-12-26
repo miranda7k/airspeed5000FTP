@@ -149,6 +149,7 @@ def one(path, folder):
     check(kind(clock[0x3c0a]) == 0x14 and n(clock[0x1502]) == 30, 'timecode')
     tags = {text(get(x)[0x5001]): get(x) for x in a.many(master[0xfffc])}
     length = get(a.many(tags['_EXPORT'][0xfff8])[0])[0x5003][17:].decode('utf-16-le').rstrip('\0')
+    check(len(length) == 11 and length[2] in ':;', 'duracao escrita: ' + length)
     print('ok %s | %s | inicio %d%s | %s quadros (%s) | %d trilhas' % (os.path.basename(path), text(master[0x4402]), n(clock[0x1501]), ' DF' if clock[0x1503] == b'\1' else '', tracks[0], length, len(tracks)))
 
 

@@ -108,7 +108,7 @@ namespace AirSpeed {
   static Item Tag(string name,int value){return new Item(0x3f).Raw(0x5003,Join(NumberType,BitConverter.GetBytes(value))).Text(0x5001,name);}
   internal static Item[] Attributes(AafClip c,long frames,bool media){
    const string list="__AttributeList";DateTime t=c.When;string mark=c.Drop?";":":";
-   string[] p=MmIe.Core.Tempo.Timecode.DeQuadros(frames,new MmIe.Core.Tempo.TaxaDeQuadros(Rate,Scale,30),c.Drop).ToString().Split(':',';');string length=Int32.Parse(p[0])+mark+p[1]+mark+p[2]+mark+p[3];
+   string[] p=MmIe.Core.Tempo.Timecode.DeQuadros(frames,new MmIe.Core.Tempo.TaxaDeQuadros(Rate,Scale,30),c.Drop).ToString().Split(':',';');string length=p[0]+mark+p[1]+mark+p[2]+mark+p[3];
    List<Item> all=new List<Item>();if(!media)all.Add(Tag("_EXPORT",list,Tag("Duration",length)));
    all.Add(Tag("_OMM_BUNDLE",list,Tag("_AUXILIARY_FILE_MOB_IDS","")));all.Add(Tag("_AAF_CREATE_DATE",list,Tag("_DATE_DAY",t.Day),Tag("_DATE_MONTH",t.Month),Tag("_DATE_YEAR",t.Year),Tag("_TIME_FRACTION",0),Tag("_TIME_HOUR",t.Hour),Tag("_TIME_MINUTE",t.Minute),Tag("_TIME_SECOND",t.Second)));return all.ToArray();
   }

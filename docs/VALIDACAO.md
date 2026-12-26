@@ -231,6 +231,7 @@ A mídia continuou offline na v0.11.0. O fluxo do sistema comercial foi conferid
 - **Oito áudios em todo clipe.** As trilhas que o vídeo não tem vão em silêncio, com a mesma duração, conferidas amostra por amostra.
 - **Headframe.** Depois do check-in confirmado, `SetHeadframe` envia um quadro em JPEG de 400 × 300, com faixas pretas para não deformar o 16:9. Se o Interplay recusar, o clipe continua registrado e o motivo aparece na lista.
 - **O que o Media Indexer lê.** Quando algo não está online, a linha mostra o status de cada trilha e se o workspace está entre os que o Media Indexer lê (`GetIndexedWorkspaces`, só leitura).
+- **AAF comparado.** O operador enviou o AAF que o ingest comercial faz do mesmo clipe. Campo a campo, o nosso é igual; mudam só identificadores, datas, nomes, endereços e o programa que gravou. A única diferença achada, a duração escrita com um dígito de hora em vez de dois, foi corrigida. Esses AAF têm timecode inicial zero, então importação com timecode alto ainda depende do teste real.
 - As chamadas novas seguem os esquemas publicados do Interplay Web Services. Os testes usam um servidor simulado.
 
 Não validado: mídia online no Interplay real, resposta real de `SetHeadframe` e `GetIndexedWorkspaces`, abertura no Media Composer e Windows 7.
