@@ -11,17 +11,20 @@ using MmIe.Core.Interplay;
 using MmIe.Core.Modelo;
 
 namespace AirSpeed {
- // Check-ins of this session, and the ones that an earlier session left open: one row for each clip, one conversion at a time.
+ // Check-ins of this session, and the ones that an earlier session left open: one row for each clip, some of them at the same time.
  class CheckInPanel:UserControl {
   internal sealed class Job {
    public readonly RowEntry Row=new RowEntry();public TransferControl Token=new TransferControl();public IsisRecord Record;public InterplayClient Client;
-   public Action<Job> Work;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;public Exception Error;
+   public Action<Job> Work;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;public volatile bool Light,Checking;public long Clock;public string Took="";public volatile Bitmap Early;public bool Final;public Exception Error;
   }
-  public InterplayHub Hub;InterplayView Interplay {get{return Hub==null?null:Hub.Current;}}public event Action Added,PresetsChanged;public IngestSettings Settings=new IngestSettings();
+  public InterplayHub Hub;InterplayView Interplay {get{return Hub==null?null:Hub.Current;}}public event Action Added,PresetsChanged;public event Action<int> Working;public IngestSettings Settings=new IngestSettings();
   internal Func<string,bool> Confirm=delegate(string t){return Theme.Message(t,"Check-in no Interplay",MessageBoxButtons.YesNo)==DialogResult.Yes;};
   internal int OnlineSeconds=300;
-  readonly RowList rows=new RowList{Dock=DockStyle.Fill,Empty="Nenhum check-in nesta sessão.\nSelecione clipes de um cartão ou escolha vídeos deste computador."};
-  readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};readonly FlatButton verify,repeat;
+  readonly RowList rows=new RowList{Dock=DockStyle.Fill,RowHeight=85,Pictures=true,Empty="Nenhum check-in nesta sessão.\nSelecione clipes de um cartão ou escolha vídeos deste computador."};
+  readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};readonly FlatButton verify,repeat;readonly ComboBox together=new FlatCombo{Width=52,Margin=new Padding(6,5,12,0)};bool filling;
+  // Waiting for the ISIS costs nothing: those clips do not hold a place, up to this number.
+  const int Waits=16;
+  static CheckInPanel(){int a,b;ThreadPool.GetMinThreads(out a,out b);ThreadPool.SetMinThreads(Math.Max(a,32),b);if(System.Net.ServicePointManager.DefaultConnectionLimit<8)System.Net.ServicePointManager.DefaultConnectionLimit=8;}
   // Connections made in the check-in window itself, besides the ones of the Interplay tab.
   readonly List<InterplaySession> own=new List<InterplaySession>();
   List<InterplaySession> Sessions(){List<InterplaySession> all=Hub.Sessions;foreach(InterplaySession s in own)if(!all.Exists(delegate(InterplaySession o){return o.Server.Name==s.Server.Name;}))all.Add(s);return all;}
@@ -29,6 +32,11 @@ namespace AirSpeed {
    TableLayoutPanel t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=new Padding(0)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Percent,100));t.RowStyles.Add(new RowStyle(SizeType.Absolute,42));Controls.Add(t);
    rows.Margin=new Padding(0,6,0,0);t.Controls.Add(rows,0,0);FlowLayoutPanel bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=new Padding(0),Padding=new Padding(0,4,0,0)};t.Controls.Add(bar,0,1);
    Ui.Button(bar,"Escolher vídeos…",Choose,Tone.Success,Glyph.Plus);verify=Ui.Button(bar,"Verificar resultado",Verify,Tone.Info,Glyph.Check);repeat=Ui.Button(bar,"Repetir envio",Repeat,Tone.Warning,Glyph.Refresh);
+   bar.Controls.Add(new Label{Text="Ao mesmo tempo",AutoSize=true,ForeColor=Theme.Muted,BackColor=Color.Transparent,Margin=new Padding(14,9,0,0)});bar.Controls.Add(together);for(int i=1;i<=IngestSettings.MostTogether;i++)together.Items.Add(i.ToString());
+   // In a small window the bar goes on in a second line.
+   t.SizeChanged+=delegate{bool narrow=t.Width<655;bar.WrapContents=narrow;t.RowStyles[1].Height=narrow?80:42;};
+   Ui.Tips.SetToolTip(together,"Quantos clipes são convertidos e copiados juntos. O processador é dividido entre eles.");
+   together.SelectedIndexChanged+=delegate{if(filling||Settings.Together==together.SelectedIndex+1)return;Settings.Together=together.SelectedIndex+1;IngestStore.Save(Settings);Next();};
    Ui.Tips.SetToolTip(verify,"Só consulta o Interplay. Não envia nada de novo.");Ui.Tips.SetToolTip(repeat,"Envia de novo o mesmo clipe, só quando o Interplay recusou ou a conexão não abriu. A mídia já copiada é aproveitada.");
    rows.SelectionChanged+=Buttons;rows.DoubleClick+=delegate{if(rows.Selected!=null)Details((Job)rows.Selected.Tag);};rows.Removed+=Remove;
    rows.AllowDrop=true;rows.DragEnter+=delegate(object s,DragEventArgs e){e.Effect=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None;};
@@ -61,18 +69,18 @@ namespace AirSpeed {
    string tool=Interplay.Decoder();if(tool==null)throw new FileNotFoundException("FFmpeg não encontrado.");OutputProfile profile=PublishFiles.DefaultProfile();NativeCheckIn.Suitable(profile);
    List<IsisRecord> records=new List<IsisRecord>();foreach(CheckInClip c in clips){IsisRecord r=NativeCheckIn.Record(c,target,session.Server.Name,bin);r.SourceBytes=c.Bytes;records.Add(r);}
    foreach(IsisRecord each in records){
-    Job j=new Job{Record=each,Client=session.Client};j.Row.Tag=j;j.Row.Title=each.Name;j.Row.Sub=session.Server.Name+" • "+(each.Mos==""?"":"MOS "+each.Mos+" • ")+Path.GetFileName(each.SourceUri)+" • para "+Short(bin,session.Client);
-    j.Work=delegate(Job x){Engine(x,tool,profile).Run(x.Record,x.Client,OnlineSeconds);};rows.Rows.Add(j.Row);
+    Job j=new Job{Record=each,Client=session.Client};j.Row.Steps=Steps;j.Row.Tag=j;j.Row.Title=each.Name;j.Row.Sub=session.Server.Name+" • "+(each.Mos==""?"":"MOS "+each.Mos+" • ")+Path.GetFileName(each.SourceUri)+" • para "+Short(bin,session.Client);
+    j.Work=delegate(Job x){Glance(x,tool);Engine(x,tool,profile).Run(x.Record,x.Client,OnlineSeconds);};rows.Rows.Add(j.Row);
    }
    rows.Sync();if(Added!=null)Added();Next();Tick();
   }
-  static NativeCheckIn Engine(Job j,string tool,OutputProfile p){return new NativeCheckIn(new FfmpegRenderer(tool),p,j.Token,delegate(string s){j.Note=s;});}
+  static NativeCheckIn Engine(Job j,string tool,OutputProfile p){return new NativeCheckIn(new FfmpegRenderer(tool),p,j.Token,delegate(string s){j.Note=s;}){Copied=delegate{j.Light=true;}};}
   internal static string Short(string uri,InterplayClient c){string root=c.UriRaiz.TrimEnd('/')+"/";return Uri.UnescapeDataString(uri.StartsWith(root,StringComparison.OrdinalIgnoreCase)?uri.Substring(root.Length):uri).TrimEnd('/');}
   // What an earlier session left open comes back to the list, so a refused clip can be sent again without converting and copying it twice.
   public void Restore(){
    foreach(IsisRecord r in Records()){
     if(r.Hidden||r.Stage=="Online no destino"||r.Started<DateTime.UtcNow.AddDays(-30)||!NativeCheckIn.CanRepeat(r)&&!NativeCheckIn.CanVerify(r))continue;
-    Job j=new Job{Record=r,Ended=true};j.Row.Tag=j;j.Row.Title=r.Name;j.Row.Sub=r.TargetServer+" • "+(r.Mos==""?"":"MOS "+r.Mos+" • ")+Path.GetFileName(r.SourceUri)+" • "+r.Started.ToLocalTime().ToString("dd/MM HH:mm");Show(j);rows.Rows.Add(j.Row);
+    Job j=new Job{Record=r,Ended=true};j.Row.Steps=Steps;j.Row.Tag=j;j.Row.Title=r.Name;j.Row.Sub=r.TargetServer+" • "+(r.Mos==""?"":"MOS "+r.Mos+" • ")+Path.GetFileName(r.SourceUri)+" • "+r.Started.ToLocalTime().ToString("dd/MM HH:mm");Show(j);rows.Rows.Add(j.Row);
    }
    rows.Sync();Buttons();
   }
@@ -80,9 +88,9 @@ namespace AirSpeed {
   void Again(Job j,Action<Job> work){
    InterplaySession open=Sessions().Find(delegate(InterplaySession s){return s.Server.Name==j.Record.TargetServer&&j.Record.Bin.StartsWith("interplay://"+s.Client.Workgroup+"/",StringComparison.OrdinalIgnoreCase);});if(open!=null)j.Client=open.Client;
    if(j.Client==null)throw new InvalidOperationException("Conecte em "+j.Record.TargetServer+" na aba Interplay e tente de novo.");
-   j.Token=new TransferControl();j.Error=null;j.Note="Na fila";j.Now=0;j.Ended=false;j.Work=work;j.Row.Percent=0;Next();Tick();Buttons();
+   j.Token=new TransferControl();j.Error=null;j.Note="Na fila";j.Now=0;j.Ended=false;j.Light=true;j.Checking=false;j.Row.Mark=RowMark.None;j.Row.Step=3;j.Work=work;j.Row.Percent=0;Next();Tick();Buttons();
   }
-  void Verify(){Job j=Selected;if(j==null)return;OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Guarded(delegate{Again(j,delegate(Job x){Engine(x,tool,p).Check(x.Record,x.Client,Math.Min(15,OnlineSeconds));});});}
+  void Verify(){Job j=Selected;if(j==null)return;OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Guarded(delegate{Again(j,delegate(Job x){x.Checking=true;Engine(x,tool,p).Check(x.Record,x.Client,Math.Min(15,OnlineSeconds));});});}
   void Repeat(){
    Job j=Selected;if(j==null||!NativeCheckIn.CanRepeat(j.Record))return;
    // Another window of the program may have sent it in the meantime: the saved record decides.
@@ -91,28 +99,57 @@ namespace AirSpeed {
    OutputProfile p=PublishFiles.DefaultProfile();string tool=Interplay.Decoder();Guarded(delegate{Again(j,delegate(Job x){Engine(x,tool,p).Register(x.Record,x.Client,OnlineSeconds);});});
   }
   void Next(){
-   foreach(RowEntry r in rows.Rows)if(((Job)r.Tag).Running)return;
+   int heavy=0,light=0;foreach(RowEntry r in rows.Rows){Job j=(Job)r.Tag;if(!j.Running)continue;if(j.Light)light++;else heavy++;}
    foreach(RowEntry r in rows.Rows){
-    Job j=(Job)r.Tag;if(j.Ended)continue;j.Running=true;j.Note="Preparando";j.Token.Progress=delegate(long d,long t){Interlocked.Exchange(ref j.All,Math.Max(1,t));Interlocked.Exchange(ref j.Now,d);};
-    BackgroundWorker w=new BackgroundWorker();w.DoWork+=delegate{j.Token.Check();j.Work(j);};
-    w.RunWorkerCompleted+=delegate(object s,RunWorkerCompletedEventArgs e){w.Dispose();j.Running=false;j.Ended=true;j.Error=e.Error;if(IsDisposed)return;Show(j);Log.Write("Check-in • "+j.Row.Title+": "+j.Row.Badge+" • "+j.Row.Note);rows.Sync();Buttons();Next();};
-    w.RunWorkerAsync();return;
+    Job j=(Job)r.Tag;if(j.Ended||j.Running||light>=Waits||!j.Light&&heavy>=Math.Max(1,Settings.Together))continue;if(j.Light)light++;else heavy++;Begin(j);
    }
   }
-  static void Paint2(RowEntry r,string badge,Color color,Color ink,string note){r.Percent=-1;r.Badge=badge;r.BadgeColor=color;r.NoteColor=ink;r.Note=note;}
+  void Begin(Job j){
+    j.Running=true;j.Clock=DateTime.UtcNow.Ticks;j.Took="";j.Note="Preparando";j.Token.Progress=delegate(long d,long t){Interlocked.Exchange(ref j.All,Math.Max(1,t));Interlocked.Exchange(ref j.Now,d);};
+    BackgroundWorker w=new BackgroundWorker();w.DoWork+=delegate{j.Token.Check();j.Work(j);};
+    w.RunWorkerCompleted+=delegate(object s,RunWorkerCompletedEventArgs e){w.Dispose();j.Running=false;j.Ended=true;j.Error=e.Error;j.Took=j.Checking?"":" • em "+Span(DateTime.UtcNow.Ticks-j.Clock);if(IsDisposed)return;Show(j);Log.Write("Check-in • "+j.Row.Title+": "+j.Row.Badge+" • "+j.Row.Note);rows.Sync();Buttons();Next();};
+    w.RunWorkerAsync();
+  }
+  static readonly string[] Steps={"Converter","Montar","Copiar","Check-in","Online"};
+  static string Span(long ticks){TimeSpan t=TimeSpan.FromTicks(Math.Max(0,ticks));return t.TotalMinutes<1?Math.Max(1,(int)t.TotalSeconds)+" s":(int)t.TotalMinutes+" min "+t.Seconds.ToString("00")+" s";}
+  // The frame that also goes to the Interplay. It is whole when the AAF exists.
+  static void Photo(Job j){
+   if(j.Row.Picture==null&&j.Early!=null)j.Row.Picture=j.Early;if(j.Final||j.Record.Aaf=="")return;string path=Path.Combine(IsisTransfer.DirectoryPath,j.Record.Id+".jpg");
+   // The bars above and below stay out: only the picture.
+   try{if(!File.Exists(path))return;using(MemoryStream m=new MemoryStream(File.ReadAllBytes(path)))using(Image i=Image.FromStream(m)){Bitmap b=new Bitmap(256,144);using(Graphics g=Graphics.FromImage(b)){g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;g.DrawImage(i,new Rectangle(0,0,256,144),new Rectangle(0,i.Height*38/300,i.Width,i.Height*224/300),GraphicsUnit.Pixel);}j.Row.Picture=b;j.Final=true;}}
+   catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+  }
+  // A frame of the original while it is being converted. Without it the row only stays with the empty place.
+  static void Glance(Job j,string tool){
+   string file=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N")+".png");
+   Thread t=new Thread(delegate(){
+    try{new FfmpegRenderer(tool).Convert(JoinPlanner.Glance(j.Record.SourceUri,0.5,file),1,j.Token,delegate{});using(MemoryStream m=new MemoryStream(File.ReadAllBytes(file)))using(Image i=Image.FromStream(m))j.Early=new Bitmap(i);}
+    catch(Exception){}finally{try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}}
+   }){IsBackground=true,Name="glance"};t.Start();
+  }
+  static void Paint2(RowEntry r,string badge,Color color,Color ink,string note){r.Percent=-1;r.Waits=false;r.Badge=badge;r.BadgeColor=color;r.NoteColor=ink;r.Note=note;}
   void Show(Job j){
-   IsisRecord r=j.Record;string detail=(r.Detail==""?"":" • "+r.Detail)+(r.Sound==""?"":" • "+r.Sound)+(r.Headframe==""?"":" • "+r.Headframe);Exception e=j.Error;
-   if(r.Stage=="Online no destino")Paint2(j.Row,"Online",Theme.Go,Theme.GoText,"No Interplay"+detail);
-   else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,NativeCheckIn.Old(r)?"Mídia feita por uma versão anterior do MM Central. Se continuar offline, faça um novo check-in do vídeo.":"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
-   else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in")Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");
-   else if(e is OperationCanceledException)Paint2(j.Row,"Cancelado",Theme.Muted,Theme.Muted,"Nada foi gravado na ISIS.");
-   else Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e is InterplayException&&r.Detail!=""?r.Detail:e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);
+   Photo(j);IsisRecord r=j.Record;string detail=(r.Detail==""?"":" • "+r.Detail)+(r.Sound==""?"":" • "+r.Sound)+(r.Headframe==""?"":" • "+r.Headframe);Exception e=j.Error;
+   if(r.Stage=="Online no destino"){Paint2(j.Row,"Online",Theme.Go,Theme.GoText,"No Interplay"+detail+j.Took);j.Row.Mark=RowMark.Done;j.Row.Step=Steps.Length;}
+   else if(r.RemoteUri!=""){j.Row.Mark=RowMark.Warning;j.Row.Step=4;Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,NativeCheckIn.Old(r)?"Mídia feita por uma versão anterior do MM Central. Se continuar offline, faça um novo check-in do vídeo.":"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");}
+   else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in"){j.Row.Mark=RowMark.Warning;j.Row.Step=3;Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");}
+   else if(e is OperationCanceledException){Paint2(j.Row,"Cancelado",Theme.Muted,Theme.Muted,"Nada foi gravado na ISIS.");j.Row.Mark=RowMark.None;j.Row.Steps=null;}
+   else{j.Row.Mark=RowMark.Failed;if(r.Stage==IsisTransfer.Refused||r.Stage==IsisTransfer.NotSent||r.Stage=="Mídia no destino")j.Row.Step=3;Paint2(j.Row,r.Stage==IsisTransfer.Refused?"Recusado":r.Stage==IsisTransfer.NotSent?"Não enviado":"Falhou",Theme.Danger,Theme.DangerText,e is InterplayException&&r.Detail!=""?r.Detail:e!=null?e.Message:r.Detail!=""?r.Detail:r.Stage);}
   }
   void Details(Job j){
    IsisRecord r=j.Record;string t=r.Name+"\n\n"+(j.Ended?j.Row.Badge+": "+j.Row.Note:j.Note)+"\n\nOriginal: "+r.SourceUri+"\nPasta do Interplay: "+r.Bin+"\nMídia: "+r.Target;
    foreach(IsisFile f in r.Files)t+="\n   "+f.Track+"  "+f.Name+"  "+Ui.Size(f.Bytes);Theme.Message(t,"Check-in no Interplay");
   }
-  void Tick(){bool any=false;foreach(RowEntry r in rows.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;any=true;r.Percent=j.Running?Interlocked.Read(ref j.Now)*100.0/Interlocked.Read(ref j.All):0;r.Badge=j.Running?r.Percent.ToString("0")+"%":"Na fila";r.BadgeColor=Theme.Accent;r.Note=j.Token.Cancelled?"Cancelando":j.Note;r.NoteColor=null;}if(any)rows.Sync();}
+  void Tick(){
+   if(together.SelectedIndex!=Settings.Together-1){filling=true;together.SelectedIndex=Math.Max(0,Math.Min(IngestSettings.MostTogether,Settings.Together)-1);filling=false;}
+   Next();bool any=false;double sum=0;int working=0;
+   foreach(RowEntry r in rows.Rows){
+    Job j=(Job)r.Tag;if(j.Ended)continue;any=true;Photo(j);double p=j.Running?Interlocked.Read(ref j.Now)*100.0/Interlocked.Read(ref j.All):0;r.Percent=p;working++;sum+=j.Light?100:p;
+    if(j.Light)r.Step=j.Checking||j.Note.StartsWith("Aguardando a mídia")?4:3;else{r.Step=p<70?0:p<86?1:2;r.Part=p<70?p/70:p<86?(p-70)/16:Math.Min(1,(p-86)/12);}
+    r.Waits=j.Running&&j.Light;r.Badge=!j.Running?"Na fila":!j.Light?p.ToString("0")+"%":j.Checking?"Conferindo":r.Step==4?"Indexando":"Registrando";r.BadgeColor=Theme.Accent;r.Note=j.Token.Cancelled?"Cancelando":j.Note;r.NoteColor=null;
+   }
+   Taskbar.Report(rows,working==0?-1:sum/100/working);if(Working!=null)Working(working);if(any)rows.Sync();
+  }
   // Clips that already went to the Interplay from this computer, also those without an answer, by name and size of the original.
   internal static Dictionary<string,DateTime> Previous(){
    Dictionary<string,DateTime> found=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);

@@ -19,6 +19,30 @@ namespace AirSpeed {
   internal static void Save(){if(!dirty)return;try{IngestStore.Save("layout.xml",Current);dirty=false;}catch(Exception e){Log.Write("Tamanhos da tela não salvos: "+e.Message);}}
  }
 
+ // The button of the program on the Windows taskbar fills with the work, and calls when all of it ends while another program is in front.
+ // Windows only; anything that fails here is ignored, because the work does not depend on it.
+ static class Taskbar {
+  [ComImport,Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IList3 {
+   [PreserveSig]int HrInit();[PreserveSig]int AddTab(IntPtr w);[PreserveSig]int DeleteTab(IntPtr w);[PreserveSig]int ActivateTab(IntPtr w);[PreserveSig]int SetActiveAlt(IntPtr w);
+   [PreserveSig]int MarkFullscreenWindow(IntPtr w,[MarshalAs(UnmanagedType.Bool)]bool full);[PreserveSig]int SetProgressValue(IntPtr w,ulong done,ulong total);[PreserveSig]int SetProgressState(IntPtr w,int state);
+  }
+  [StructLayout(LayoutKind.Sequential)]struct Flash {public int Size;public IntPtr Window;public int Flags,Count,Timeout;}
+  [DllImport("user32.dll")]static extern bool FlashWindowEx(ref Flash f);
+  static readonly Dictionary<Control,double> work=new Dictionary<Control,double>();static IList3 bar;static bool off=Environment.OSVersion.Platform!=PlatformID.Win32NT;static int last=-1;
+  // part from 0 to 1, or -1 when there is nothing running.
+  public static void Report(Control from,double part){
+   bool had=work.Remove(from);if(part>=0)work[from]=Math.Min(1,part);if(!had&&part<0||off)return;
+   Form form=from.FindForm();if(form==null||!form.IsHandleCreated||!form.ShowInTaskbar)return;
+   double sum=0;foreach(double d in work.Values)sum+=d;int now=work.Count==0?-1:(int)(sum*100/work.Count);if(now==last)return;last=now;
+   try{
+    if(bar==null){bar=(IList3)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("56FDF344-FD6D-11d0-958A-006097C9A090")));bar.HrInit();}
+    if(now<0){bar.SetProgressState(form.Handle,0);if(Form.ActiveForm==null){Flash f=new Flash{Window=form.Handle,Flags=2|12,Count=3};f.Size=Marshal.SizeOf(typeof(Flash));FlashWindowEx(ref f);}}
+    else{bar.SetProgressState(form.Handle,2);bar.SetProgressValue(form.Handle,(ulong)Math.Max(1,now),100);}
+   }catch(Exception e){off=true;Log.Write("Barra de tarefas: "+e.Message);}
+  }
+ }
+
  // Line between two panels of a TableLayoutPanel. Dragging changes the fixed column or row beside it; a double click restores it.
  // The size asked for is kept, and the panel shrinks by itself while the window is too small for it.
  class Grip:Control {

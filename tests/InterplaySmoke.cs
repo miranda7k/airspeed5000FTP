@@ -50,7 +50,7 @@ class InterplaySmoke {
     case 131:if(!((Label)Field(view,"place")).Text.EndsWith("materiais")||((Label)Field(view,"place")).Text.StartsWith("Busca"))return;check(list.Items.Count==8,"volta da busca para a pasta");stage=132;break;
     case 132:{Pick(list,"VT MATERIA 01");List<MmIe.Core.Modelo.Asset> chosen=new List<MmIe.Core.Modelo.Asset>();chosen.Add((MmIe.Core.Modelo.Asset)list.SelectedItems[0].Tag);
      view.TransferTo(chosen,isis,"MMCENTRAL",null,"");check(asked.Count==1&&asked[0].Contains("MMCENTRAL"),"transferência pede confirmação");stage=14;break;}
-    case 14:if(view.Busy)return;check(Directory.GetFiles(IsisTransfer.Target(isis,"MMCENTRAL")).Length==5&&tasks.Rows[1].Badge=="Concluída","mídia copiada para a outra ISIS: "+tasks.Rows[1].Note);wait=8;stage++;break;
+    case 14:if(view.Busy)return;check(Directory.GetFiles(IsisTransfer.Target(isis,"MMCENTRAL")).Length==5&&tasks.Rows[1].Badge=="Concluída"&&tasks.Rows[1].Step==3,"mídia copiada para a outra ISIS: "+tasks.Rows[1].Note);wait=8;stage=15;break;
     case 15:{Shot(form,Path.Combine(output,"4-transferida.png"));IsisDialog d=new IsisDialog(view.Options,1,(InterplaySession)Field(view,"session")){StartPosition=FormStartPosition.Manual,Location=Point.Empty,FormBorderStyle=FormBorderStyle.None,TopMost=true};timer.Stop();d.Show(form);d.Refresh();Application.DoEvents();timer.Start();
      check(!((Control)Field(d,"go")).Enabled,"gravar na outra ISIS começa bloqueado");Shot(d,Path.Combine(output,"5-destino.png"));d.Close();d.Dispose();
      string problem=null;try{Call(view,"SendToEditor");}catch(TargetInvocationException e){problem=e.InnerException.Message;}check(problem!=null&&problem.Contains("AirSpeed"),"sem AirSpeed aberto explica o que falta");

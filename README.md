@@ -36,9 +36,11 @@ Transforma qualquer vídeo em mídia Avid na ISIS e registra um master clip no I
 1. Em **Clipes do cartão**, selecione os clipes (nenhum selecionado = todos) e use **Check-in no Interplay…**. Para vídeos deste computador, inclusive de iPhone, use **Escolher vídeos…** na aba **Check-in no Interplay** ou arraste os arquivos para ela.
 2. Ajuste **Nome** e **MOS** de cada clipe. O MOS é opcional e vai para o campo Video ID.
 3. Conecte, se a aba Interplay ainda não estiver conectada, e escolha a **Pasta** do Interplay, o **Workspace** e a **Pasta de mídia**, criada em `Avid MediaFiles\MXF`, com o nome `MMCentral` se você não mudar. No campo **Workspace** também vale colar o caminho inteiro, como `\\isis\workspace\Avid MediaFiles\MXF\MMCentral`. A janela mostra a pasta exata onde vai gravar. O último destino fica lembrado e aparece na tela.
-4. Marque **Autorizo gravar mídia nesta ISIS** e use **Fazer check-in**. Os clipes entram em fila, um de cada vez.
+4. Marque **Autorizo gravar mídia nesta ISIS** e use **Fazer check-in**. Os clipes entram na fila e quatro andam ao mesmo tempo. Mude em **Ao mesmo tempo**, de 1 a 6; a escolha fica salva. Quem só espera a ISIS não ocupa lugar: o próximo já começa. Os clipes dividem o processador, no máximo dois copiam para a ISIS juntos, e cancelar um não afeta os outros.
 
 O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50 Mb/s 1080i59,94; separa o vídeo e cada canal de áudio (até 16; com menos de 8, completa com trilhas em silêncio) em MXF OP-Atom, com a mesma estrutura das mídias que a ISIS da emissora já deixa online; confere cada arquivo; monta o AAF; copia para a subpasta `Creating` da pasta de mídia, que o Media Indexer ignora, relê e compara; só então move tudo para a pasta de mídia, espera 15 segundos para a indexação e faz o `CheckInAAF` uma única vez, com a imagem do clipe (headframe) logo depois; consulta até a mídia aparecer **Online**. O timecode da câmera é mantido, convertido para 29,97. Material que já está no formato da emissora não é recomprimido. Se o cartão já foi copiado e verificado, a leitura é da cópia. O original nunca é alterado.
+
+Cada linha mostra um quadro do vídeo e as cinco etapas: **Converter**, **Montar**, **Copiar**, **Check-in** e **Online**. A etapa atual enche conforme avança; uma luz que passa indica espera sem prazo conhecido. No fim, a linha diz em quanto tempo o clipe ficou pronto. No Windows, o ícone na barra de tarefas mostra o andamento e pisca quando tudo termina com outro programa na frente.
 
 | Situação | O que significa |
 | --- | --- |
@@ -52,7 +54,7 @@ Cancelar antes da publicação na ISIS remove só os temporários desta cópia. 
 
 ![Janela de check-in no Windows, com dados de teste](docs/CHECKIN-v0.9.0.png)
 
-**A confirmar no sistema real:** o fluxo foi testado com um Interplay simulado, e o AAF com um leitor independente e pela comparação com arquivos que um Interplay real aceita. Falta verificar se o Interplay da emissora aceita o AAF, se o Media Indexer reconhece a pasta e se o clipe abre no Media Composer. Comece com um vídeo curto, em uma pasta de teste.
+**A confirmar no sistema real:** o fluxo foi testado com um Interplay simulado, e o AAF com um leitor independente e pela comparação com arquivos que um Interplay real aceita. No Interplay da emissora, a v0.11.2 deixou os clipes online e reproduzindo. Falta confirmar a abertura no Media Composer e vários check-ins ao mesmo tempo na ISIS real.
 
 ![Aba Ingest v0.7.0 no Windows, com cartão sintético](docs/INGEST-v0.7.0.png)
 
@@ -101,6 +103,7 @@ Copia a mídia original dos materiais escolhidos para `workspace\Avid MediaFiles
 - Gravar vem bloqueado, e a autorização vale só para aquela transferência.
 - Todos os arquivos precisam estar online. Espaço e nomes são conferidos antes; nada é substituído. Se o mesmo arquivo já está no destino, com conteúdo idêntico, ele é aproveitado; se for diferente, a transferência para.
 - Cada arquivo é gravado na subpasta `Creating` do destino, relido e comparado. A mudança para a pasta de mídia só acontece quando todos passaram.
+- A pasta do Interplay de destino é conferida antes da cópia. Depois dela, o programa espera 15 segundos pela indexação e só então registra o material, como no check-in. Enquanto espera a mídia ficar online, a próxima transferência já começa.
 - Cancelar antes disso remove só os temporários desta cópia. Depois que o check-in começa, nada é apagado nem repetido.
 - Cada transferência deixa um registro em `%LOCALAPPDATA%\AirSpeedFTP\isis`.
 

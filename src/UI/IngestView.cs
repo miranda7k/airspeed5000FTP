@@ -89,7 +89,7 @@ namespace AirSpeed {
    pause=Ui.Button(bar,"Pausar",TogglePause,Tone.Warning,Glyph.Pause);
    cancel=Ui.Button(bar,"Cancelar ingest",delegate{if(token!=null&&Confirm("Cancelar a cópia?\nO que já foi copiado fica no destino e pode ser retomado.")){if(engine!=null)engine.Paused=false;if(token!=null)token.Cancelled=true;}},Tone.Danger,Glyph.Stop);
 
-   lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes do cartão"),b=new TabPage("Histórico"),i=new TabPage("Check-in no Interplay");lower.TabPages.Add(a);lower.TabPages.Add(b);lower.TabPages.Add(i);i.Controls.Add(CheckIns);CheckIns.Added+=delegate{lower.SelectedTab=i;};
+   lower=new DarkTabs{Dock=DockStyle.Fill,Margin=new Padding(0)};t.Controls.Add(lower,0,1);TabPage a=new TabPage("Clipes do cartão"),b=new TabPage("Histórico"),i=new TabPage("Check-in no Interplay");lower.TabPages.Add(a);lower.TabPages.Add(b);lower.TabPages.Add(i);i.Controls.Add(CheckIns);CheckIns.Added+=delegate{lower.SelectedTab=i;};CheckIns.Working+=delegate(int n){lower.Rename(i,"Check-in no Interplay"+(n>0?" ("+n+")":""));};
    TableLayoutPanel c=Stack(0,42);a.Controls.Add(c);c.Controls.Add(clips,0,0);clips.Margin=new Padding(0,6,0,0);
    TableLayoutPanel cb=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=new Padding(0),Padding=new Padding(0,4,0,0)};cb.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));cb.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));cb.RowStyles.Add(new RowStyle(SizeType.Percent,100));c.Controls.Add(cb,0,1);
    send=Ui.Button(null,"Check-in no Interplay…",SendClips,Tone.Info,Glyph.Send);cb.Controls.Add(send,0,0);sending.Padding=new Padding(6,0,0,0);cb.Controls.Add(sending,1,0);clips.SelectedIndexChanged+=delegate{ShowSending();};
@@ -266,10 +266,12 @@ namespace AirSpeed {
     if(c.Scan!=null){r.Title=c.Scan.Name;r.Sub=Ui.Size(c.Scan.Bytes)+" • "+c.Scan.Files.Count+" arquivos • "+c.Scan.Clips.Count+" clipes";r.Note=c.Scan.Camera!=""?c.Scan.Camera+" • "+c.Root:c.Root;}
     else{r.Sub=c.Root;r.Note=c.Error??"Lendo a estrutura…";if(c.Error!=null){r.NoteColor=Theme.DangerText;r.Badge="Erro";r.BadgeColor=Theme.Danger;}}
     if(c.Before!=null&&j==null){r.Badge="Já copiado";r.BadgeColor=Theme.Warning;r.Note="Copiado em "+c.Before.When.ToString("dd/MM HH:mm")+(c.Before.Verified?" • verificado":" • sem verificação");r.NoteColor=Theme.WarningText;}
+    if(j==null||c.Waiting||c==currentCard&&worker!=null)r.Mark=RowMark.None;
     if(j==null)continue;
     if(c.Waiting){r.Badge="Na fila";continue;}
     if(c==currentCard&&worker!=null){r.Percent=DoneOf(j)*100.0/Math.Max(1,Units(j));bool verify=j.Phase!=IngestPhase.Copying&&j.Phase!=IngestPhase.Waiting;r.Badge=engine!=null&&engine.Paused?"Pausado":verify?"Verificando":"Copiando";r.BadgeColor=engine!=null&&engine.Paused?Theme.Warning:Theme.Accent;continue;}
     int errors=0;foreach(IngestTarget t in j.Targets)errors+=t.ErrorCount;
+    r.Mark=j.Verified&&j.Ok?RowMark.Done:j.Ok?RowMark.Warning:j.Phase==IngestPhase.Cancelled?RowMark.None:RowMark.Failed;
     r.Badge=j.Ok?(j.Verified?"Verificado":"Só copiado"):j.Phase==IngestPhase.Cancelled?"Cancelado":"Falhou";r.BadgeColor=j.Verified?Theme.Success:j.Ok||j.Phase==IngestPhase.Cancelled?Theme.Warning:Theme.Danger;
     if(j.Ok)r.Note=c.Gone?"Cartão removido • cópia em "+j.Folder:"Cópia em "+j.Folder;else{r.Note=j.Message!=""?j.Message:errors+" erro(s) • veja o relatório no destino";r.NoteColor=j.Phase==IngestPhase.Cancelled?Theme.WarningText:Theme.DangerText;}
    }
@@ -279,7 +281,7 @@ namespace AirSpeed {
     if(current==null||worker==null)continue;IngestTarget t=null;foreach(IngestTarget x in current.Targets)if(x.Root==(string)r.Tag)t=x;if(t==null)continue;
     r.Percent=PercentOf(current,t);r.Badge=t.ErrorCount>0?t.ErrorCount+" erro(s)":t.Phase==IngestPhase.Verifying?"Verificando":"Copiando";r.BadgeColor=t.ErrorCount>0?Theme.Danger:Theme.Accent;
    }
-   cards.Sync();targets.Sync();
+   Taskbar.Report(cards,worker==null||current==null?-1:DoneOf(current)*1.0/Math.Max(1,Units(current)));cards.Sync();targets.Sync();
   }
   void Refresh2(){
    if(start==null)return;ShowRows();

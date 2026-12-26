@@ -118,7 +118,7 @@ namespace AirSpeed {
      stage("Copiando "+f.Name);string part=Path.Combine(staging,f.Name);XxHash64 hash=new XxHash64();long size=0;
      using(FileStream input=new FileStream(f.Source,FileMode.Open,FileAccess.Read,FileShare.Read,1<<16,FileOptions.SequentialScan))
      using(FileStream output=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None,1<<16)){
-      parts.Add(part);int n;while((n=input.Read(block,0,block.Length))>0){token.Check();output.Write(block,0,n);hash.Add(block,0,n);size+=n;done+=n;Report(done,total);}
+      parts.Add(part);long before=done;size=Pipe(input,output,hash,delegate(long n){token.Check();done=before+n;Report(done,total);});
       output.Flush(true);
      }
      if(size!=f.Bytes)throw new IOException(f.Name+" mudou de tamanho durante a cópia. O material ainda está sendo gravado?");
@@ -141,9 +141,37 @@ namespace AirSpeed {
    foreach(IsisFile f in r.Files){if(f.State==There)continue;File.Move(Path.Combine(staging,f.Name),Path.Combine(r.Target,f.Name));f.State="No destino";}
    Stage(r,"Mídia no destino");
   }
+  // Reads the next blocks while the last one is written: over the network neither side waits for the other. Returns the bytes copied.
+  internal static long Pipe(Stream input,Stream output,XxHash64 hash,Action<long> step){
+   const int count=4;object gate=new object();Queue<KeyValuePair<byte[],int>> ready=new Queue<KeyValuePair<byte[],int>>();Queue<byte[]> free=new Queue<byte[]>();for(int i=0;i<count;i++)free.Enqueue(new byte[DiskReader.Block]);
+   bool stop=false,end=false;Exception problem=null;
+   Thread reader=new Thread(delegate(){
+    try{
+     while(true){
+      byte[] b;lock(gate){while(free.Count==0&&!stop)Monitor.Wait(gate);if(stop)return;b=free.Dequeue();}
+      int n=input.Read(b,0,b.Length);if(n>0)hash.Add(b,0,n);
+      lock(gate){if(n<=0)end=true;else ready.Enqueue(new KeyValuePair<byte[],int>(b,n));Monitor.PulseAll(gate);if(n<=0)return;}
+     }
+    }catch(Exception e){lock(gate){problem=e;end=true;Monitor.PulseAll(gate);}}
+   }){IsBackground=true,Name="isis-read"};reader.Start();long total=0;
+   try{
+    while(true){
+     KeyValuePair<byte[],int> b;lock(gate){while(ready.Count==0&&!end)Monitor.Wait(gate);if(problem!=null)break;if(ready.Count==0)break;b=ready.Dequeue();}
+     output.Write(b.Key,0,b.Value);total+=b.Value;step(total);lock(gate){free.Enqueue(b.Key);Monitor.PulseAll(gate);}
+    }
+   }finally{lock(gate){stop=true;Monitor.PulseAll(gate);}reader.Join();}
+   if(problem!=null)throw problem is IOException?new IOException(problem.Message,problem):problem;return total;
+  }
   string Hash(string path,byte[] block,ref long done,long total){XxHash64 hash=new XxHash64();using(DiskReader reader=new DiskReader(path)){int n;while((n=reader.Read(block))>0){token.Check();hash.Add(block,0,n);done+=n;Report(done,total);}}return hash.Hex;}
   void Report(long done,long total){if(token.Progress!=null)token.Progress(done,Math.Max(1,total));}
 
+  // Before the first byte goes: a folder that does not exist there is not found out after the whole copy.
+  public static void Preflight(IsisRecord r,InterplayClient destination){destination.CriarCheckIn().ValidarDestino(r.Bin);destination.ListarPasta(r.Bin);}
+  // The indexer takes some seconds to see new files, and the clip has to come after its media.
+  public void Settle(IsisRecord r){
+   if(r.Files.TrueForAll(delegate(IsisFile f){return f.State==There;}))return;
+   stage("Dando tempo ao Media Indexer");for(int i=0;i<NativeCheckIn.IndexerDelay*10;i++){token.Check();Thread.Sleep(100);}
+  }
   // Reads the current AAF at the source and sends it, unchanged, to a folder of the destination Interplay.
   public void Register(IsisRecord r,InterplayClient source,InterplayClient destination){
    Stage(r,"Lendo AAF da origem");byte[] aaf;
@@ -178,7 +206,7 @@ namespace AirSpeed {
     }catch(InterplayException e){detail=e.Message;}catch(ConexaoException e){detail=e.Message;}
     for(int i=0;i<50&&DateTime.UtcNow<end;i++){token.Check();Thread.Sleep(100);}
    }while(DateTime.UtcNow<end);
-   string indexed=r.Native?Indexed(r.Target,destination):"";r.Detail=detail+(indexed==""?"":" • "+indexed);Stage(r,"Check-in feito, mídia ainda não confirmada");return false;
+   string indexed=Indexed(r.Target,destination);r.Detail=detail+(indexed==""?"":" • "+indexed);Stage(r,"Check-in feito, mídia ainda não confirmada");return false;
   }
   // The Media Indexer is who turns media online. The Interplay says which workspaces it reads.
   static string Indexed(string target,InterplayClient destination){

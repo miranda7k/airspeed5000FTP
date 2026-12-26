@@ -235,3 +235,30 @@ A mídia continuou offline na v0.11.0. O fluxo do sistema comercial foi conferid
 - As chamadas novas seguem os esquemas publicados do Interplay Web Services. Os testes usam um servidor simulado.
 
 Não validado: mídia online no Interplay real, resposta real de `SetHeadframe` e `GetIndexedWorkspaces`, abertura no Media Composer e Windows 7.
+
+
+## v0.12.0 • Vários check-ins ao mesmo tempo
+
+**Confirmado pelo operador no Interplay real com a v0.11.2: clipes online e reproduzindo.** A abertura no Media Composer ainda não foi confirmada.
+
+- Quatro clipes ao mesmo tempo por padrão, de 1 a 6. Depois da cópia, o clipe libera o lugar enquanto espera o indexador e a mídia ficar online.
+- Todas as conversões tiram processos de um só limite: três para cada quatro processadores lógicos, com 600 MB ou 1,2 GB livres para cada um. Cada clipe tem ao menos um processo quando há vaga; o que sobra vai para o mais antigo.
+- No máximo duas cópias para a ISIS juntas. Os envios ao Interplay saem um por vez, e cada `CheckInAAF` continua sendo enviado uma vez só.
+- O espaço em disco é reservado para todos os clipes em andamento; sem espaço, o clipe espera outro terminar.
+- Teste com seis juntos, um cancelado e um defeituoso: os outros quatro terminam, cada um enviado uma vez, sem sobras em `Creating` nem em `%TEMP%`.
+
+- Clipes a partir de 10 segundos também são divididos em trechos convertidos em paralelo; antes, só a partir de 20.
+- A cópia para a ISIS lê o próximo bloco enquanto grava o anterior. Com 20 ms de atraso simulado em cada lado, 25 MB levam cerca de metade do tempo. O ganho na rede real ainda não foi medido.
+- Outra ISIS: pasta do destino conferida antes da cópia, espera pelo indexador antes do check-in, fila livre durante a espera pelo Online e motivo quando a mídia continua offline. Testado de ponta a ponta com Interplay simulado.
+- Linhas com quadro do vídeo, etapas e sinal de conclusão; andamento na barra de tarefas do Windows. Só o que muda é redesenhado.
+
+Medição em máquina Linux de 4 processadores, disco local e Interplay simulado, com 4 clipes de 20 s em 1080p59,94 H.264:
+
+| | v0.11.2, um por vez | v0.12.0, um por vez | v0.12.0, quatro juntos |
+| --- | --- | --- | --- |
+| Sem a espera do indexador | 44,5 s | 32,8 s | 27,3 a 29,2 s |
+| Com 15 s de espera por clipe | cerca de 104 s (calculado) | cerca de 93 s (calculado) | 42,8 s |
+
+Com clipes longos o ganho é menor: um só já usa quase todo o processador.
+
+Não validado: transferência entre duas ISIS reais, vários check-ins juntos na ISIS e no Interplay reais, velocidade no computador da emissora, abertura no Media Composer e Windows 7.

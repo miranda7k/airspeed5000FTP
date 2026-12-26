@@ -190,6 +190,8 @@ DateTime stamp=File.GetLastWriteTimeUtc(Path.Combine(target,"V01.mxf"));IsisReco
     string isis=Path.Combine(root,"ISIS B");Directory.CreateDirectory(isis);IsisRecord r=new IsisRecord{Name=clip.Nome,SourceUri=clip.Uri,Target=IsisTransfer.Target(isis,"MMCENTRAL"),Bin=target.Caminho("Projects/Jornalismo/Brutos")};
     IsisTransfer transfer=new IsisTransfer(new TransferControl(),null);r.Files=IsisTransfer.Files(source,clip,path,new TransferControl());transfer.Copy(r);
     check(r.Files.Count==5&&Directory.GetFiles(r.Target).Length==5&&to.CheckIns==0,"mídia copiada antes do check-in");
+    IsisRecord nowhere=new IsisRecord{Bin="interplay://Outro/Projects"};check(Throws<InvalidOperationException>(delegate{IsisTransfer.Preflight(nowhere,target);},"workgroup"),"pasta de destino errada aparece antes da cópia");IsisTransfer.Preflight(r,target);
+    int delay=NativeCheckIn.IndexerDelay;NativeCheckIn.IndexerDelay=1;DateTime from2=DateTime.UtcNow;transfer.Settle(r);NativeCheckIn.IndexerDelay=delay;check((DateTime.UtcNow-from2).TotalSeconds>=.9,"espera o indexador depois de copiar");
     transfer.Register(r,source,target);check(to.CheckIns==1&&from.CheckIns==0&&to.Into==r.Bin&&Convert.ToBase64String(to.Received)==Convert.ToBase64String(from.Aaf)&&r.Stage=="Check-in feito","AAF da origem registrado no destino sem mudança");
     check(transfer.Online(r,target,5)&&r.Stage=="Online no destino","mídia conferida online");
     to.Drop=true;bool uncertain=false;try{transfer.Register(r,source,target);}catch(ResultadoIncertoException){uncertain=true;}
