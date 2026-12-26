@@ -181,6 +181,28 @@ namespace MmIe.Core.Interplay
                 .ToList();
         }
 
+        /// <summary>Os workspaces que o Media Indexer lê (serviço Transfer, GetIndexedWorkspaces). Só leitura.</summary>
+        public IList<string> WorkspacesIndexados()
+        {
+            XNamespace n = EnvelopeSoap.NsTransfer;
+            var corpo = new XElement(n + "GetIndexedWorkspaces", new XElement(n + "WorkgroupURI", UriWorkgroup));
+            // As credenciais do serviço Transfer são as do esquema do Assets.
+            return Executar("Transfer", EnvelopeSoap.NsAssets, _cred, _transporte, _diag, "GetIndexedWorkspaces", UriWorkgroup, corpo, "Results")
+                .Select(e => e.Value.Trim()).Where(v => v != "").ToList();
+        }
+
+        /// <summary>Troca a imagem do clipe na lista do Interplay (SetHeadframe). Aceita JPEG, GIF, PNG ou BMP.</summary>
+        public void DefinirHeadframe(string uri, byte[] imagem)
+        {
+            var corpo = new XElement(Typ + "SetHeadframe",
+                new XElement(Typ + "InterplayURI", uri),
+                new XElement(Typ + "Headframe", Convert.ToBase64String(imagem)));
+            Stopwatch cron;
+            var resp = Chamar("Assets", EnvelopeSoap.NsAssets, _cred, _transporte, _diag, "SetHeadframe", uri, corpo, out cron);
+            Concluir(_diag, "SetHeadframe", uri, cron, resp, 0);
+            if (resp.Erros.Count > 0) throw ErroDe(resp.Erros[0], uri);
+        }
+
         public IList<Segmento> ObterSegmentos(string uriComposicao)
         {
             var corpo = new XElement(Typ + "GetSegmentsFromComposition",

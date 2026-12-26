@@ -11,6 +11,7 @@ namespace MmIe.Core.Interplay
     {
         public const string NsSoap = "http://schemas.xmlsoap.org/soap/envelope/";
         public const string NsAssets = "http://avid.com/interplay/ws/assets/types";
+        public const string NsTransfer = "http://avid.com/interplay/ws/transfer/types";
         public const string NsInfra = "http://avid.com/interplay/ws/infrastructure/types";
 
         sealed class EscritorUtf8 : StringWriter

@@ -20,7 +20,8 @@ namespace AirSpeed {
  // station format, one MXF OP-Atom for each track, AAF, copy to the ISIS and CheckInAAF.
  // Everything that can fail is done on this computer before the first byte goes to the ISIS. The source is only read.
  public sealed class NativeCheckIn {
-  public const int MaxSounds=16;internal static int IndexerDelay=15;
+  // The station keeps eight sounds in every clip: the ones that the video does not have go as silence.
+  public const int MaxSounds=16,Sounds=8;internal static int IndexerDelay=15;
   readonly FfmpegRenderer renderer;readonly OutputProfile profile;readonly TransferControl token;readonly Action<string> stage;readonly IsisTransfer transfer;
   public NativeCheckIn(FfmpegRenderer renderer,OutputProfile profile,TransferControl token,Action<string> stage){
    this.renderer=renderer;this.profile=profile;this.token=token;this.stage=stage??delegate{};transfer=new IsisTransfer(token,this.stage);renderer.Stage=this.stage;renderer.Patient=true;
@@ -89,11 +90,12 @@ namespace AirSpeed {
    Action<long,long> all=token.Progress;token.Progress=delegate(long d,long t){if(all!=null&&t>0)all(from*1000L+Math.Min(t,Math.Max(0,d))*(to-from)*1000L/t,100000);};
    try{work();}finally{token.Progress=all;}
   }
+  static void Silence(string path,long samples){using(FileStream f=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)){byte[] zero=new byte[1<<16];for(long left=samples*3;left>0;left-=zero.Length)f.Write(zero,0,(int)Math.Min(left,zero.Length));}}
   // Leaves in `folder` one MXF for each track, fills the record and writes the AAF beside the transfer records.
   public void Prepare(IsisRecord r,string folder){
-   stage("Lendo "+Path.GetFileName(r.SourceUri));SourceMedia m=Read(r.SourceUri);List<int> channels=Readable(m);
+   stage("Lendo "+Path.GetFileName(r.SourceUri));SourceMedia m=Read(r.SourceUri);List<int> channels=Readable(m);int total=Math.Max(Sounds,channels.Count);
    long frames=JoinPlanner.FramesOf(m.Duration),samples=JoinPlanner.SamplesAt(frames);if(frames<1)throw new InvalidDataException("O vídeo não tem imagem.");double seconds=JoinPlanner.SecondsAt(frames);
-   long need=(long)(seconds*(profile.Bitrate/8*2.2+channels.Count*300000))+(1L<<29),free=Volumes.Free(Path.GetTempPath());
+   long need=(long)(seconds*(profile.Bitrate/8*2.2+total*300000))+(1L<<29),free=Volumes.Free(Path.GetTempPath());
    if(free>=0&&free<need)throw new IOException("Espaço insuficiente neste computador para converter: precisa de "+Gb(need)+" livres em "+Path.GetTempPath()+" e há "+Gb(free)+".");
    long first;bool drop;Start(m,out first,out drop);string stem=Stem(r.Name,r.Id),picture=Path.Combine(folder,"v.m2v"),made=null;
    List<string> plain=new List<string>();for(int i=1;i<=channels.Count;i++)plain.Add(Path.Combine(folder,"a"+i+".pcm"));
@@ -102,6 +104,7 @@ namespace AirSpeed {
     stage("Separando o vídeo");Range(70,74,delegate{renderer.Convert(JoinPlanner.Plain(made,picture),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});
    }finally{if(made!=null)try{Directory.Delete(Path.GetDirectoryName(made),true);}catch(IOException){}catch(UnauthorizedAccessException){}}
    if(plain.Count>0){stage("Separando "+(plain.Count==1?"1 áudio":plain.Count+" áudios"));Range(74,78,delegate{renderer.Convert(JoinPlanner.Mono(m,channels,samples,plain),seconds,token,delegate(long t){token.Progress(t,(long)(seconds*1000000));});});}
+   for(int i=channels.Count+1;i<=total;i++){token.Check();string quiet=Path.Combine(folder,"a"+i+".pcm");Silence(quiet,samples);plain.Add(quiet);}
    // The identifiers are chosen here: the media and the AAF say the same master clip, files and tape.
    plain.Insert(0,picture);r.Files.Clear();AafClip clip=new AafClip{Name=r.Name,Mob=new Guid(r.Mob),Start=first,Drop=drop};
    for(int i=0;i<plain.Count;i++){
@@ -114,9 +117,13 @@ namespace AirSpeed {
     // The plain copy is not needed any more: a long clip would fill the disk with it.
     File.Delete(plain[i]);r.Files[i].Bytes=new FileInfo(r.Files[i].Source).Length;Verify(r.Files[i].Source,i==0,clip.Tracks[i].Umid,frames,samples);
    }
+   // Only a picture for the lists: without it the check-in goes on.
+   string still=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".jpg");Directory.CreateDirectory(IsisTransfer.DirectoryPath);
+   try{Action<long,long> bar=token.Progress;token.Progress=null;try{renderer.Convert(JoinPlanner.Headframe(r.Files[0].Source,Math.Min(1,seconds/2),still),1,token,delegate{});}finally{token.Progress=bar;}}
+   catch(OperationCanceledException){throw;}catch(Exception e){r.Headframe="sem headframe: "+e.Message;}
    stage("Montando o AAF");token.Check();Directory.CreateDirectory(IsisTransfer.DirectoryPath);string path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");
    AafWriter.Save(clip,path);r.Aaf=path;r.AafHash=CheckInAaf.Preparar(path);r.Form=AafWriter.Form;
-   r.Sound=channels.Count==0?"sem áudio":m.Unreadable.Count>0?"uma trilha de áudio do original não é legível e ficou de fora":"";IsisTransfer.Save(r);
+   r.Sound=channels.Count==0?"sem áudio: "+total+" trilhas em silêncio":(m.Unreadable.Count>0?"uma trilha de áudio do original não é legível e ficou de fora":"")+(total==channels.Count?"":(m.Unreadable.Count>0?" • ":"")+(total-channels.Count==1?"A"+total:"A"+(channels.Count+1)+" a A"+total)+" em silêncio");IsisTransfer.Save(r);
   }
   static string Gb(long bytes){return (bytes/1073741824.0).ToString("0.#")+" GB";}
   // Read back by ffprobe, which shows the other tracks of the clip as data: format, length and identifier must be what the AAF says.
@@ -148,8 +155,15 @@ namespace AirSpeed {
    foreach(IsisFile f in r.Files){FileInfo i=new FileInfo(Path.Combine(r.Target,f.Name));if(!i.Exists||i.Length!=f.Bytes)throw new IOException("A mídia não está mais completa em "+r.Target+" ("+f.Name+").");}
    // The refusal is certain, and it says that the server could not read the AAF: the next attempt goes the other way.
    bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(unread)r.Inline=!r.Inline;
-   r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);
+   r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);Picture(r,client);
    try{transfer.Online(r,client,seconds);}catch(OperationCanceledException){r.Stage="Check-in feito, mídia ainda não confirmada";}
+   IsisTransfer.Save(r);
+  }
+  // After the check-in, and only when it was confirmed. The clip is already there, so a refusal here changes nothing else.
+  void Picture(IsisRecord r,InterplayClient client){
+   string still=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".jpg");if(!File.Exists(still))return;stage("Enviando o headframe");
+   try{client.DefinirHeadframe(r.RemoteUri,File.ReadAllBytes(still));r.Headframe="";}
+   catch(InterplayException e){r.Headframe="sem headframe: "+e.Message;}catch(ConexaoException e){r.Headframe="sem headframe: "+e.Message;}catch(IOException e){r.Headframe="sem headframe: "+e.Message;}
    IsisTransfer.Save(r);
   }
   // Read-only. When the answer was lost, looks for the clip in the folder instead of sending it again.

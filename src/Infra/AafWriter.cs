@@ -23,7 +23,7 @@ namespace AirSpeed {
   public const string Base="AirSpeed.aaf-base.gz";
   // Changes with the content of the AAF, so a clip refused with an older one gets a new AAF before it is sent again.
   // The media changed with form 5, made after files that a real Media Indexer brought online: files made before stay offline.
-  public const int Form=5;
+  public const int Form=6;
   internal const int Rate=30000,Scale=1001,PictureTrack=0x15010601,SoundTrack=0x16010201;
   // The tape is longer than any clip: 120 hours.
   const long Reel=12960000;
@@ -69,13 +69,14 @@ namespace AirSpeed {
    Item e=new Item(0x3b).Long(0x4b02,0).Int(0x4b01,rate,scale).Object(0x4803,segment);if(track>=0)e.Int(0x4804,track);return e.Int(0x4801,id).Text(0x4802,"");
   }
   internal static Item Dates(Item mob,byte[] stamp){return mob.Raw(0x4404,stamp).Raw(0x4405,stamp);}
-  // Slot 1 is the timecode; the tracks come after it.
+  // Slot 1 is the timecode; the tracks come after it. The source is an import (0x4a), as Avid recommends for files: media said to come from
+  // a tape (0x2e) shows as offline when its timecode starts after 26 seconds (Telestream, Avid Integration Guide 2025.1, page 73).
   internal static Item Tape(AafClip c,byte[] id,byte[] stamp){
    List<Item> slots=new List<Item>();int sounds=0;
    for(int i=0;i<c.Tracks.Count;i++){bool v=c.Tracks[i].Video;slots.Add(Slot(i+2,v?1:++sounds,Source(v,Reel,null,0)));}
    Item clock=new Item(0x14).Byte(0x1503,c.Drop?1:0).Short(0x1502,30).Long(0x1501,c.Start).Long(0x0202,Reel).Raw(0x0201,Clock);
    slots.Add(Slot(1,1,clock));
-   return Dates(new Item(0x37).Object(0x4701,new Item(0x2e)).Vector(0x4403,slots.ToArray()),stamp).Text(0x4402,"").Raw(0x4401,id);
+   return Dates(new Item(0x37).Object(0x4701,new Item(0x4a)).Vector(0x4403,slots.ToArray()),stamp).Text(0x4402,c.Name).Raw(0x4401,id);
   }
   // The picture and the sound, as said in the AAF and inside the MXF. ResolutionID 4073 is XDCAM HD422 50 Mb/s 1080i59.94 in the Avid systems.
   // Two labels are written with the halves exchanged in the AAF, and in the usual order inside the media.
@@ -107,7 +108,7 @@ namespace AirSpeed {
   static Item Tag(string name,int value){return new Item(0x3f).Raw(0x5003,Join(NumberType,BitConverter.GetBytes(value))).Text(0x5001,name);}
   internal static Item[] Attributes(AafClip c,long frames,bool media){
    const string list="__AttributeList";DateTime t=c.When;string mark=c.Drop?";":":";
-   string[] p=MmIe.Core.Tempo.Timecode.DeQuadros(frames,new MmIe.Core.Tempo.TaxaDeQuadros(Rate,Scale,30),c.Drop).ToString().Split(':',';');string length=Int32.Parse(p[0])+mark+p[1]+mark+p[2]+mark+p[3];
+   string[] p=MmIe.Core.Tempo.Timecode.DeQuadros(frames,new MmIe.Core.Tempo.TaxaDeQuadros(Rate,Scale,30),c.Drop).ToString().Split(':',';');string length=p[0]+mark+p[1]+mark+p[2]+mark+p[3];
    List<Item> all=new List<Item>();if(!media)all.Add(Tag("_EXPORT",list,Tag("Duration",length)));
    all.Add(Tag("_OMM_BUNDLE",list,Tag("_AUXILIARY_FILE_MOB_IDS","")));all.Add(Tag("_AAF_CREATE_DATE",list,Tag("_DATE_DAY",t.Day),Tag("_DATE_MONTH",t.Month),Tag("_DATE_YEAR",t.Year),Tag("_TIME_FRACTION",0),Tag("_TIME_HOUR",t.Hour),Tag("_TIME_MINUTE",t.Minute),Tag("_TIME_SECOND",t.Second)));return all.ToArray();
   }
