@@ -83,14 +83,15 @@ namespace AirSpeed {
      // While only the light goes by, the rest of the row is not drawn again.
      bool all=e.ClipRectangle.Top<b.Bottom-8;int left=b.X+12,right=b.Right-12,text=b.X+10;
      if(Pictures&&b.Width>460){Rectangle p=new Rectangle(b.X+8,b.Y+8,(RowHeight-16)*16/9,RowHeight-16);if(all)Photo(g,p,r,fill,seen);left=text=p.Right+12;}
-     bool named=r.Steps!=null&&RowHeight>=88;RectangleF line=new RectangleF(text+2,b.Bottom-(named?8:6),b.Right-12-text-2,3);if(!all&&r.Steps!=null){Track(g,line,r,small,false,ink);continue;}
+     bool named=r.Steps!=null&&RowHeight>=84;RectangleF line=new RectangleF(text+2,b.Bottom-(named?8:6),b.Right-12-text-2,3);if(!all&&r.Steps!=null){Track(g,line,r,small,false,ink);continue;}
      if(r.HasCheck){Rectangle c=Box(b);DrawCheck(g,c,r.Checked);left=c.Right+8;}
      if(r.Removable){Rectangle x=Cross(b);bool h=hotCross&&hot==r;if(h)Ink.Fill(g,x,4,Ink.Mix(fill,Theme.Danger,.75));Icons.Draw(g,Glyph.Close,RectangleF.Inflate(x,-3,-3),h?Color.White:ink(Theme.Muted));right=x.Left-8;}
      g.SmoothingMode=SmoothingMode.Default;
      if(r.Badge!=""){
       Color c=Ink.Mix(r.BadgeColor,Color.White,.3);Size s=TextRenderer.MeasureText(r.Badge,small,Size.Empty,TextFormatFlags.NoPadding);Rectangle p=new Rectangle(right-s.Width,b.Y+9,s.Width+2,19);
       TextRenderer.DrawText(g,r.Badge,small,p,ink(c),TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding);right=p.Left-6;
-      if(r.Mark!=RowMark.None){Sign(g,new RectangleF(right-15,b.Y+11,15,15),r.Mark,ink(c),r.Settled.Value);right-=21;}
+      // The name comes before the sign when there is no room for both.
+      if(r.Mark!=RowMark.None&&right-21-left>=Math.Min(200,TextRenderer.MeasureText(r.Title,strong).Width)){Sign(g,new RectangleF(right-15,b.Y+11,15,15),r.Mark,ink(c),r.Settled.Value);right-=21;}
      }
      TextRenderer.DrawText(g,r.Title,strong,new Rectangle(left,b.Y+8,Math.Max(0,right-left),22),ink(Theme.Text),Line);
      int width=Math.Max(0,b.Right-10-text);

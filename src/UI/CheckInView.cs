@@ -20,7 +20,7 @@ namespace AirSpeed {
   public InterplayHub Hub;InterplayView Interplay {get{return Hub==null?null:Hub.Current;}}public event Action Added,PresetsChanged;public event Action<int> Working;public IngestSettings Settings=new IngestSettings();
   internal Func<string,bool> Confirm=delegate(string t){return Theme.Message(t,"Check-in no Interplay",MessageBoxButtons.YesNo)==DialogResult.Yes;};
   internal int OnlineSeconds=300;
-  readonly RowList rows=new RowList{Dock=DockStyle.Fill,RowHeight=88,Pictures=true,Empty="Nenhum check-in nesta sessão.\nSelecione clipes de um cartão ou escolha vídeos deste computador."};
+  readonly RowList rows=new RowList{Dock=DockStyle.Fill,RowHeight=85,Pictures=true,Empty="Nenhum check-in nesta sessão.\nSelecione clipes de um cartão ou escolha vídeos deste computador."};
   readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer{Interval=200};readonly FlatButton verify,repeat;readonly ComboBox together=new FlatCombo{Width=52,Margin=new Padding(6,5,12,0)};bool filling;
   // Waiting for the ISIS costs nothing: those clips do not hold a place, up to this number.
   const int Waits=16;
