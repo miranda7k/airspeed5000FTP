@@ -7,7 +7,8 @@ using System.Text;
 
 namespace AirSpeed {
  // One file of the clip: Umid is the file package identifier read from the MXF, in the order of the bytes in the file.
- public class AafTrack {public bool Video;public byte[] Umid;public long Length;public string Locator;}
+ // Index is where the index of the picture starts, counted from its first byte; it is known only after the media is written.
+ public class AafTrack {public bool Video;public byte[] Umid;public long Length,Index;public string Locator;}
  public class AafClip {
   // Tape identifies, inside the AAF, the source that holds the timecode.
   public string Name="";public Guid Mob=Guid.NewGuid(),Tape=Guid.NewGuid();public long Start;public bool Drop;public DateTime When=DateTime.UtcNow;
@@ -21,9 +22,9 @@ namespace AirSpeed {
  public static class AafWriter {
   public const string Base="AirSpeed.aaf-base.gz";
   // Changes with the content of the AAF, so a clip refused with an older one gets a new AAF before it is sent again.
-  // The media changed with form 4: files made before are not brought online by the Media Indexer.
-  public const int Form=4;
-  internal const int Rate=30000,Scale=1001,PictureTrack=0x15010301,SoundTrack=0x16010201;
+  // The media changed with form 5, made after files that a real Media Indexer brought online: files made before stay offline.
+  public const int Form=5;
+  internal const int Rate=30000,Scale=1001,PictureTrack=0x15010601,SoundTrack=0x16010201;
   // The tape is longer than any clip: 120 hours.
   const long Reel=12960000;
   // ---- Values: everything is big-endian ----------------------------------------------------------
@@ -63,34 +64,39 @@ namespace AirSpeed {
    return new Item(0x0f).Vector(0x1001,new Item(0x11).Long(0x1201,0).Int(0x1102,slot).Raw(0x1101,mob??new byte[32]).Long(0x0202,length).Raw(0x0201,kind)).Long(0x0202,length).Raw(0x0201,kind);
   }
   // Track -1: the master clip does not number its tracks; the order counts.
-  static Item Slot(int id,int track,Item segment){
-   Item e=new Item(0x3b).Long(0x4b02,0).Int(0x4b01,Rate,Scale).Object(0x4803,segment);if(track>=0)e.Int(0x4804,track);return e.Int(0x4801,id).Text(0x4802,"");
+  internal static Item Slot(int id,int track,Item segment){return Slot(id,track,segment,Rate,Scale);}
+  internal static Item Slot(int id,int track,Item segment,int rate,int scale){
+   Item e=new Item(0x3b).Long(0x4b02,0).Int(0x4b01,rate,scale).Object(0x4803,segment);if(track>=0)e.Int(0x4804,track);return e.Int(0x4801,id).Text(0x4802,"");
   }
   internal static Item Dates(Item mob,byte[] stamp){return mob.Raw(0x4404,stamp).Raw(0x4405,stamp);}
-  // Slot 1 is the timecode; the tracks come after it. Inside the media the timecode is in a sequence, as MXF asks.
-  internal static Item Tape(AafClip c,byte[] id,byte[] stamp,bool media){
+  // Slot 1 is the timecode; the tracks come after it.
+  internal static Item Tape(AafClip c,byte[] id,byte[] stamp){
    List<Item> slots=new List<Item>();int sounds=0;
    for(int i=0;i<c.Tracks.Count;i++){bool v=c.Tracks[i].Video;slots.Add(Slot(i+2,v?1:++sounds,Source(v,Reel,null,0)));}
    Item clock=new Item(0x14).Byte(0x1503,c.Drop?1:0).Short(0x1502,30).Long(0x1501,c.Start).Long(0x0202,Reel).Raw(0x0201,Clock);
-   slots.Add(Slot(1,1,media?new Item(0x0f).Vector(0x1001,clock).Long(0x0202,Reel).Raw(0x0201,Clock):clock));
+   slots.Add(Slot(1,1,clock));
    return Dates(new Item(0x37).Object(0x4701,new Item(0x2e)).Vector(0x4403,slots.ToArray()),stamp).Text(0x4402,"").Raw(0x4401,id);
   }
-  // The picture, as said in the AAF and inside the MXF. ResolutionID 4073 is XDCAM HD422 50 Mb/s 1080i59.94 in the Avid systems.
-  internal static Item Station(Item d){
-   return d.Int(0xfff6,4073).Int(0x3306,225).Int(0x3305,235).Int(0x3304,16).Byte(0x3303,4).Int(0x3308,1).Int(0x3302,2).Int(0x3301,8)
-    // Colours of ITU-R BT.709.
-    .Raw(0x321a,"0401010102020000060e2b3404010101").Int(0x320e,16,9).Int(0x320d,2,4,21,584).Byte(0x320c,1).Int(0x3209,1920).Int(0x3208,540).Int(0x3205,1920).Int(0x3204,540).Int(0x3203,1920).Int(0x3202,544).Raw(0x3201,"060e2b34040101030401020201040300");
-  }
-  // Slot 1 and the track number are those written inside the MXF.
-  static Item FileMob(AafTrack t,byte[] tape,int slot,long frames,byte[] stamp){
+  // The picture and the sound, as said in the AAF and inside the MXF. ResolutionID 4073 is XDCAM HD422 50 Mb/s 1080i59.94 in the Avid systems.
+  // Two labels are written with the halves exchanged in the AAF, and in the usual order inside the media.
+  static string Label(string v,bool media){return media?v:v.Substring(16)+v.Substring(0,16);}
+  static Item Descriptor(AafTrack t,bool media){
    Item d=new Item(t.Video?0x28:0x48);
-   if(t.Video)d.Int(0xffde,0).Int(0xffdf,50000000).Byte(0xffda,1).Byte(0xffd9,0).Int(0xffe1,2).Int(0xffdd,1).Byte(0xffd8,0).Short(0xffe0,0x82).Int(0xffdb,0)
-    .Int(0xffee,-800,1,-1370,3,1600,1,2560,3).Int(0xfff0,-800,1,-450,1,1600,1,900,1).Int(0xffef,-800,1,-450,1,1600,1,900,1)
-    .Raw(0x3210,"060e2b34040101010401010101020000").Raw(0x3219,"0401010103030000060e2b3404010106").Int(0x320b,0).Int(0x320a,0).Int(0x3207,0).Int(0x3206,0).Raw(0x3005,"b3b70006294303faad7212bb21f411d5");
-   if(t.Video)Station(d).Raw(0x3004,"060e2b34010101ff4b464141000d4d4f").Long(0x3002,t.Length).Int(0x3001,Rate,Scale);
-   else d.Int(0x3d09,144000).Short(0x3d0a,3).Int(0x3d01,24).Int(0x3d03,48000,1).Int(0x3d07,1).Raw(0x3004,"060e2b34040101010d01030102060200").Raw(0x3005,"9e9ea6dd1c70c89290ac17c8e3e24596").Long(0x3002,t.Length).Int(0x3001,48000,1);
-   d.Vector(0x2f01,new Item(0x32).Text(0x4001,t.Locator));
-   return Dates(new Item(0x37).Object(0x4701,d).Vector(0x4403,Slot(1,t.Video?PictureTrack:SoundTrack,Source(t.Video,frames,tape,slot))),stamp).Raw(0x4401,t.Umid);
+   if(t.Video)d.Int(0xffde,0).Int(0xffdf,50000000).Byte(0xffda,1).Int(0xffd7,unchecked((int)t.Index)).Byte(0xffd9,0).Int(0xffe1,2).Int(0xffdd,1).Long(0xffd6,t.Index).Byte(0xffd8,0).Short(0xffe0,0x82).Int(0xffdb,0)
+    .Int(0xfff1,AvidMxf.Start).Int(0xfff6,4073).Int(0xffee,-800,1,-1370,3,1600,1,2720,3).Int(0xfff0,-800,1,-450,1,1600,1,900,1).Int(0xffef,-800,1,-450,1,1600,1,900,1)
+    .Int(0x3306,225).Int(0x3305,235).Int(0x3304,16).Byte(0x3303,0).Int(0x3308,1).Int(0x3302,2).Int(0x3301,8)
+    // Colours of ITU-R BT.709.
+    .Raw(0x321a,Label("060e2b34040101010401010102020000",media)).Raw(0x3219,Label("060e2b34040101060401010103030000",media)).Raw(0x3210,"060e2b34040101010401010101020000")
+    .Int(0x320e,16,9).Int(0x320d,2,4,21,584).Byte(0x320c,1).Int(0x320b,0).Int(0x320a,0).Int(0x3209,1920).Int(0x3208,540).Int(0x3207,0).Int(0x3206,0).Int(0x3205,1920).Int(0x3204,540).Int(0x3203,1920).Int(0x3202,544).Raw(0x3201,"060e2b34040101030401020201040300")
+    .Raw(0x3004,"060e2b34010101ff4b464141000d4d4f").Raw(0x3005,"b3b70006294303faad7212bb21f411d5").Long(0x3002,t.Length).Int(0x3001,Rate,Scale);
+   else d.Int(0xffec,AvidMxf.Start).Int(0x3d09,144000).Short(0x3d0a,3).Int(0x3d01,24).Int(0x3d03,48000,1).Int(0x3d07,1).Raw(0x3004,"060e2b34040101010d01030102060200").Raw(0x3005,"9e9ea6dd1c70c89290ac17c8e3e24596").Long(0x3002,t.Length).Int(0x3001,48000,1);
+   return d.Vector(0x2f01,new Item(0x32).Text(0x4001,t.Locator));
+  }
+  // The track of the file has the number that it has in the clip, and its source is the next one of the tape: the first is the timecode.
+  // The AAF counts in frames; the media, in samples.
+  internal static Item FileMob(AafTrack t,byte[] tape,int slot,long length,byte[] stamp,bool media){
+   bool samples=media&&!t.Video;
+   return Dates(new Item(0x37).Object(0x4701,Descriptor(t,media)).Vector(0x4403,Slot(slot,t.Video?PictureTrack:SoundTrack,Source(t.Video,length,tape,slot+1),samples?48000:Rate,samples?1:Scale)),stamp).Raw(0x4401,t.Umid);
   }
   // ---- Attributes of the master clip -------------------------------------------------------------
   // The value of an attribute says its own type and is the only thing written in the order of the PC.
@@ -99,10 +105,11 @@ namespace AirSpeed {
    Item e=new Item(0x3f);if(inside.Length>0)e.Vector(0xfff8,inside);return e.Raw(0x5003,Join(TextType,Encoding.Unicode.GetBytes(value+"\0"))).Text(0x5001,name);
   }
   static Item Tag(string name,int value){return new Item(0x3f).Raw(0x5003,Join(NumberType,BitConverter.GetBytes(value))).Text(0x5001,name);}
-  static Item[] Attributes(AafClip c,long frames){
+  internal static Item[] Attributes(AafClip c,long frames,bool media){
    const string list="__AttributeList";DateTime t=c.When;string mark=c.Drop?";":":";
    string[] p=MmIe.Core.Tempo.Timecode.DeQuadros(frames,new MmIe.Core.Tempo.TaxaDeQuadros(Rate,Scale,30),c.Drop).ToString().Split(':',';');string length=Int32.Parse(p[0])+mark+p[1]+mark+p[2]+mark+p[3];
-   return new Item[]{Tag("_EXPORT",list,Tag("Duration",length)),Tag("_AAF_CREATE_DATE",list,Tag("_DATE_DAY",t.Day),Tag("_DATE_MONTH",t.Month),Tag("_DATE_YEAR",t.Year),Tag("_TIME_FRACTION",0),Tag("_TIME_HOUR",t.Hour),Tag("_TIME_MINUTE",t.Minute),Tag("_TIME_SECOND",t.Second))};
+   List<Item> all=new List<Item>();if(!media)all.Add(Tag("_EXPORT",list,Tag("Duration",length)));
+   all.Add(Tag("_OMM_BUNDLE",list,Tag("_AUXILIARY_FILE_MOB_IDS","")));all.Add(Tag("_AAF_CREATE_DATE",list,Tag("_DATE_DAY",t.Day),Tag("_DATE_MONTH",t.Month),Tag("_DATE_YEAR",t.Year),Tag("_TIME_FRACTION",0),Tag("_TIME_HOUR",t.Hour),Tag("_TIME_MINUTE",t.Minute),Tag("_TIME_SECOND",t.Second)));return all.ToArray();
   }
   internal static void Check(AafClip c){
    if(String.IsNullOrEmpty(c.Name)||c.Name.IndexOf('\0')>=0)throw new ArgumentException("O clipe precisa de um nome.");
@@ -153,7 +160,8 @@ namespace AirSpeed {
    byte[] key=new byte[16];Buffer.BlockCopy(packet,0,key,0,16);return Packet(key,m.ToArray());
   }
   // Definitions of the format, root, header, dictionaries, content and directory, from the byte 256 of the file on.
-  internal static void Compose(Output o,Item content,Item maker,byte[] stamp,string pattern,Extra[] extra,Action<Item> more){
+  // Inside the media the root is an ordinary object and there is no directory.
+  internal static void Compose(Output o,Item content,Item maker,byte[] stamp,string pattern,Extra[] extra,Action<Item> more,bool media){
    byte[] all=Definitions();byte[] header=null;long root=-1;bool written=false;
    for(int at=0;at<all.Length;){
     int size=25+(int)Number(all,at+17,8);byte[] packet=new byte[size];Buffer.BlockCopy(all,at,packet,0,size);at+=size;
@@ -165,10 +173,11 @@ namespace AirSpeed {
     if(packet[0]==0x80){
      // The root points to the directory, to the definitions and to the header.
      root=o.File.Length;header=new byte[16];Buffer.BlockCopy(packet,size-16,header,0,16);
+     if(media){byte[] terms=new byte[16];Buffer.BlockCopy(packet,size-36,terms,0,16);o.Add(new Item("03000000").Int(0x0022,8).Raw(0x0001,terms).Raw(0x0002,header));continue;}
     }else if(packet[5]!=0x53)continue;
     byte[] id=new byte[16];Buffer.BlockCopy(packet,29,id,0,16);
     if(packet[0]!=0x80&&packet[13]==1&&packet[14]==0x22){
-     Item h=new Item(0x2f).Raw(0x3b09,pattern).Int(0x3b07,1).Raw(0x3b05,"0101").Raw(0x3b04,id).Raw(0x3b03,content.Id).Vector(0x3b06,maker).Raw(0x3b02,stamp).Raw(0x3b01,"4949");if(more!=null)more(h);
+     Item h=new Item(0x2f);if(more!=null)more(h);h.Raw(0x3b09,pattern).Int(0x3b07,1).Raw(0x3b05,"0101").Raw(0x3b04,id).Raw(0x3b03,content.Id).Vector(0x3b06,maker).Raw(0x3b02,stamp).Raw(0x3b01,"4949");
      // The identifier of the header is the one the root already points to.
      byte[] body=h.Body;Buffer.BlockCopy(header,0,body,4,16);o.Add(header,Packet(h.Key,body));written=true;
     }
@@ -179,7 +188,7 @@ namespace AirSpeed {
     o.Add(id,packet);
    }
    if(root<0||!written)throw new InvalidDataException("Base do AAF incompleta.");
-   o.Add(content);o.Add(maker);
+   o.Add(content);o.Add(maker);if(media)return;
    long directory=o.File.Length;MemoryStream d=new MemoryStream();d.Write(Big(o.Ids.Count,8),0,8);d.WriteByte(25);
    for(int i=0;i<o.Ids.Count;i++){d.Write(o.Ids[i],0,16);d.Write(Big(o.At[i],8),0,8);d.WriteByte(0);}
    o.Write(Packet(Hex("9613b38a87348746f10296f056e04d2a"),d.ToArray()));
@@ -189,11 +198,11 @@ namespace AirSpeed {
   public static byte[] Write(AafClip c){
    Check(c);byte[] stamp=Stamp(c.When),tape=MobId(c.Tape);long frames=c.Tracks[0].Length;
    List<Item> mobs=new List<Item>(),slots=new List<Item>();
-   for(int i=0;i<c.Tracks.Count;i++)slots.Add(Slot(i+1,-1,Source(c.Tracks[i].Video,frames,c.Tracks[i].Umid,1)));
-   mobs.Add(Tape(c,tape,stamp,false));mobs.Add(Dates(new Item(0x36).Vector(0xfffc,Attributes(c,frames)).Vector(0x4403,slots.ToArray()),stamp).Text(0x4402,c.Name).Raw(0x4401,MobId(c.Mob)));
-   for(int i=0;i<c.Tracks.Count;i++)mobs.Add(FileMob(c.Tracks[i],tape,i+2,frames,stamp));
+   for(int i=0;i<c.Tracks.Count;i++)slots.Add(Slot(i+1,-1,Source(c.Tracks[i].Video,frames,c.Tracks[i].Umid,i+1)));
+   mobs.Add(Tape(c,tape,stamp));mobs.Add(Dates(new Item(0x36).Vector(0xfffc,Attributes(c,frames,false)).Vector(0x4403,slots.ToArray()),stamp).Text(0x4402,c.Name).Raw(0x4401,MobId(c.Mob)));
+   for(int i=0;i<c.Tracks.Count;i++)mobs.Add(FileMob(c.Tracks[i],tape,i+1,frames,stamp,false));
    Output o=new Output();o.Write(Partition(false,0,0,0));o.Write(Packet(Hex("060e2b34010101010301021001000000"),new byte[Primer-25-o.File.Length]));
-   Compose(o,new Item(0x18).Vector(0x1901,mobs.ToArray()),Maker(stamp),stamp,"060e2b34040101030e04020110000000",new Extra[0],null);
+   Compose(o,new Item(0x18).Vector(0x1901,mobs.ToArray()),Maker(stamp),stamp,"060e2b34040101030e04020110000000",new Extra[0],null,false);
    long end=o.File.Length;o.Write(Partition(true,end,end,0));
    o.Write(Packet(Hex("060e2b34020501010d01020101110100"),Join(new byte[16],Big(end,8),Big(53,4))));
    byte[] file=o.File.ToArray();byte[] first=Partition(false,0,end,end-Primer);Buffer.BlockCopy(first,0,file,0,first.Length);return file;
