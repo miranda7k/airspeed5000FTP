@@ -13,6 +13,8 @@ namespace AirSpeed {
   public DarkTabs(){SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);}
   protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Slide();}
   protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);placed=false;Invalidate();}
+  // A new name changes the width of the tab, and the line under it goes along.
+  public void Rename(TabPage page,string text){if(page.Text==text)return;page.Text=text;Slide();Invalidate();}
   void Slide(){
    // Asking for a tab position creates the window again, which fails while the form is closing.
    if(!IsHandleCreated||SelectedIndex<0||SelectedIndex>=TabCount)return;

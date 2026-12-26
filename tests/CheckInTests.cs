@@ -170,6 +170,11 @@ static class CheckInTests {
     check(uncertain&&server.CheckIns==sent+1&&lost.Stage==IsisTransfer.Uncertain&&!NativeCheckIn.CanRepeat(lost)&&NativeCheckIn.CanVerify(lost),"resposta perdida não libera novo envio");
     check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("não aparece")&&server.CheckIns==sent+1,"verificar só consulta");
     lost.Name=FakeInterplay.Named(client,"VT MATERIA 01").Nome;lost.Bin=client.Caminho("Projects/Jornalismo");check(!engine(new TransferControl()).Check(lost,client,2)&&lost.Detail.Contains("com este nome")&&lost.RemoteUri=="","nome igual não é tomado como certeza");
+    // Reads while it writes: the same bytes, and a problem on either side stops the copy.
+    byte[] big=new byte[5*DiskReader.Block+12345];new Random(7).NextBytes(big);MemoryStream copy=new MemoryStream();XxHash64 sum=new XxHash64(),whole=new XxHash64();whole.Add(big,0,big.Length);long steps=0;
+    check(IsisTransfer.Pipe(new MemoryStream(big),copy,sum,delegate(long n){steps=n;})==big.Length&&steps==big.Length&&sum.Hex==whole.Hex&&Convert.ToBase64String(copy.ToArray())==Convert.ToBase64String(big),"cópia lendo e gravando ao mesmo tempo");
+    check(Throws<IOException>(delegate{IsisTransfer.Pipe(new Slow{Break=true,Left=9},new MemoryStream(),new XxHash64(),delegate{});},"rede")&&Throws<OperationCanceledException>(delegate{IsisTransfer.Pipe(new MemoryStream(big),new MemoryStream(),new XxHash64(),delegate(long n){throw new OperationCanceledException("parar");});},"parar"),"falha de leitura e cancelamento param a cópia");
+    System.Diagnostics.Stopwatch meter=System.Diagnostics.Stopwatch.StartNew();IsisTransfer.Pipe(new Slow{Left=25},new Slow(),new XxHash64(),delegate{});double both=meter.Elapsed.TotalSeconds;check(both<.8,"25 MB com 20 ms por bloco em cada lado: "+both.ToString("0.00")+" s em vez de 1 s");
     // Six at the same time: one is cancelled and one is not a video. The others do not notice, and each one is sent once.
     string broken=Path.Combine(root,"ruim.mp4");File.WriteAllText(broken,"isto não é vídeo");sent=server.CheckIns;media=Directory.GetFiles(target).Length;FfmpegRenderer.Processes.Most=0;
     string[] many={phone,broken,camera,phone,mute,hd};IsisRecord[] group=new IsisRecord[many.Length];Exception[] ends=new Exception[many.Length];int copied=0;List<System.Threading.Thread> threads=new List<System.Threading.Thread>();
@@ -189,6 +194,13 @@ static class CheckInTests {
    check(Directory.GetDirectories(Path.GetTempPath(),"airspeed-*").Length==folders,"nenhuma pasta temporária esquecida");
    Console.WriteLine("Check-in: aprovado");return 0;
   }finally{Directory.Delete(root,true);foreach(string id in records)foreach(string x in new string[]{".xml",".aaf"})File.Delete(Path.Combine(IsisTransfer.DirectoryPath,id+x));}
+ }
+ // A network that takes 20 ms for each block.
+ sealed class Slow:Stream {
+  public int Left;public bool Break;
+  public override int Read(byte[] b,int o,int n){System.Threading.Thread.Sleep(20);if(Left--<=0){if(Break)throw new IOException("a rede caiu");return 0;}return n;}
+  public override void Write(byte[] b,int o,int n){System.Threading.Thread.Sleep(20);}
+  public override bool CanRead{get{return true;}}public override bool CanWrite{get{return true;}}public override bool CanSeek{get{return false;}}public override long Length{get{return 0;}}public override long Position{get{return 0;}set{}}public override void Flush(){}public override long Seek(long a,SeekOrigin b){return 0;}public override void SetLength(long v){}
  }
  // Frequency by zero crossings of the first second.
  static double Tone(string tool,string path){

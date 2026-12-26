@@ -54,7 +54,7 @@ namespace AirSpeed {
  class InterplayView:UserControl {
   sealed class Job {
    public readonly RowEntry Row=new RowEntry();public readonly TransferControl Token=new TransferControl();
-   public Action<Job> Work;public Func<string> Done,Left;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;
+   public Action<Job> Work;public Func<string> Done,Left;public volatile string Note="Na fila";public long Now,All=1;public bool Running,Ended;public volatile bool Light,Partial;
   }
   // Raised when there is something to edit; returns a message when it was not possible.
   // The last value says whether to go to the timeline or stay here to pick more.
@@ -285,16 +285,23 @@ namespace AirSpeed {
   // ---- Tasks -----------------------------------------------------------------------------------
   void Enqueue(string name,string sub,Action<Job> work,Func<string> done,Func<string> left=null){Job j=new Job{Work=work,Done=done,Left=left};j.Row.Tag=j;j.Row.Title=name;j.Row.Sub=sub;j.Row.Percent=0;j.Token.Progress=delegate(long d,long t){Interlocked.Exchange(ref j.All,Math.Max(1,t));Interlocked.Exchange(ref j.Now,d);};tasks.Rows.Add(j.Row);lower.SelectedIndex=0;Next();Tick();}
   // One at a time: conversions already use the whole processor, and two copies would share the same network.
+  // A transfer that only waits for the destination to index the media does not hold the next one.
   void Next(){
-   foreach(RowEntry r in tasks.Rows)if(((Job)r.Tag).Running)return;
-   foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;j.Running=true;j.Note="Preparando";
+   foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Running&&!j.Light)return;}
+   foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended||j.Running)continue;j.Running=true;j.Note="Preparando";
     Work(delegate{j.Token.Check();j.Work(j);},delegate(Exception e){
      j.Running=false;j.Ended=true;if(IsDisposed)return;
-     j.Row.Percent=-1;j.Row.BadgeColor=e==null?Theme.Go:e is OperationCanceledException?Theme.Muted:Theme.Danger;j.Row.Badge=e==null?"Concluída":e is OperationCanceledException?"Cancelada":"Falhou";
-     j.Row.Note=e==null?j.Done():(e is OperationCanceledException?"":e.Message)+(j.Left==null?"":j.Left());j.Row.NoteColor=e==null?Theme.GoText:Theme.DangerText;Log.Write("Interplay • "+j.Row.Title+": "+j.Row.Badge+" "+j.Row.Note);Ui.Tips.SetToolTip(tasks,e==null||e is OperationCanceledException?"":j.Row.Title+": "+j.Row.Note);tasks.Sync();Next();
+     j.Row.Percent=-1;j.Row.Waits=false;j.Row.Mark=e==null?RowMark.Done:e is OperationCanceledException?RowMark.None:RowMark.Failed;if(e==null&&j.Row.Steps!=null)j.Row.Step=j.Row.Steps.Length;bool partial=e==null&&j.Partial;if(partial){j.Row.Mark=RowMark.Warning;j.Row.Step=4;}j.Row.BadgeColor=partial?Theme.Warning:e==null?Theme.Go:e is OperationCanceledException?Theme.Muted:Theme.Danger;j.Row.Badge=partial?"Registrada":e==null?"Concluída":e is OperationCanceledException?"Cancelada":"Falhou";
+     j.Row.Note=e==null?j.Done():(e is OperationCanceledException?"":e.Message)+(j.Left==null?"":j.Left());j.Row.NoteColor=partial?Theme.WarningText:e==null?Theme.GoText:Theme.DangerText;Log.Write("Interplay • "+j.Row.Title+": "+j.Row.Badge+" "+j.Row.Note);Ui.Tips.SetToolTip(tasks,e==null||e is OperationCanceledException?"":j.Row.Title+": "+j.Row.Note);tasks.Sync();Next();
     });return;}
   }
-  void Tick(){bool any=false;foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;any=true;r.Percent=j.Running?Interlocked.Read(ref j.Now)*100.0/Interlocked.Read(ref j.All):0;r.Badge=j.Running?r.Percent.ToString("0")+"%":"Na fila";r.BadgeColor=Theme.Accent;r.Note=j.Token.Cancelled?"Cancelando":j.Note;r.NoteColor=null;}if(any)tasks.Sync();}
+  static readonly string[] Steps={"Ler","Copiar","Conferir","Check-in","Online"};
+  static int StepOf(string note,int before){return note.StartsWith("Copiando")||note.StartsWith("Comparando")?1:note.StartsWith("Conferindo")||note.StartsWith("Publicando")?2:note.StartsWith("Dando tempo")||note.StartsWith("Lendo AAF")||note.StartsWith("Enviando")?3:note.StartsWith("Aguardando a mídia")?4:before;}
+  void Tick(){
+   Next();bool any=false;double sum=0;int working=0;
+   foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;working++;double part=j.Running?Interlocked.Read(ref j.Now)*1.0/Interlocked.Read(ref j.All):0;sum+=j.Light?1:part;if(r.Steps!=null&&j.Running){r.Step=Math.Min(r.Steps.Length-1,StepOf(j.Note,r.Step));r.Part=r.Step==1?Math.Min(1,part*2):r.Step==2?Math.Max(0,part*2-1):0;r.Waits=r.Step==0||r.Step>2;}}
+   Taskbar.Report(tasks,working==0?-1:sum/working);
+   foreach(RowEntry r in tasks.Rows){Job j=(Job)r.Tag;if(j.Ended)continue;any=true;r.Percent=j.Running?Interlocked.Read(ref j.Now)*100.0/Interlocked.Read(ref j.All):0;r.Badge=j.Running?r.Percent.ToString("0")+"%":"Na fila";r.BadgeColor=Theme.Accent;r.Note=j.Token.Cancelled?"Cancelando":j.Note;r.NoteColor=null;}if(any)tasks.Sync();}
 
   internal void ExportTo(string output){
    if(!player.Ready)throw new InvalidOperationException("Abra um material.");
@@ -336,12 +343,14 @@ namespace AirSpeed {
    if(!Confirm("Copiar a mídia original de "+chosen.Count+(chosen.Count==1?" material":" materiais")+" para:\n"+target+"\n\n"+(destination==null?"O material não será registrado no Interplay de destino.":"Depois da cópia conferida, registrar em "+destination.Client.Workgroup+":\n"+bin)+"\n\nNada é apagado nem substituído. Esta função ainda não foi homologada em um par de sistemas reais: comece por um material de teste.\n\nContinuar?"))return;
    foreach(Asset each in chosen){Asset a=each;IsisRecord record=new IsisRecord{Name=FolderTree.NameOf(a),Mos=a.VideoId??"",SourceUri=a.Uri,SourceServer=from.Server.Name,Target=target,Bin=bin??"",TargetServer=destination==null?"":destination.Server.Name};
     Enqueue(record.Name,"Para "+target,delegate(Job j){
+     if(destination!=null){j.Note="Conferindo a pasta do destino";IsisTransfer.Preflight(record,destination.Client);j.Token.Check();}
      IsisTransfer t=new IsisTransfer(j.Token,delegate(string s){j.Note=s;});j.Note="Lendo os arquivos do material";
      record.Files=IsisTransfer.Files(from.Client,a,Local,j.Token);t.Copy(record);
-     if(destination!=null){t.Register(record,from.Client,destination.Client);t.Online(record,destination.Client,300);}
+     if(destination!=null){t.Settle(record);t.Register(record,from.Client,destination.Client);j.Light=true;j.Partial=!t.Online(record,destination.Client,300);}
     },delegate{return record.Stage+(record.Detail==""?"":" • "+record.Detail)+" • "+record.Files.Count+" arquivos";},
     // A cancelled or refused transfer says whether the media stayed at the destination.
-    delegate{return record.Stage=="Mídia no destino"||record.Stage.StartsWith("Lendo AAF")||record.Stage.Contains("check-in")||record.Stage.Contains("Check-in")?" A mídia já copiada ficou no destino; repetir aproveita a cópia.":"";});}
+    delegate{return record.Stage=="Mídia no destino"||record.Stage.StartsWith("Lendo AAF")||record.Stage.Contains("check-in")||record.Stage.Contains("Check-in")?" A mídia já copiada ficou no destino; repetir aproveita a cópia.":"";});
+    RowEntry row=tasks.Rows[tasks.Rows.Count-1];row.Steps=destination==null?new string[]{"Ler","Copiar","Conferir"}:Steps;}
   }
 
   // ---- Tools -----------------------------------------------------------------------------------

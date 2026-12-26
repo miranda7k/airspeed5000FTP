@@ -110,7 +110,7 @@ namespace AirSpeed {
    // Multiples of 5 frames last a whole number of audio samples and of microseconds.
    long unit=job.Profile.Gop;while(unit%5!=0)unit+=job.Profile.Gop;
    long total=0;foreach(Segment s in plan)total+=s.Frames;
-   long size=Math.Max(300,Math.Min(1800,total/Math.Max(1,workers*3)));size=(size+unit-1)/unit*unit;
+   long size=Math.Max(150,Math.Min(1800,total/Math.Max(1,workers*3)));size=(size+unit-1)/unit*unit;
    List<Segment> result=new List<Segment>();
    foreach(Segment s in plan){
     long parts=workers<2||!Splittable(job.Inputs[s.Index])||Copyable(job.Inputs[s.Index],job.Template,job.Profile)?1:Math.Max(1,s.Frames/size),step=(s.Frames/parts+unit-1)/unit*unit;
@@ -272,6 +272,10 @@ namespace AirSpeed {
   // The picture that the Interplay shows for the clip: it keeps 400x300, so the bars are made here instead of squeezing the image.
   public static string Headframe(string source,double at,string output){
    return "-nostdin -n -v error -progress pipe:1 -ss "+Number(Math.Max(0,at))+" -i "+Quote(source)+" -map 0:v:0 -frames:v 1 -vf yadif,scale=400:224:out_range=pc,pad=400:300:0:38,format=yuvj420p -c:v mjpeg -q:v 3 -map_metadata -1 -f mjpeg "+Quote(output);
+  }
+  // One small frame for the lists, in the shape the camera recorded. Only to look at.
+  public static string Glance(string source,double at,string output){
+   return "-nostdin -n -v error -progress pipe:1 -threads 1 -ss "+Number(Math.Max(0,at))+" -i "+Quote(source)+" -map 0:v:0 -frames:v 1 -vf scale=256:144:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,pad=256:144:-1:-1 -c:v png -map_metadata -1 -f image2 -update 1 "+Quote(output);
   }
   // Peaks follow the picture's time, also when the sound comes from another file.
   public static string Waveform(SourceMedia m){

@@ -247,13 +247,18 @@ Não validado: mídia online no Interplay real, resposta real de `SetHeadframe` 
 - O espaço em disco é reservado para todos os clipes em andamento; sem espaço, o clipe espera outro terminar.
 - Teste com seis juntos, um cancelado e um defeituoso: os outros quatro terminam, cada um enviado uma vez, sem sobras em `Creating` nem em `%TEMP%`.
 
-Medição em máquina Linux de 4 processadores, disco local e Interplay simulado, sem a espera do indexador:
+- Clipes a partir de 10 segundos também são divididos em trechos convertidos em paralelo; antes, só a partir de 20.
+- A cópia para a ISIS lê o próximo bloco enquanto grava o anterior. Com 20 ms de atraso simulado em cada lado, 25 MB levam cerca de metade do tempo. O ganho na rede real ainda não foi medido.
+- Outra ISIS: pasta do destino conferida antes da cópia, espera pelo indexador antes do check-in, fila livre durante a espera pelo Online e motivo quando a mídia continua offline. Testado de ponta a ponta com Interplay simulado.
+- Linhas com quadro do vídeo, etapas e sinal de conclusão; andamento na barra de tarefas do Windows. Só o que muda é redesenhado.
 
-| Material | Um por vez | Dois | Quatro |
+Medição em máquina Linux de 4 processadores, disco local e Interplay simulado, com 4 clipes de 20 s em 1080p59,94 H.264:
+
+| | v0.11.2, um por vez | v0.12.0, um por vez | v0.12.0, quatro juntos |
 | --- | --- | --- | --- |
-| 4 clipes de 20 s, 1080p59,94 H.264 | 44,5 s | 31,7 s | 30,4 s |
-| 2 clipes de 60 s, 1080p59,94 H.264 | 47,4 s | 44,5 s | não medido |
+| Sem a espera do indexador | 44,5 s | 32,8 s | 27,3 a 29,2 s |
+| Com 15 s de espera por clipe | cerca de 104 s (calculado) | cerca de 93 s (calculado) | 42,8 s |
 
-Com os 15 segundos de espera de cada clipe, os quatro curtos juntos levaram 45,6 s; um por vez seriam cerca de 104 s (44,5 s medidos mais quatro esperas). O ganho está nos clipes curtos e nas esperas: um clipe longo sozinho já usa quase todo o processador.
+Com clipes longos o ganho é menor: um só já usa quase todo o processador.
 
-Não validado: vários check-ins juntos na ISIS e no Interplay reais, velocidade no computador da emissora, abertura no Media Composer e Windows 7.
+Não validado: transferência entre duas ISIS reais, vários check-ins juntos na ISIS e no Interplay reais, velocidade no computador da emissora, abertura no Media Composer e Windows 7.

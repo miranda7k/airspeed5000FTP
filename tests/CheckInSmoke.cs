@@ -22,7 +22,7 @@ class CheckInSmoke {
   IngestView ingest=(IngestView)Field(form,"ingest");ingest.AutoDetect=false;ingest.Confirm=delegate{return true;};CheckInPanel panel=ingest.CheckIns;panel.Settings.Presets.Clear();panel.Settings.Preset="";ingest.Presets.Reload();panel.OnlineSeconds=8;List<string> asked=new List<string>();panel.Confirm=delegate(string t){asked.Add(t);return true;};
   RowList cards=(RowList)Field(ingest,"cards"),targets=(RowList)Field(ingest,"targets"),rows=(RowList)Field(panel,"rows");ListView list=(ListView)Field(ingest,"clips");FlatButton send=(FlatButton)Field(ingest,"send"),verify=(FlatButton)Field(panel,"verify"),repeat=(FlatButton)Field(panel,"repeat");
   targets.Rows.Clear();Call(ingest,"AddTarget",copy);TabControl lower=(TabControl)Field(ingest,"lower");
-  CheckInDialog d=null;string note="";List<CheckInClip> chosen=null;string bin=null;int stage=0,wait=0;DateTime end=DateTime.UtcNow.AddSeconds(150);Timer timer=new Timer{Interval=60};
+  CheckInDialog d=null;string note="";List<CheckInClip> chosen=null;string bin=null;object kept=null;int stage=0,wait=0;DateTime end=DateTime.UtcNow.AddSeconds(150);Timer timer=new Timer{Interval=60};
   Action<bool,string> check=delegate(bool ok,string what){if(!ok)throw new Exception(what);Console.WriteLine("ok "+what);};
   timer.Tick+=delegate{try{
    if(DateTime.UtcNow>end)throw new Exception("Tempo esgotado na etapa "+stage);
@@ -62,7 +62,14 @@ class CheckInSmoke {
      MmIe.Core.Modelo.Asset one=null;foreach(MmIe.Core.Modelo.Asset x in live.ListarPasta(bin))if(x.Tipo==MmIe.Core.Modelo.TipoAsset.MasterClip)one=x;view.SaveAafTo(one,Path.Combine(root,"modelo.aaf"),delegate(Exception x){if(x!=null)throw x;note="salvo";});open.SetValue(view,before);}
      wait=6;stage=150;break;
     case 150:if(note!="salvo")return;check(Convert.ToBase64String(File.ReadAllBytes(Path.Combine(root,"modelo.aaf")))==Convert.ToBase64String(server.Aaf)&&server.CheckIns==5,"AAF do Interplay salvo inteiro, só com leitura");stage=16;break;
-    case 16:Shot(form,Path.Combine(output,"6-resultado.png"));Call(panel,"Remove",rows.Rows[3]);panel.Restore();check(rows.Rows.FindAll(delegate(RowEntry x){return ((CheckInPanel.Job)x.Tag).Record.Target.StartsWith(root);}).Count==3,"tirado da lista não volta");check(CheckInPanel.Previous().ContainsKey(CheckInPanel.Key(chosen[0].Path,chosen[0].Bytes)),"clipe já enviado é reconhecido");
+    case 16:Shot(form,Path.Combine(output,"6-resultado.png"));form.ClientSize=new Size(1024,700);wait=8;stage=160;break;
+    case 160:Shot(form,Path.Combine(output,"7-pequena.png"));{Control many=(Control)Field(panel,"together");check(many.Right<=many.Parent.Width&&many.Bottom<=many.Parent.Height,"tudo aparece na janela pequena");}form.ClientSize=new Size(1240,790);
+     // One material to another ISIS, registered there: the server plays both sides.
+     {InterplayClient live=((CheckInPanel.Job)rows.Rows[0].Tag).Client;string other=Path.Combine(root,"ISIS B");Directory.CreateDirectory(other);view.Options.Paths=FakeInterplay.Media(tool,Path.Combine(root,"origem"));view.Confirm=delegate{return true;};
+     System.Reflection.FieldInfo open=view.GetType().GetField("session",BindingFlags.NonPublic|BindingFlags.Instance);kept=open.GetValue(view);InterplaySession s=new InterplaySession{Client=live,Server=view.Options.Servers[0]};open.SetValue(view,s);
+     view.TransferTo(new List<MmIe.Core.Modelo.Asset>{FakeInterplay.Named(live,"VT MATERIA 01")},other,"MMCENTRAL",s,bin);((TabControl)Field(form,"modes")).SelectedIndex=2;}stage=161;break;
+    case 161:if(view.Busy)return;{RowEntry x=((RowList)Field(view,"tasks")).Rows[0];check(x.Badge=="Concluída"&&x.Mark==RowMark.Done&&x.Step==5&&x.Note.StartsWith("Online no destino")&&server.CheckIns==6,"transferência entre ISIS registrada e online: "+x.Badge+" "+x.Note);}wait=10;stage=162;break;
+    case 162:Shot(form,Path.Combine(output,"8-outra-isis.png"));view.GetType().GetField("session",BindingFlags.NonPublic|BindingFlags.Instance).SetValue(view,kept);Call(panel,"Remove",rows.Rows[3]);panel.Restore();check(rows.Rows.FindAll(delegate(RowEntry x){return ((CheckInPanel.Job)x.Tag).Record.Target.StartsWith(root);}).Count==3,"tirado da lista não volta");check(CheckInPanel.Previous().ContainsKey(CheckInPanel.Key(chosen[0].Path,chosen[0].Bytes)),"clipe já enviado é reconhecido");
      foreach(string x in Directory.GetFiles(IsisTransfer.DirectoryPath,"*.xml"))if(File.ReadAllText(x).Contains(root)){File.Delete(x);File.Delete(Path.ChangeExtension(x,".aaf"));}
      panel.Settings.Presets.Clear();panel.Settings.Preset="";IngestStore.Save(panel.Settings);timer.Stop();server.Dispose();Directory.Delete(root,true);Console.WriteLine("UI check-in: aprovado");Quit.Now(0);break;
    }
