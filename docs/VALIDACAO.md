@@ -210,4 +210,15 @@ Não validado: aceitação pelo Interplay real, indexação na ISIS e abertura n
 - Mídia feita por versões anteriores não é reenviada: o vídeo precisa de um novo check-in. **Verificar resultado** continua consultando os clipes antigos.
 - Presets: testes de tela salvam, trocam, reabrem e excluem presets, e conferem que a autorização de gravar é pedida de novo.
 
+Resultado no sistema real: o clipe entrou, mas a mídia continuou offline. A v0.11.1 trata disso.
+
+## v0.11.1 • Mídia igual à que a ISIS já deixa online
+
+- O mesmo clipe foi processado pela v0.11.0 e pelo sistema de ingest comercial da emissora, cuja mídia fica online. Os dois conjuntos de MXF foram comparados campo a campo. Esses arquivos não estão no repositório.
+- Diferenças da v0.11.0: toda trilha dizia ser a de número 1, e não a posição dela no clipe; faltavam o endereço do arquivo e o lugar do índice; o descritor não tinha o codec nem os dados do MPEG; um rótulo de cor estava com as metades trocadas; o cabeçalho tinha propriedades a mais; o áudio, o índice e o rodapé ficavam em outros lugares. No AAF, faltavam o lugar do índice e o número da trilha era diferente do comercial.
+- Prova: com a mesma imagem e os mesmos oito áudios, o vídeo e os áudios do MM Central saem com o mesmo tamanho em bytes, as mesmas partições, o mesmo índice e os mesmos campos na mesma ordem. Só mudam identificadores, datas, nomes, o programa que gravou e a origem, que aqui é uma fita com o timecode, como nos AAF comerciais já aceitos.
+- A pasta `Creating` agora fica dentro da pasta de mídia, como no sistema comercial.
+- `check_aaf.py` confere as regras novas, inclusive que o descritor do AAF e o do MXF são iguais.
+- Não se sabe qual das diferenças deixava a mídia offline: todas foram corrigidas juntas. Clipes de versões anteriores precisam de um novo check-in.
+
 Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.

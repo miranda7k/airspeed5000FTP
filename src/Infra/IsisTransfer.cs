@@ -24,7 +24,7 @@ namespace AirSpeed {
  // Copies the media of one material to another ISIS and, when asked, registers it in the Interplay of that system.
  // Experimental: made from the public Avid documentation and never run on a real pair of systems.
  // Rules: every source file must be online; nothing is replaced, and a file that is already there is accepted only when
- // its content is the same, so a refused check-in can be tried again; files are written in MXF\Creating, which the Avid indexer
+ // its content is the same, so a refused check-in can be tried again; files are written in the folder Creating of the destination, which the Avid indexer
  // ignores, and move to the final folder only after all were read back and compared; nothing is deleted or repeated after the check-in starts.
  public sealed class IsisTransfer {
   public const string MediaFolder="Avid MediaFiles";
@@ -49,8 +49,8 @@ namespace AirSpeed {
   }
   // \\isis\workspace\Avid MediaFiles\MXF\folder. The workspace must exist; Avid's own folders are refused.
   public const string CreatingFolder="Creating";
-  // Beside the final folder, in the same workspace, so the move is only a change of name.
-  static string Staging(string target){return Path.Combine(Path.GetDirectoryName(target),CreatingFolder);}
+  // Inside the final folder, as the other ingest systems do, so the move is only a change of name.
+  static string Staging(string target){return Path.Combine(target,CreatingFolder);}
   public static string Target(string root,string folder){
    root=(root??"").Trim();folder=(folder??"").Trim();
    if(root==""||!Path.IsPathRooted(root)||!Directory.Exists(root))throw new DirectoryNotFoundException("O workspace de destino não existe ou não está acessível: "+root);

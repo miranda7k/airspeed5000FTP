@@ -38,7 +38,7 @@ Transforma qualquer vídeo em mídia Avid na ISIS e registra um master clip no I
 3. Conecte, se a aba Interplay ainda não estiver conectada, e escolha a **Pasta** do Interplay, o **Workspace** e a **Pasta de mídia**, criada em `Avid MediaFiles\MXF`, com o nome `MMCentral` se você não mudar. No campo **Workspace** também vale colar o caminho inteiro, como `\\isis\workspace\Avid MediaFiles\MXF\MMCentral`. A janela mostra a pasta exata onde vai gravar. O último destino fica lembrado e aparece na tela.
 4. Marque **Autorizo gravar mídia nesta ISIS** e use **Fazer check-in**. Os clipes entram em fila, um de cada vez.
 
-O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50 Mb/s 1080i59,94; separa o vídeo e cada canal de áudio (até 16) em MXF OP-Atom, com a estrutura que a Avid usa na própria mídia; confere cada arquivo; monta o AAF; copia para a pasta `MXF\Creating` da ISIS, que o Media Indexer ignora, relê e compara; só então move tudo para a pasta de mídia, espera 15 segundos para a indexação e faz o `CheckInAAF` uma única vez; consulta até a mídia aparecer **Online**. O timecode da câmera é mantido, convertido para 29,97. Material que já está no formato da emissora não é recomprimido. Se o cartão já foi copiado e verificado, a leitura é da cópia. O original nunca é alterado.
+O que o programa faz: confere a pasta do Interplay; converte para XDCAM HD422 50 Mb/s 1080i59,94; separa o vídeo e cada canal de áudio (até 16) em MXF OP-Atom, com a mesma estrutura das mídias que a ISIS da emissora já deixa online; confere cada arquivo; monta o AAF; copia para a subpasta `Creating` da pasta de mídia, que o Media Indexer ignora, relê e compara; só então move tudo para a pasta de mídia, espera 15 segundos para a indexação e faz o `CheckInAAF` uma única vez; consulta até a mídia aparecer **Online**. O timecode da câmera é mantido, convertido para 29,97. Material que já está no formato da emissora não é recomprimido. Se o cartão já foi copiado e verificado, a leitura é da cópia. O original nunca é alterado.
 
 | Situação | O que significa |
 | --- | --- |
@@ -100,7 +100,7 @@ Copia a mídia original dos materiais escolhidos para `workspace\Avid MediaFiles
 
 - Gravar vem bloqueado, e a autorização vale só para aquela transferência.
 - Todos os arquivos precisam estar online. Espaço e nomes são conferidos antes; nada é substituído. Se o mesmo arquivo já está no destino, com conteúdo idêntico, ele é aproveitado; se for diferente, a transferência para.
-- Cada arquivo é gravado em `MXF\Creating`, relido e comparado. A mudança para a pasta de mídia só acontece quando todos passaram.
+- Cada arquivo é gravado na subpasta `Creating` do destino, relido e comparado. A mudança para a pasta de mídia só acontece quando todos passaram.
 - Cancelar antes disso remove só os temporários desta cópia. Depois que o check-in começa, nada é apagado nem repetido.
 - Cada transferência deixa um registro em `%LOCALAPPDATA%\AirSpeedFTP\isis`.
 

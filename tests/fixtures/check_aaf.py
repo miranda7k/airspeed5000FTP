@@ -30,7 +30,7 @@ def text(b):
 class Aaf:
     def __init__(self, path):
         d, o = open(path, 'rb').read(), 0
-        self.objects, self.primer, self.header = {}, {}, None
+        self.objects, self.primer, self.header, self.root = {}, {}, None, None
         while o < len(d):
             key, size = d[o:o + 16], n(d[o + 17:o + 25])
             v = d[o + 25:o + 25 + size]
@@ -46,6 +46,8 @@ class Aaf:
                 self.objects[p[0x3c0a]] = (key, p)
                 if key[12:15] == b'\x01\x01\x2f':
                     self.header = p
+                elif key[12:15] == b'\x01\x03\x00' or key[12:14] == b'\x03\x00':
+                    self.root = p
             o += 25 + size
         check(o == len(d), 'fim do arquivo')
         self.definitions()
@@ -83,7 +85,7 @@ def props_known(a, objects):
     for key, p in objects:
         for tag in p:
             check(tag in a.primer, 'propriedade %04x fora do primer' % tag)
-            check(tag == 0x3c0a or key[12:15] == b'\x01\x01\x23' and tag in SIDS or a.primer[tag] in a.classes[key[12:16]], 'propriedade %04x em %s' % (tag, key[12:16].hex()))
+            check(tag in (0x3c0a, 0x0022) or key[12:15] == b'\x01\x01\x23' and tag in SIDS or a.primer[tag] in a.classes[key[12:16]], 'propriedade %04x em %s' % (tag, key[12:16].hex()))
 
 
 def one(path, folder):
@@ -111,7 +113,7 @@ def one(path, folder):
         c = clip(slot)
         source = sources[c[0x1101]]
         only = slots(source)
-        check(len(only) == 1 and only[0][0x4801] == c[0x1102] and n(slot[0x4801]) == i + 1, 'trilha do arquivo')
+        check(len(only) == 1 and only[0][0x4801] == c[0x1102] and n(slot[0x4801]) == n(c[0x1102]) == i + 1, 'trilha do arquivo')
         e = clip(only[0])
         origin = sources[e[0x1101]]
         check(tape is None or tape is origin, 'uma fita')
@@ -130,13 +132,16 @@ def one(path, folder):
         body = (n(inside['slot'][0x4801]), n(inside['slot'][0x4804]))
         same = inside['descriptor']
         check(body == (n(only[0][0x4801]), n(only[0][0x4804])), 'trilha dentro de %s: %s' % (name, body))
+        # O descritor e o mesmo no AAF e na midia; so dois rotulos de cor tem as metades trocadas no AAF.
+        check(set(d) == set(same), 'propriedades do descritor de ' + name)
+        for tag in set(d) - {0x3c0a, 0x2f01}:
+            v = d[tag][8:] + d[tag][:8] if tag in (0x321a, 0x3219) else d[tag]
+            check(v == same[tag], 'descritor %04x de %s: %s, %s' % (tag, name, v.hex(), same[tag].hex()))
+        check(text(inside['locator']) == url, 'localizacao dentro de ' + name)
         if i == 0:
-            for tag in (0x3001, 0x3002, 0x3004, 0x3201, 0x3202, 0x3203, 0x3204, 0x3205, 0x3208, 0x3209, 0x320c, 0x320d, 0x320e, 0x3301, 0x3302, 0x3303, 0x3304, 0x3305, 0x3306, 0x3308):
-                check(d[tag] == same[tag], 'descritor %04x de %s: %s, %s' % (tag, name, d[tag].hex(), same[tag].hex()))
-            check(d[0xfff6] == same[0xfff6] and n(d[0xfff6]) == 4073 and d[0x3002] == c[0x0202], 'formato Avid de ' + name)
+            check(n(d[0xfff6]) == 4073 and d[0x3002] == c[0x0202] and n(d[0xffd6]) == inside['index'] and n(d[0xfff1]) == 0x60000, 'formato Avid de ' + name)
         else:
-            for tag in (0x3001, 0x3002, 0x3d01, 0x3d03, 0x3d07, 0x3d09, 0x3d0a):
-                check(d[tag] == same[tag], 'descritor %04x de %s' % (tag, name))
+            check(n(d[0xffec]) == 0x60000, 'formato Avid de ' + name)
         tracks.append(n(c[0x0202]))
     clock = [get(x[0x4803]) for x in slots(tape) if n(x[0x4801]) == 1][0]
     check(kind(clock[0x3c0a]) == 0x14 and n(clock[0x1502]) == 30, 'timecode')
@@ -162,34 +167,26 @@ def avid_mxf(path, picture, master, tape, own, tracks):
         elif key.startswith('060e2b34010201010'):
             essence = (o + 25, size, key)
         elif key == '060e2b34025301010d01020101100100':
-            index = v
-        elif key == '8053080036210804b3b398a51c9011d4':
-            root = v
-        elif key == '9613b38a87348746f10296f056e04d2a':
-            directory = (o, v)
+            index, place = v, o
+        elif not key.startswith('060e2b34'):
+            check(False, 'objeto desconhecido %s em %s' % (key, name))
         last, o = (o, v), o + 25 + size
-    grid = 0x20000 if picture else 0x1000
+    grid = 0x20000
     end = parts[-1][0]
-    check([p[:3] for p in parts] == [(0, '02', 256), (0x40020, '03', grid), (end, '04', 256)], 'particoes de ' + name)
+    check([p[:3] for p in parts] == [(0, '02', 256), (0x40020, '03', grid), (end, '04', grid)], 'particoes de ' + name)
     check(all(p[3] == p[0] and p[5] == end for p in parts) and [p[4] for p in parts] == [0, 0, 0x40020] and parts[0][6] == 0x40020 - 256 and [p[8:] for p in parts] == [(0, 0), (0, 1), (2, 0)], 'partes de ' + name)
-    check(essence[0] == 0x40000 + grid and essence[2] == ('060e2b34010201010e04030115010301' if picture else '060e2b34010201010d01030116010201'), 'lugar da midia em ' + name)
+    check(essence[0] == 0x60000 and place == end + grid - 57 and essence[2] == ('060e2b34010201010d01030115010601' if picture else '060e2b34010201010d01030116010201'), 'lugar da midia em ' + name)
     check(len(last[1]) == 40 and n(last[1][12:16]) == 1 and n(last[1][16:24]) == 0x40020 and n(last[1][28:36]) == end and n(last[1][36:]) == len(d) - last[0], 'fim de ' + name)
-    # O diretorio diz onde esta cada objeto.
-    at, v = directory
-    check(n(root[40:48]) == at and n(v[:8]) == len(a.objects) + 1, 'diretorio de ' + name)
-    for i in range(9, len(v), 25):
-        where = n(v[i + 16:i + 24])
-        check(d[where + 29:where + 45] == v[i:i + 16], 'objeto fora do lugar em ' + name)
+    check(n(a.root[0x0022]) == 8 and a.root[0x0002] == a.header[0x3c0a] and a.root[0x0001] in a.objects, 'raiz de ' + name)
     get = lambda uid: a.objects[uid][1]
     props_known(a, [x for x in a.objects.values() if x[0][12:14] == b'\x01\x01'])
-    ext = lambda u: next(a.header[t] for t, x in a.primer.items() if x.hex() == u)
-    check(ext('ae5878e041454179ffdd41e1ae2c49c6') == master[0x4401] and ext('8b2f680dff611381abf1b7718efd4802') == own, 'identificadores no cabecalho de ' + name)
     content = get(a.header[0x3b03])
-    whole, mine, reel = [get(x) for x in a.many(content[0x1901])]
+    reel, whole, mine = [get(x) for x in a.many(content[0x1901])]
     check((whole[0x4401], whole[0x4402], mine[0x4401], reel[0x4401]) == (master[0x4401], master[0x4402], own, tape[0x4401]) and len(a.many(whole[0x4403])) == tracks, 'identificadores de ' + name)
     check(get(a.many(content[0x1902])[0])[0x2701] == own, 'dono da midia em ' + name)
     index_of(d[essence[0]:essence[0] + essence[1]], index, picture, name)
-    return {'slot': get(a.many(mine[0x4403])[0]), 'descriptor': get(mine[0x4701])}
+    descriptor = get(mine[0x4701])
+    return {'slot': get(a.many(mine[0x4403])[0]), 'descriptor': descriptor, 'locator': get(a.many(descriptor[0x2f01])[0])[0x4001], 'index': place - essence[0]}
 
 
 def index_of(media, v, picture, name):
@@ -203,7 +200,7 @@ def index_of(media, v, picture, name):
         p[tag] = v[q + 4:q + 4 + size]
         q += 4 + size
     if not picture:
-        check(n(p[0x3f05]) == 3 and n(p[0x3f0d]) * 3 == len(media), 'indice de ' + name)
+        check(n(p[0x3f05]) == 3 and n(p[0x3f0d]) == 0 and not entries and len(media) % 3 == 0, 'indice de ' + name)
         return
     # Cada quadro procurado de novo na midia: onde comeca, tipo e lugar na exibicao.
     frames, start, at = [], None, media.find(b'\0\0\1')
@@ -217,7 +214,7 @@ def index_of(media, v, picture, name):
             start = None
         at = media.find(b'\0\0\1', at + 3)
     rows = [entries[i:i + 11] for i in range(0, len(entries), 11)]
-    check(len(rows) == 2 * len(frames) + 1 and n(p[0x3f0d]) == len(frames) and n(rows[-1][3:]) == len(media), 'quadros no indice de ' + name)
+    check(len(rows) == 2 * len(frames) + 1 and n(p[0x3f0d]) == len(frames) and rows[-1][2] == 0x80 and n(rows[-1][3:]) == len(media), 'quadros no indice de ' + name)
     group = 0
     for i, (where, turn, kind, opens) in enumerate(frames):
         a, b = rows[2 * i], rows[2 * i + 1]
