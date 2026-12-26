@@ -169,8 +169,12 @@ namespace AirSpeed {
    do{
     stage("Aguardando a mídia ficar online no destino");
     try{
-     List<ArquivoDeMidia> files=new List<ArquivoDeMidia>(destination.ObterArquivos(r.RemoteUri));int online=0;foreach(ArquivoDeMidia f in files)if(f.Online)online++;
-     detail=online+" de "+files.Count+" arquivos online";if(files.Count>0&&online==files.Count&&(!r.Native||files.Count>=r.Files.Count)){r.Detail=detail;Stage(r,"Online no destino");return true;}
+     List<ArquivoDeMidia> files=new List<ArquivoDeMidia>(destination.ObterArquivos(r.RemoteUri));int online=0;SortedDictionary<string,string> others=new SortedDictionary<string,string>(StringComparer.Ordinal);
+     // What the Interplay says of each track that is not online, in its own words.
+     foreach(ArquivoDeMidia f in files){if(f.Online){online++;continue;}string state=String.IsNullOrEmpty(f.Status)?"sem status":f.Status.ToLowerInvariant(),before;others[state]=(others.TryGetValue(state,out before)?before+" ":"")+f.Trilha;}
+     detail=online+" de "+files.Count+" arquivos online";foreach(KeyValuePair<string,string> o in others)detail+=" • "+o.Key+": "+o.Value;
+     if(r.Native&&files.Count<r.Files.Count)detail+=" • o Interplay só conhece "+files.Count+" das "+r.Files.Count+" trilhas";
+     if(files.Count>0&&online==files.Count&&(!r.Native||files.Count>=r.Files.Count)){r.Detail=detail;Stage(r,"Online no destino");return true;}
     }catch(InterplayException e){detail=e.Message;}catch(ConexaoException e){detail=e.Message;}
     for(int i=0;i<50&&DateTime.UtcNow<end;i++){token.Check();Thread.Sleep(100);}
    }while(DateTime.UtcNow<end);

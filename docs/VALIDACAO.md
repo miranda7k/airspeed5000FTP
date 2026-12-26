@@ -222,3 +222,12 @@ Resultado no sistema real: o clipe entrou, mas a mídia continuou offline. A v0.
 - Não se sabe qual das diferenças deixava a mídia offline: todas foram corrigidas juntas. Clipes de versões anteriores precisam de um novo check-in.
 
 Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.
+
+## v0.11.2 • Oito áudios em todo clipe
+
+- O operador relatou que a mídia continua offline e que a emissora usa clipes de oito áudios. O arquivo comercial comparado também tem oito.
+- Todo check-in leva agora pelo menos oito trilhas de áudio. As que o vídeo não tem vão em silêncio, com a mesma duração. Isso ainda não foi confirmado como a causa.
+- **Verificar resultado** mostra o status que o Interplay dá a cada trilha que não está online.
+- Os testes conferem, amostra por amostra, quais trilhas têm som e quais têm só silêncio.
+
+Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.

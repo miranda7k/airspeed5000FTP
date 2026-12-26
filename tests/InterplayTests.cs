@@ -49,10 +49,19 @@ sealed class ChangedSequence:ITransporteSoap {
 // The same answers over HTTP, plus the two calls that carry an AAF.
 sealed class FakeInterplayServer:IDisposable {
  readonly HttpListener http=new HttpListener();readonly TransporteMock mock=new TransporteMock(FakeInterplay.Folder);
- public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public string Refuse,Attributes="",Unreadable;public bool Inside;public int CheckIns;public int Port;
+ public readonly byte[] Aaf=new byte[2048];public byte[] Received;public string Into;public bool Drop;public string Refuse,Attributes="",Unreadable;public bool Inside;public int CheckIns;public int Port;public int Sounds;public string Offline="";
  public FakeInterplayServer(int port){
   Port=port;new Random(3).NextBytes(Aaf);new byte[]{0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1}.CopyTo(Aaf,0);
   http.Prefixes.Add("http://localhost:"+port+"/");http.Start();new Thread(Loop){IsBackground=true}.Start();
+ }
+ // As many sounds as asked for, some of them offline.
+ string Tracks(string reply){
+  XDocument d=XDocument.Parse(reply);XElement last=null;int n=0;
+  Action<XElement,string,string> put=delegate(XElement x,string name,string value){foreach(XElement e in x.Elements())if(e.Name.LocalName==name)e.Value=value;};
+  foreach(XElement e in new List<XElement>(d.Descendants()))if(e.Name.LocalName=="FileLocation"){last=e;n++;}
+  for(;n<=Sounds;n++){XElement copy=new XElement(last);put(copy,"Track","A"+n);last.AddAfterSelf(copy);last=copy;}
+  foreach(XElement e in d.Descendants())if(e.Name.LocalName=="FileLocation")foreach(XElement t in e.Elements())if(t.Name.LocalName=="Track"&&Offline.Contains(t.Value)){put(e,"Status","Offline");break;}
+  return d.ToString();
  }
  static string Envelope(string body){return "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body>"+body+"</s:Body></s:Envelope>";}
  const string Types=" xmlns=\"http://avid.com/interplay/ws/assets/types\"";
@@ -74,7 +83,7 @@ sealed class FakeInterplayServer:IDisposable {
      else reply=Envelope("<CheckInAAFResponse"+Types+"><InterplayURI>"+FakeInterplay.Named(FakeInterplay.Client(),"VT MATERIA 01").Uri+"</InterplayURI></CheckInAAFResponse>");
     }else{
      string soap=Encoding.UTF8.GetString(data);XElement body=null;foreach(XElement e in XDocument.Parse(soap).Descendants())if(e.Name.LocalName=="Body")body=e;
-     string op="";foreach(XElement e in body.Elements()){op=e.Name.LocalName;break;}reply=mock.Enviar(c.Request.Url.AbsolutePath.Substring(10),op,soap);
+     string op="";foreach(XElement e in body.Elements()){op=e.Name.LocalName;break;}reply=mock.Enviar(c.Request.Url.AbsolutePath.Substring(10),op,soap);if(op=="GetFileDetails"&&Sounds>0)reply=Tracks(reply);
     }
     if(reply==null)c.Response.StatusCode=404;else{byte[] b=Encoding.UTF8.GetBytes(reply);c.Response.ContentType="text/xml; charset=utf-8";c.Response.OutputStream.Write(b,0,b.Length);}
     c.Response.Close();

@@ -106,7 +106,7 @@ static class CheckInTests {
    Make(tool,"-f lavfi -i testsrc2=s=640x360:r=25 -t 1 -c:v libx264 -preset ultrafast -timecode 09:08:07:12 \""+mute+"\"");
    Make(tool,"-f lavfi -i testsrc2=s=1920x1080:r=60000/1001 -f lavfi -i sine=sample_rate=48000 -t 2.002 -vf \"tinterlace=interleave_top,setfield=tff\" -c:v mpeg2video -pix_fmt yuv422p -flags +ildct+ilme+cgop -top 1 -b:v 50M -minrate 50M -maxrate 50M -bufsize 17825792 -g 15 -bf 2 -sc_threshold 1000000000 -c:a pcm_s24le -ac 2 -timecode \"01:00:00;00\" -f mxf \""+hd+"\"");
    FfmpegRenderer renderer=new FfmpegRenderer(tool);OutputProfile profile=PublishFiles.DefaultProfile();
-   using(FakeInterplayServer server=new FakeInterplayServer(21234)){
+   using(FakeInterplayServer server=new FakeInterplayServer(21234){Sounds=NativeCheckIn.Sounds}){
     InterplayClient client=InterplayClient.Entrar(new TransporteHttp("localhost:21234"),new Credenciais("teste","teste"),new Diagnostico(Path.Combine(root,"diag.txt")));string target=IsisTransfer.Target(isis,"MMCENTRAL"),bin=client.Caminho("Projects/Jornalismo/Brutos");
     Func<string,string,string,IsisRecord> record=delegate(string path,string name,string mos){IsisRecord r=NativeCheckIn.Record(new CheckInClip{Path=path,Name=name,Mos=mos},target,"E",bin);records.Add(r.Id);return r;};
     Func<TransferControl,NativeCheckIn> engine=delegate(TransferControl t){return new NativeCheckIn(renderer,profile,t,null);};
@@ -115,13 +115,13 @@ static class CheckInTests {
     check(cancelled&&!Directory.Exists(target)&&!Directory.Exists(Path.Combine(target,"Creating"))&&server.CheckIns==0,"cancelar na conversão não grava na ISIS");
     IsisRecord wrong=record(phone,"x","");wrong.Bin="interplay://Outro/Projects";check(Throws<InvalidOperationException>(delegate{engine(new TransferControl()).Run(wrong,client,2);},"workgroup")&&!Directory.Exists(target)&&server.CheckIns==0,"pasta de outro Interplay recusada antes de converter");
 
-    string[] paths={phone,camera,mute,hd};int[] sounds={2,4,0,2};string[] clocks={"00:00:00;00","10:20:30;05","09:08:07:14","01:00:00;00"};
+    IsisRecord seen=null;string[] paths={phone,camera,mute,hd};int[] sounds={2,4,0,2};string[] clocks={"00:00:00;00","10:20:30;05","09:08:07:14","01:00:00;00"};
     for(int i=0;i<paths.Length;i++){
      byte[] original=File.ReadAllBytes(paths[i]);IsisRecord r=record(paths[i],"Clipe Á "+i,i==1?"MOS&787879":"");long top=0,all=0;bool back=false;TransferControl go=new TransferControl{Progress=delegate(long d,long t){if(d*1000/t<top*1000/Math.Max(1,all))back=true;top=d;all=t;}};
      engine(go).Run(r,client,10);string name=Path.GetFileName(paths[i]);
-     check(r.Stage=="Online no destino"&&r.Files.Count==sounds[i]+1&&server.CheckIns==i+1&&server.Into==bin,name+": registrado com "+sounds[i]+" áudios • "+r.Stage+" "+r.Detail+" "+r.Sound);
+     check(r.Stage=="Online no destino"&&r.Files.Count==NativeCheckIn.Sounds+1&&r.Sound==(new string[]{"A3 a A8 em silêncio","A5 a A8 em silêncio","sem áudio: 8 trilhas em silêncio","A3 a A8 em silêncio"})[i]&&server.CheckIns==i+1&&server.Into==bin,name+": registrado com "+sounds[i]+" áudios • "+r.Stage+" "+r.Detail+" "+r.Sound);
      check(!back&&top>=all*98/100,name+": progresso só avança");
-     check(Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(r.Aaf)),name+": AAF recebido inteiro");
+     seen=r;check(Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(r.Aaf)),name+": AAF recebido inteiro");
      check(Convert.ToBase64String(File.ReadAllBytes(paths[i]))==Convert.ToBase64String(original),name+": original intacto");
      check(server.Attributes==(i==1?"Video ID=MOS&787879":""),name+": MOS enviado só quando preenchido");
      Dictionary<string,bool> ids=new Dictionary<string,bool>();
@@ -132,6 +132,8 @@ static class CheckInTests {
       long start;bool df;string clock=NativeCheckIn.Start(renderer.Source(paths[i],new TransferControl()),out start,out df);byte[] said=AafWriter.Hex("15030001"+(df?"01":"00")+"15020002001e15010008"+start.ToString("x16")),head=new byte[0x40000];using(FileStream h=File.OpenRead(p))h.Read(head,0,head.Length);
       check(clock==clocks[i]&&Count(head,said)==1&&Count(File.ReadAllBytes(r.Aaf),said)==1,f.Name+": timecode "+clock);
      }
+     // What exists is heard, and the rest is only silence, up to the last sample.
+     for(int a=1;a<=NativeCheckIn.Sounds;a++){byte[] b=File.ReadAllBytes(Path.Combine(target,r.Files[a].Name));long size=0;for(int k=0;k<8;k++)size=size<<8|b[0x60000-8+k];bool quiet=true;for(long k=0x60000;k<0x60000+size;k++)if(b[k]!=0){quiet=false;break;}check(size>0&&size%3==0&&quiet==(a>sounds[i]),name+": A"+a+(quiet?" em silêncio":" com som"));}
      check(ids.Count==r.Files.Count,name+": um identificador para cada arquivo");
      if(keep!=null){Directory.CreateDirectory(keep);File.Copy(r.Aaf,Path.Combine(keep,i+".aaf"),true);foreach(IsisFile f in r.Files)File.Copy(Path.Combine(target,f.Name),Path.Combine(keep,f.Name),true);}
      if(i==3){
@@ -140,11 +142,14 @@ static class CheckInTests {
      }
      if(i==1){double[] tones={440,880,1320,1760};for(int a=0;a<4;a++){double found=Tone(tool,Path.Combine(target,r.Files[a+1].Name));check(Math.Abs(found-tones[a])<15,"A"+(a+1)+" traz o canal certo: "+found.ToString("0")+" Hz");}}
     }
+    // Offline tracks are named, and so are the ones that the Interplay does not know.
+    IsisTransfer ask=new IsisTransfer(new TransferControl(),null);server.Offline="V1 A3";check(!ask.Online(seen,client,1)&&seen.Detail=="7 de 9 arquivos online • offline: V1 A3","trilhas offline com o status do Interplay: "+seen.Detail);
+    server.Offline="";server.Sounds=6;check(!ask.Online(seen,client,1)&&seen.Detail.EndsWith("só conhece 7 das 9 trilhas"),"trilhas que o Interplay não conhece: "+seen.Detail);server.Sounds=NativeCheckIn.Sounds;
     int media=Directory.GetFiles(target).Length,sent=server.CheckIns;
     // The server says no: explained, kept, and sent again only when asked.
     server.Refuse="OTHER ERROR";IsisRecord no=record(hd,"Recusado","");check(Throws<InterplayException>(delegate{engine(new TransferControl()).Run(no,client,2);},"detalhe do servidor")&&no.Stage==IsisTransfer.Refused&&no.Detail.Contains("OTHER ERROR")&&NativeCheckIn.CanRepeat(no)&&!NativeCheckIn.CanVerify(no),"recusa explica o motivo");
-    check(server.CheckIns==sent+1&&Directory.GetFiles(target).Length==media+3,"recusa não repete nem apaga");
-    server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+3&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
+    check(server.CheckIns==sent+1&&Directory.GetFiles(target).Length==media+NativeCheckIn.Sounds+1,"recusa não repete nem apaga");
+    server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+NativeCheckIn.Sounds+1&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
     // The server cannot read the AAF: an old one is made again from the media at the destination, and then it goes by the other way.
     server.Unreadable="em anexo";IsisRecord blank=record(camera,"Ilegível","");try{engine(new TransferControl()).Run(blank,client,2);}catch(InterplayException){}string first=blank.Aaf;media=Directory.GetFiles(target).Length;sent=server.CheckIns;
     check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 5 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
