@@ -306,6 +306,30 @@ namespace AirSpeed {
 
  public class FfmpegRenderer:IXdcamRenderer {
   static readonly Semaphore Slot=new Semaphore(1,1);
+  // Every conversion of the program takes its ffmpeg processes from the same number, so several clips together do not fight for the processor.
+  // A clip with nothing running goes first; what is left goes to the oldest clip, so the first ones finish soon.
+  internal sealed class Turns {
+   readonly object gate=new object();readonly List<object> clips=new List<object>();readonly Dictionary<object,int> running=new Dictionary<object,int>(),waiting=new Dictionary<object,int>();int used;
+   public int Most;
+   public void Open(object clip){lock(gate){clips.Add(clip);running[clip]=0;waiting[clip]=0;}}
+   public void Close(object clip){lock(gate){clips.Remove(clip);running.Remove(clip);waiting.Remove(clip);Monitor.PulseAll(gate);}}
+   object First(){object best=null;foreach(object c in clips)if(waiting[c]>0){if(running[c]==0)return c;if(best==null)best=c;}return best;}
+   public void Enter(object clip,int limit,long memory,TransferControl token){
+    lock(gate){
+     waiting[clip]++;
+     try{
+      while(true){
+       token.Check();
+       if(used<limit&&First()==clip){long free=used==0?0:Native.FreeMemory();if(free<=0||free-512>=memory){used++;running[clip]++;if(used>Most)Most=used;return;}}
+       Monitor.Wait(gate,200);
+      }
+     }finally{waiting[clip]--;Monitor.PulseAll(gate);}
+    }
+   }
+   public void Leave(object clip){lock(gate){used--;running[clip]--;Monitor.PulseAll(gate);}}
+  }
+  internal static readonly Turns Processes=new Turns();
+  static int Limit(OutputProfile p){return p.Workers>0?p.Workers:Math.Max(1,Math.Min(16,(Environment.ProcessorCount*3+3)/4));}
   static readonly Dictionary<string,bool> ZScale=new Dictionary<string,bool>();
   readonly string encoder,probe;
   public string Encoder {get{return encoder;}}
@@ -440,19 +464,23 @@ namespace AirSpeed {
   public Action<string> Stage;
   // Waits for another conversion to finish instead of refusing to start.
   public bool Patient;
+  // A check-in: it does not wait for other clips, only shares the processes with them.
+  public bool Together;
   public string Render(RenderJob job,TransferControl token){
    string name=job.Profile.FileName(job.VideoId,job.Test);
    JoinPlanner planner=new JoinPlanner();
    List<Segment> plan=planner.Plan(job);
    string dir=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));
-   if(Patient)while(!Slot.WaitOne(200)){if(Stage!=null)Stage("Aguardando outra conversão terminar");token.Check();}
+   if(Together){}
+   else if(Patient)while(!Slot.WaitOne(200)){if(Stage!=null)Stage("Aguardando outra conversão terminar");token.Check();}
    else if(!Slot.WaitOne(0))throw new InvalidOperationException("Já existe uma montagem em andamento.");
+   object turn=new object();Processes.Open(turn);long memory=MemoryFor(job);int limit=Limit(job.Profile);
    try{
     Directory.CreateDirectory(dir);
     string output=Path.Combine(dir,name);
     bool toneMap=false;
     foreach(SourceMedia m in job.Inputs)if(m.Hdr){toneMap=CanToneMap(token);break;}
-    int workers=Workers(job.Profile,MemoryFor(job));List<Segment> pieces=JoinPlanner.Split(job,plan,workers);
+    int workers=Workers(job.Profile,memory);List<Segment> pieces=JoinPlanner.Split(job,plan,workers);
     workers=Math.Min(workers,pieces.Count);
     // Each entry is one ffmpeg: a short single clip in one step, or pictures and sounds that are joined at the end.
     bool single=pieces.Count==1&&!JoinPlanner.Copyable(job.Inputs[0],job.Template,job.Profile);Dictionary<int,int> copies=new Dictionary<int,int>();List<string> commands=new List<string>(),pictures=new List<string>(),sounds=new List<string>();List<long> lengths=new List<long>();
@@ -488,7 +516,9 @@ namespace AirSpeed {
       while(true){
        int index;
        lock(gate){if(failure!=null||next>=commands.Count)return;index=order[next++];}
+       bool inside=false;
        try{
+        Processes.Enter(turn,limit,memory,local);inside=true;
         long length=lengths[index];
         Run(encoder,commands[index],local,Math.Max(1,length),delegate(long time){if(length==0)return;lock(done)done[index]=time;report();});
         int copied;
@@ -498,6 +528,7 @@ namespace AirSpeed {
         lock(done)done[index]=length;report();
         lock(gate){if(length>0)finished++;if(Stage!=null&&finished>0)Stage("Convertendo • "+finished+" de "+pieces.Count+(single?"":" trechos"));}
        }catch(Exception ex){lock(gate){if(failure==null)failure=ex;}local.Cancelled=true;return;}
+       finally{if(inside)Processes.Leave(turn);}
       }
      }){IsBackground=true,Name="render-"+w};
      threadList.Add(thread);
@@ -526,7 +557,7 @@ namespace AirSpeed {
     if(token.Progress!=null)token.Progress(total,total);
     return output;
    }catch{if(Directory.Exists(dir))Directory.Delete(dir,true);throw;}
-   finally{Slot.Release();}
+   finally{Processes.Close(turn);if(!Together)Slot.Release();}
   }
  }
 }

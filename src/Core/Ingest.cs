@@ -216,5 +216,7 @@ namespace AirSpeed {
   public List<string> Destinations=new List<string>();
   public string Operator="",Camera="",Template=IngestNames.Default,Mode="Safe";
   public int Counter=1;
+  // Check-ins converted and copied at the same time.
+  public const int MostTogether=6;public int Together=4;
  }
 }

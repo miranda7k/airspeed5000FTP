@@ -24,8 +24,22 @@ namespace AirSpeed {
   public const int MaxSounds=16,Sounds=8;internal static int IndexerDelay=15;
   readonly FfmpegRenderer renderer;readonly OutputProfile profile;readonly TransferControl token;readonly Action<string> stage;readonly IsisTransfer transfer;
   public NativeCheckIn(FfmpegRenderer renderer,OutputProfile profile,TransferControl token,Action<string> stage){
-   this.renderer=renderer;this.profile=profile;this.token=token;this.stage=stage??delegate{};transfer=new IsisTransfer(token,this.stage);renderer.Stage=this.stage;renderer.Patient=true;
+   this.renderer=renderer;this.profile=profile;this.token=token;this.stage=stage??delegate{};transfer=new IsisTransfer(token,this.stage);renderer.Stage=this.stage;renderer.Together=true;
   }
+  // Called when the clip is whole on the ISIS: what is left is short or only waiting, and another clip can start.
+  public Action Copied;
+  // Several clips at the same time: two copies to the ISIS, one message to the Interplay. The disk is counted for all of them.
+  static readonly Semaphore Copies=new Semaphore(2,2);static readonly object Letter=new object(),Room=new object();static long promised;long held;
+  void Reserve(long need){
+   while(true){
+    lock(Room){
+     long free=Volumes.Free(Path.GetTempPath());if(free<0||free-promised>=need){promised+=need;held=need;return;}
+     if(promised==0)throw new IOException("Espaço insuficiente neste computador para converter: precisa de "+Gb(need)+" livres em "+Path.GetTempPath()+" e há "+Gb(free)+".");
+    }
+    stage("Aguardando espaço em disco de outro clipe");token.Check();Thread.Sleep(300);
+   }
+  }
+  void Release(){lock(Room){promised-=held;held=0;}}
   // The AAF describes this format, and no other.
   public static void Suitable(OutputProfile p){
    if(p.Width!=1920||p.Height!=1080||p.Frames!=30000||p.Scale!=1001||p.FieldOrder!="tt"||p.Video!="mpeg2video"||p.Pixel!="yuv422p"||p.Bitrate!=50000000)throw new InvalidOperationException("O check-in usa XDCAM HD422 50 Mb/s 1080i59,94. O xdcam.xml deste computador está com outro formato.");
@@ -95,8 +109,7 @@ namespace AirSpeed {
   public void Prepare(IsisRecord r,string folder){
    stage("Lendo "+Path.GetFileName(r.SourceUri));SourceMedia m=Read(r.SourceUri);List<int> channels=Readable(m);int total=Math.Max(Sounds,channels.Count);
    long frames=JoinPlanner.FramesOf(m.Duration),samples=JoinPlanner.SamplesAt(frames);if(frames<1)throw new InvalidDataException("O vídeo não tem imagem.");double seconds=JoinPlanner.SecondsAt(frames);
-   long need=(long)(seconds*(profile.Bitrate/8*2.2+total*300000))+(1L<<29),free=Volumes.Free(Path.GetTempPath());
-   if(free>=0&&free<need)throw new IOException("Espaço insuficiente neste computador para converter: precisa de "+Gb(need)+" livres em "+Path.GetTempPath()+" e há "+Gb(free)+".");
+   long need=(long)(seconds*(profile.Bitrate/8*2.2+total*300000))+(1L<<29);Reserve(need);
    long first;bool drop;Start(m,out first,out drop);string stem=Stem(r.Name,r.Id),picture=Path.Combine(folder,"v.m2v"),made=null;
    List<string> plain=new List<string>();for(int i=1;i<=channels.Count;i++)plain.Add(Path.Combine(folder,"a"+i+".pcm"));
    try{
@@ -140,8 +153,9 @@ namespace AirSpeed {
   // ---- The whole way -----------------------------------------------------------------------------
   public void Run(IsisRecord r,InterplayClient client,int seconds){
    Preflight(r,client);string folder=Path.Combine(Path.GetTempPath(),"airspeed-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
-   try{Prepare(r,folder);token.Check();Range(86,98,delegate{transfer.Copy(r);});}
-   finally{try{Directory.Delete(folder,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
+   try{Prepare(r,folder);token.Check();while(!Copies.WaitOne(200)){stage("Aguardando a cópia de outro clipe");token.Check();}try{Range(86,98,delegate{transfer.Copy(r);});}finally{Copies.Release();}}
+   finally{try{Directory.Delete(folder,true);}catch(IOException){}catch(UnauthorizedAccessException){}Release();}
+   if(Copied!=null)Copied();
    // The media is on the ISIS: from here on cancelling would only leave it without an owner.
    // Avid considers normal a delay of ten seconds until the indexer is told about a new file. The clip comes after the media.
    stage("Dando tempo ao Media Indexer");Thread.Sleep(IndexerDelay*1000);
@@ -155,7 +169,7 @@ namespace AirSpeed {
    foreach(IsisFile f in r.Files){FileInfo i=new FileInfo(Path.Combine(r.Target,f.Name));if(!i.Exists||i.Length!=f.Bytes)throw new IOException("A mídia não está mais completa em "+r.Target+" ("+f.Name+").");}
    // The refusal is certain, and it says that the server could not read the AAF: the next attempt goes the other way.
    bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(unread)r.Inline=!r.Inline;
-   r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);Picture(r,client);
+   r.Detail="";stage("Aguardando a vez de falar com o Interplay");lock(Letter){transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);Picture(r,client);}
    try{transfer.Online(r,client,seconds);}catch(OperationCanceledException){r.Stage="Check-in feito, mídia ainda não confirmada";}
    IsisTransfer.Save(r);
   }

@@ -235,3 +235,25 @@ A mídia continuou offline na v0.11.0. O fluxo do sistema comercial foi conferid
 - As chamadas novas seguem os esquemas publicados do Interplay Web Services. Os testes usam um servidor simulado.
 
 Não validado: mídia online no Interplay real, resposta real de `SetHeadframe` e `GetIndexedWorkspaces`, abertura no Media Composer e Windows 7.
+
+
+## v0.12.0 • Vários check-ins ao mesmo tempo
+
+**Confirmado pelo operador no Interplay real com a v0.11.2: clipes online e reproduzindo.** A abertura no Media Composer ainda não foi confirmada.
+
+- Quatro clipes ao mesmo tempo por padrão, de 1 a 6. Depois da cópia, o clipe libera o lugar enquanto espera o indexador e a mídia ficar online.
+- Todas as conversões tiram processos de um só limite: três para cada quatro processadores lógicos, com 600 MB ou 1,2 GB livres para cada um. Cada clipe tem ao menos um processo quando há vaga; o que sobra vai para o mais antigo.
+- No máximo duas cópias para a ISIS juntas. Os envios ao Interplay saem um por vez, e cada `CheckInAAF` continua sendo enviado uma vez só.
+- O espaço em disco é reservado para todos os clipes em andamento; sem espaço, o clipe espera outro terminar.
+- Teste com seis juntos, um cancelado e um defeituoso: os outros quatro terminam, cada um enviado uma vez, sem sobras em `Creating` nem em `%TEMP%`.
+
+Medição em máquina Linux de 4 processadores, disco local e Interplay simulado, sem a espera do indexador:
+
+| Material | Um por vez | Dois | Quatro |
+| --- | --- | --- | --- |
+| 4 clipes de 20 s, 1080p59,94 H.264 | 44,5 s | 31,7 s | 30,4 s |
+| 2 clipes de 60 s, 1080p59,94 H.264 | 47,4 s | 44,5 s | não medido |
+
+Com os 15 segundos de espera de cada clipe, os quatro curtos juntos levaram 45,6 s; um por vez seriam cerca de 104 s (44,5 s medidos mais quatro esperas). O ganho está nos clipes curtos e nas esperas: um clipe longo sozinho já usa quase todo o processador.
+
+Não validado: vários check-ins juntos na ISIS e no Interplay reais, velocidade no computador da emissora, abertura no Media Composer e Windows 7.
