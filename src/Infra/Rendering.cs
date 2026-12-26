@@ -269,6 +269,10 @@ namespace AirSpeed {
    return "-nostdin -v error -ss "+Number(Math.Max(0,at))+" -i "+Quote(m.Path)+" -frames:v 1 -vf "+
     Quote("scale="+width+":"+height+":force_original_aspect_ratio=decrease,pad="+width+":"+height+":(ow-iw)/2:(oh-ih)/2")+" -f rawvideo -pix_fmt bgr24 pipe:1";
   }
+  // The picture that the Interplay shows for the clip: it keeps 400x300, so the bars are made here instead of squeezing the image.
+  public static string Headframe(string source,double at,string output){
+   return "-nostdin -n -v error -progress pipe:1 -ss "+Number(Math.Max(0,at))+" -i "+Quote(source)+" -map 0:v:0 -frames:v 1 -vf yadif,scale=400:224:out_range=pc,pad=400:300:0:38,format=yuvj420p -c:v mjpeg -q:v 3 -map_metadata -1 -f mjpeg "+Quote(output);
+  }
   // Peaks follow the picture's time, also when the sound comes from another file.
   public static string Waveform(SourceMedia m){
    if(m.Sounds.Count==0)return "-nostdin -v error -i "+Quote(m.Path)+" -map 0:a:0 -ac 1 -ar 8000 -f s16le pipe:1";

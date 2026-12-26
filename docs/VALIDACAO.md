@@ -223,11 +223,14 @@ Resultado no sistema real: o clipe entrou, mas a mídia continuou offline. A v0.
 
 Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.
 
-## v0.11.2 • Oito áudios em todo clipe
+## v0.11.2 • O fluxo do ingest comercial
 
-- O operador relatou que a mídia continua offline e que a emissora usa clipes de oito áudios. O arquivo comercial comparado também tem oito.
-- Todo check-in leva agora pelo menos oito trilhas de áudio. As que o vídeo não tem vão em silêncio, com a mesma duração. Isso ainda não foi confirmado como a causa.
-- **Verificar resultado** mostra o status que o Interplay dá a cada trilha que não está online.
-- Os testes conferem, amostra por amostra, quais trilhas têm som e quais têm só silêncio.
+A mídia continuou offline na v0.11.0. O fluxo do sistema comercial foi conferido no [guia de integração da Telestream](https://www.telestream.net/pdfs/app-notes/Avid_Integration_Guide_V2025.1.pdf).
 
-Não validado: mídia online no Interplay real, abertura no Media Composer e Windows 7.
+- **Origem importada, e não fita.** O guia avisa que mídia marcada como fita aparece offline quando o timecode passa de 26 segundos. O clipe testado era exatamente assim: fita, com timecode de 16 horas. O arquivo comercial do mesmo clipe usa importação. O MXF e o AAF agora também usam, e o timecode da câmera é mantido.
+- **Oito áudios em todo clipe.** As trilhas que o vídeo não tem vão em silêncio, com a mesma duração, conferidas amostra por amostra.
+- **Headframe.** Depois do check-in confirmado, `SetHeadframe` envia um quadro em JPEG de 400 × 300, com faixas pretas para não deformar o 16:9. Se o Interplay recusar, o clipe continua registrado e o motivo aparece na lista.
+- **O que o Media Indexer lê.** Quando algo não está online, a linha mostra o status de cada trilha e se o workspace está entre os que o Media Indexer lê (`GetIndexedWorkspaces`, só leitura).
+- As chamadas novas seguem os esquemas publicados do Interplay Web Services. Os testes usam um servidor simulado.
+
+Não validado: mídia online no Interplay real, resposta real de `SetHeadframe` e `GetIndexedWorkspaces`, abertura no Media Composer e Windows 7.

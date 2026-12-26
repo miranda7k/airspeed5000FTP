@@ -121,6 +121,7 @@ static class CheckInTests {
      engine(go).Run(r,client,10);string name=Path.GetFileName(paths[i]);
      check(r.Stage=="Online no destino"&&r.Files.Count==NativeCheckIn.Sounds+1&&r.Sound==(new string[]{"A3 a A8 em silêncio","A5 a A8 em silêncio","sem áudio: 8 trilhas em silêncio","A3 a A8 em silêncio"})[i]&&server.CheckIns==i+1&&server.Into==bin,name+": registrado com "+sounds[i]+" áudios • "+r.Stage+" "+r.Detail+" "+r.Sound);
      check(!back&&top>=all*98/100,name+": progresso só avança");
+     check(server.Still!=null&&server.Still.Length>1500&&server.Still[0]==0xff&&server.Still[1]==0xd8&&r.Headframe=="",name+": headframe enviado depois do check-in "+r.Headframe);server.Still=null;
      seen=r;check(Convert.ToBase64String(server.Received)==Convert.ToBase64String(File.ReadAllBytes(r.Aaf)),name+": AAF recebido inteiro");
      check(Convert.ToBase64String(File.ReadAllBytes(paths[i]))==Convert.ToBase64String(original),name+": original intacto");
      check(server.Attributes==(i==1?"Video ID=MOS&787879":""),name+": MOS enviado só quando preenchido");
@@ -142,17 +143,22 @@ static class CheckInTests {
      }
      if(i==1){double[] tones={440,880,1320,1760};for(int a=0;a<4;a++){double found=Tone(tool,Path.Combine(target,r.Files[a+1].Name));check(Math.Abs(found-tones[a])<15,"A"+(a+1)+" traz o canal certo: "+found.ToString("0")+" Hz");}}
     }
+    // What the Media Indexer reads, in any of the forms that the server may answer.
+    IList<string> read=client.WorkspacesIndexados();string far="\\\\isis\\Jornal\\Avid MediaFiles\\MXF\\MM";
+    check(read.Count==2&&IsisTransfer.Indexed(far,read)=="o Media Indexer lê o workspace Jornal"&&IsisTransfer.Indexed("\\\\isis\\Outro\\x",read).Contains("não está entre")&&IsisTransfer.Indexed(far,new string[0]).Contains("nenhum")&&IsisTransfer.Indexed("C:\\x",read)=="","workspaces lidos pelo Media Indexer");
     // Offline tracks are named, and so are the ones that the Interplay does not know.
     IsisTransfer ask=new IsisTransfer(new TransferControl(),null);server.Offline="V1 A3";check(!ask.Online(seen,client,1)&&seen.Detail=="7 de 9 arquivos online • offline: V1 A3","trilhas offline com o status do Interplay: "+seen.Detail);
-    server.Offline="";server.Sounds=6;check(!ask.Online(seen,client,1)&&seen.Detail.EndsWith("só conhece 7 das 9 trilhas"),"trilhas que o Interplay não conhece: "+seen.Detail);server.Sounds=NativeCheckIn.Sounds;
+    server.Offline="";server.Sounds=6;check(!ask.Online(seen,client,1)&&seen.Detail.EndsWith("só conhece 7 das 9 trilhas"),"trilhas que o Interplay não conhece: "+seen.Detail);
+    server.Sounds=NativeCheckIn.Sounds;
     int media=Directory.GetFiles(target).Length,sent=server.CheckIns;
     // The server says no: explained, kept, and sent again only when asked.
     server.Refuse="OTHER ERROR";IsisRecord no=record(hd,"Recusado","");check(Throws<InterplayException>(delegate{engine(new TransferControl()).Run(no,client,2);},"detalhe do servidor")&&no.Stage==IsisTransfer.Refused&&no.Detail.Contains("OTHER ERROR")&&NativeCheckIn.CanRepeat(no)&&!NativeCheckIn.CanVerify(no),"recusa explica o motivo");
     check(server.CheckIns==sent+1&&Directory.GetFiles(target).Length==media+NativeCheckIn.Sounds+1,"recusa não repete nem apaga");
-    server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+NativeCheckIn.Sounds+1&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");
+    server.NoStill=true;
+    server.Refuse=null;engine(new TransferControl()).Register(no,client,5);check(no.Stage=="Online no destino"&&!no.Detail.Contains("recusou")&&server.CheckIns==sent+2&&Directory.GetFiles(target).Length==media+NativeCheckIn.Sounds+1&&!NativeCheckIn.CanRepeat(no),"repetir aproveita a mídia já copiada");check(no.Headframe.StartsWith("sem headframe"),"headframe recusado não desfaz o check-in: "+no.Headframe);server.NoStill=false;
     // The server cannot read the AAF: an old one is made again from the media at the destination, and then it goes by the other way.
     server.Unreadable="em anexo";IsisRecord blank=record(camera,"Ilegível","");try{engine(new TransferControl()).Run(blank,client,2);}catch(InterplayException){}string first=blank.Aaf;media=Directory.GetFiles(target).Length;sent=server.CheckIns;
-    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 5 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
+    check(blank.Stage==IsisTransfer.Refused&&blank.Detail.Contains("AAF 6 em anexo")&&blank.Form==AafWriter.Form,"recusa diz como o AAF foi enviado: "+blank.Detail);
     try{engine(new TransferControl()).Register(blank,client,2);}catch(InterplayException){}string again=blank.Aaf;
     check(again==first&&blank.Inline&&server.Inside&&Directory.GetFiles(target).Length==media,"repetir usa o outro modo de envio sem nova cópia");
     // Media of an older version stays offline at the Interplay: it is never sent again.

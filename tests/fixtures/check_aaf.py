@@ -143,6 +143,8 @@ def one(path, folder):
         else:
             check(n(d[0xffec]) == 0x60000, 'formato Avid de ' + name)
         tracks.append(n(c[0x0202]))
+    # Importacao, e nao fita: a fita com timecode acima de 26 segundos aparece offline.
+    check(kind(tape[0x4701]) == 0x4a and tape[0x4402] == master[0x4402], 'origem importada')
     clock = [get(x[0x4803]) for x in slots(tape) if n(x[0x4801]) == 1][0]
     check(kind(clock[0x3c0a]) == 0x14 and n(clock[0x1502]) == 30, 'timecode')
     tags = {text(get(x)[0x5001]): get(x) for x in a.many(master[0xfffc])}
@@ -186,6 +188,7 @@ def avid_mxf(path, picture, master, tape, own, tracks):
     check(get(a.many(content[0x1902])[0])[0x2701] == own, 'dono da midia em ' + name)
     index_of(d[essence[0]:essence[0] + essence[1]], index, picture, name)
     descriptor = get(mine[0x4701])
+    check(a.objects[reel[0x4701]][0][14] == 0x4a, 'origem importada em ' + name)
     return {'slot': get(a.many(mine[0x4403])[0]), 'descriptor': descriptor, 'locator': get(a.many(descriptor[0x2f01])[0])[0x4001], 'index': place - essence[0]}
 
 

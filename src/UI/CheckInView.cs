@@ -101,7 +101,7 @@ namespace AirSpeed {
   }
   static void Paint2(RowEntry r,string badge,Color color,Color ink,string note){r.Percent=-1;r.Badge=badge;r.BadgeColor=color;r.NoteColor=ink;r.Note=note;}
   void Show(Job j){
-   IsisRecord r=j.Record;string detail=(r.Detail==""?"":" • "+r.Detail)+(r.Sound==""?"":" • "+r.Sound);Exception e=j.Error;
+   IsisRecord r=j.Record;string detail=(r.Detail==""?"":" • "+r.Detail)+(r.Sound==""?"":" • "+r.Sound)+(r.Headframe==""?"":" • "+r.Headframe);Exception e=j.Error;
    if(r.Stage=="Online no destino")Paint2(j.Row,"Online",Theme.Go,Theme.GoText,"No Interplay"+detail);
    else if(r.RemoteUri!="")Paint2(j.Row,"Registrado",Theme.Warning,Theme.WarningText,NativeCheckIn.Old(r)?"Mídia feita por uma versão anterior do MM Central. Se continuar offline, faça um novo check-in do vídeo.":"Check-in feito. A ISIS ainda está indexando a mídia"+detail+". Use Verificar resultado daqui a pouco.");
    else if(r.Stage==IsisTransfer.Uncertain||r.Stage=="Enviando check-in")Paint2(j.Row,"Sem confirmação",Theme.Warning,Theme.WarningText,e==null&&r.Detail!=""?r.Detail:"O Interplay não confirmou. Use Verificar resultado; não envie de novo.");

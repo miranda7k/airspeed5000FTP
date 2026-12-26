@@ -15,7 +15,7 @@ namespace AirSpeed {
  public class IsisRecord {
   public string Id=Guid.NewGuid().ToString("N"),Name="",Mos="",SourceUri="",SourceServer="",Target="",Bin="",TargetServer="",Aaf="",RemoteUri="",Stage="Preparado",Detail="";
   // Filled only for a check-in made from a video of this computer; Mob is the identifier of the master clip.
-  public string Mob="",AafHash="",Sound="";public long SourceBytes;public bool Hidden;
+  public string Mob="",AafHash="",Sound="",Headframe="";public long SourceBytes;public bool Hidden;
   // Form of the AAF that was made (0 before 0.10.2), and if it goes inside the message instead of attached to it.
   public int Form;public bool Inline;public const string Unread="getMetadata";
   public bool Native {get{return Mob!="";}}
@@ -178,7 +178,19 @@ namespace AirSpeed {
     }catch(InterplayException e){detail=e.Message;}catch(ConexaoException e){detail=e.Message;}
     for(int i=0;i<50&&DateTime.UtcNow<end;i++){token.Check();Thread.Sleep(100);}
    }while(DateTime.UtcNow<end);
-   r.Detail=detail;Stage(r,"Check-in feito, mídia ainda não confirmada");return false;
+   string indexed=r.Native?Indexed(r.Target,destination):"";r.Detail=detail+(indexed==""?"":" • "+indexed);Stage(r,"Check-in feito, mídia ainda não confirmada");return false;
+  }
+  // The Media Indexer is who turns media online. The Interplay says which workspaces it reads.
+  static string Indexed(string target,InterplayClient destination){
+   try{return Indexed(NativeCheckIn.Network(target),destination.WorkspacesIndexados());}
+   catch(InterplayException e){return "o Interplay não informou os workspaces do Media Indexer ("+e.Message+")";}catch(ConexaoException e){return "o Interplay não informou os workspaces do Media Indexer ("+e.Message+")";}
+  }
+  public static string Indexed(string path,IList<string> known){
+   Match m=Regex.Match(path??"",@"\A\\\\[^\\/]+[\\/]([^\\/]+)");if(!m.Success)return "";string name=m.Groups[1].Value;
+   if(known.Count==0)return "o Interplay não informou nenhum workspace lido pelo Media Indexer";
+   // The form of each entry is not documented: only the name or the whole path.
+   foreach(string k in known)foreach(string part in k.Split('\\','/'))if(String.Equals(part.Trim(),name,StringComparison.OrdinalIgnoreCase))return "o Media Indexer lê o workspace "+name;
+   return "o workspace "+name+" não está entre os que o Media Indexer lê: "+String.Join(", ",new List<string>(known).ToArray());
   }
  }
 }

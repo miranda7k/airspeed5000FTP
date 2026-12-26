@@ -117,6 +117,10 @@ namespace AirSpeed {
     // The plain copy is not needed any more: a long clip would fill the disk with it.
     File.Delete(plain[i]);r.Files[i].Bytes=new FileInfo(r.Files[i].Source).Length;Verify(r.Files[i].Source,i==0,clip.Tracks[i].Umid,frames,samples);
    }
+   // Only a picture for the lists: without it the check-in goes on.
+   string still=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".jpg");Directory.CreateDirectory(IsisTransfer.DirectoryPath);
+   try{Action<long,long> bar=token.Progress;token.Progress=null;try{renderer.Convert(JoinPlanner.Headframe(r.Files[0].Source,Math.Min(1,seconds/2),still),1,token,delegate{});}finally{token.Progress=bar;}}
+   catch(OperationCanceledException){throw;}catch(Exception e){r.Headframe="sem headframe: "+e.Message;}
    stage("Montando o AAF");token.Check();Directory.CreateDirectory(IsisTransfer.DirectoryPath);string path=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".aaf");
    AafWriter.Save(clip,path);r.Aaf=path;r.AafHash=CheckInAaf.Preparar(path);r.Form=AafWriter.Form;
    r.Sound=channels.Count==0?"sem áudio: "+total+" trilhas em silêncio":(m.Unreadable.Count>0?"uma trilha de áudio do original não é legível e ficou de fora":"")+(total==channels.Count?"":(m.Unreadable.Count>0?" • ":"")+(total-channels.Count==1?"A"+total:"A"+(channels.Count+1)+" a A"+total)+" em silêncio");IsisTransfer.Save(r);
@@ -151,8 +155,15 @@ namespace AirSpeed {
    foreach(IsisFile f in r.Files){FileInfo i=new FileInfo(Path.Combine(r.Target,f.Name));if(!i.Exists||i.Length!=f.Bytes)throw new IOException("A mídia não está mais completa em "+r.Target+" ("+f.Name+").");}
    // The refusal is certain, and it says that the server could not read the AAF: the next attempt goes the other way.
    bool unread=r.Stage==IsisTransfer.Refused&&r.Detail.Contains(IsisRecord.Unread);if(unread)r.Inline=!r.Inline;
-   r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);
+   r.Detail="";transfer.Send(r,client.CriarCheckIn(),r.AafHash,r.Mos);Picture(r,client);
    try{transfer.Online(r,client,seconds);}catch(OperationCanceledException){r.Stage="Check-in feito, mídia ainda não confirmada";}
+   IsisTransfer.Save(r);
+  }
+  // After the check-in, and only when it was confirmed. The clip is already there, so a refusal here changes nothing else.
+  void Picture(IsisRecord r,InterplayClient client){
+   string still=Path.Combine(IsisTransfer.DirectoryPath,r.Id+".jpg");if(!File.Exists(still))return;stage("Enviando o headframe");
+   try{client.DefinirHeadframe(r.RemoteUri,File.ReadAllBytes(still));r.Headframe="";}
+   catch(InterplayException e){r.Headframe="sem headframe: "+e.Message;}catch(ConexaoException e){r.Headframe="sem headframe: "+e.Message;}catch(IOException e){r.Headframe="sem headframe: "+e.Message;}
    IsisTransfer.Save(r);
   }
   // Read-only. When the answer was lost, looks for the clip in the folder instead of sending it again.
